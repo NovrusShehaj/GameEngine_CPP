@@ -1,0 +1,21 @@
+$ g++ -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Iengine/include -fsyntax-only engine/src/graphics/shawdow_map.cpp
+EXIT: 1
+engine/src/graphics/shawdow_map.cpp:1:1: error: ‘ShadowMap’ does not name a type
+    1 | ShadowMap::ShadowMap(int width, int height) : m_width(width), m_height(height) {
+      | ^~~~~~~~~
+engine/src/graphics/shawdow_map.cpp:23:6: error: ‘ShadowMap’ has not been declared
+   23 | void ShadowMap::beginDirectionalShadowPass(const glm::mat4& lightSpaceMatrix) {
+      |      ^~~~~~~~~
+engine/src/graphics/shawdow_map.cpp:23:50: error: ‘glm’ does not name a type
+   23 | void ShadowMap::beginDirectionalShadowPass(const glm::mat4& lightSpaceMatrix) {
+      |                                                  ^~~
+engine/src/graphics/shawdow_map.cpp:23:59: error: expected unqualified-id before ‘&’ token
+   23 | void ShadowMap::beginDirectionalShadowPass(const glm::mat4& lightSpaceMatrix) {
+      |                                                           ^
+engine/src/graphics/shawdow_map.cpp:23:59: error: expected ‘)’ before ‘&’ token
+   23 | void ShadowMap::beginDirectionalShadowPass(const glm::mat4& lightSpaceMatrix) {
+      |                                           ~               ^
+      |                                                           )
+engine/src/graphics/shawdow_map.cpp:23:61: error: expected initializer before ‘lightSpaceMatrix’
+   23 | void ShadowMap::beginDirectionalShadowPass(const glm::mat4& lightSpaceMatrix) {
+      |                                                             ^~~~~~~~~~~~~~~~

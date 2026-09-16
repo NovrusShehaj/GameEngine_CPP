@@ -1,0 +1,62 @@
+$ g++ -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Iengine/include -fsyntax-only engine/src/graphics/post_processor.cpp
+EXIT: 1
+engine/src/graphics/post_processor.cpp:1:6: error: ‘PostProcessor’ has not been declared
+    1 | void PostProcessor::applyBloom() {
+      |      ^~~~~~~~~~~~~
+engine/src/graphics/post_processor.cpp: In function ‘void applyBloom()’:
+engine/src/graphics/post_processor.cpp:3:5: error: ‘m_bloomFBO’ was not declared in this scope
+    3 |     m_bloomFBO.bind();
+      |     ^~~~~~~~~~
+engine/src/graphics/post_processor.cpp:4:13: error: ‘GL_COLOR_BUFFER_BIT’ was not declared in this scope
+    4 |     glClear(GL_COLOR_BUFFER_BIT);
+      |             ^~~~~~~~~~~~~~~~~~~
+engine/src/graphics/post_processor.cpp:4:5: error: ‘glClear’ was not declared in this scope
+    4 |     glClear(GL_COLOR_BUFFER_BIT);
+      |     ^~~~~~~
+engine/src/graphics/post_processor.cpp:6:5: error: ‘Shader’ was not declared in this scope
+    6 |     Shader brightShader = ResourceManager::loadShader("shaders/brightness.threshold");
+      |     ^~~~~~
+engine/src/graphics/post_processor.cpp:7:5: error: ‘brightShader’ was not declared in this scope
+    7 |     brightShader.use();
+      |     ^~~~~~~~~~~~
+engine/src/graphics/post_processor.cpp:10:21: error: ‘GL_TEXTURE0’ was not declared in this scope
+   10 |     glActiveTexture(GL_TEXTURE0);
+      |                     ^~~~~~~~~~~
+engine/src/graphics/post_processor.cpp:10:5: error: ‘glActiveTexture’ was not declared in this scope
+   10 |     glActiveTexture(GL_TEXTURE0);
+      |     ^~~~~~~~~~~~~~~
+engine/src/graphics/post_processor.cpp:11:19: error: ‘GL_TEXTURE_2D’ was not declared in this scope
+   11 |     glBindTexture(GL_TEXTURE_2D, m_mainFBO.getColorTexture());
+      |                   ^~~~~~~~~~~~~
+engine/src/graphics/post_processor.cpp:11:34: error: ‘m_mainFBO’ was not declared in this scope
+   11 |     glBindTexture(GL_TEXTURE_2D, m_mainFBO.getColorTexture());
+      |                                  ^~~~~~~~~
+engine/src/graphics/post_processor.cpp:11:5: error: ‘glBindTexture’ was not declared in this scope
+   11 |     glBindTexture(GL_TEXTURE_2D, m_mainFBO.getColorTexture());
+      |     ^~~~~~~~~~~~~
+engine/src/graphics/post_processor.cpp:13:5: error: ‘renderQuad’ was not declared in this scope
+   13 |     renderQuad();
+      |     ^~~~~~~~~~
+engine/src/graphics/post_processor.cpp:18:11: error: expected ‘;’ before ‘blurShader’
+   18 |     Shader blurShader = ResourceManager::loadShader("shaders/blur");
+      |           ^~~~~~~~~~~
+      |           ;
+engine/src/graphics/post_processor.cpp:19:5: error: ‘blurShader’ was not declared in this scope
+   19 |     blurShader.use();
+      |     ^~~~~~~~~~
+engine/src/graphics/post_processor.cpp:22:9: error: ‘m_pingpongFBO’ was not declared in this scope
+   22 |         m_pingpongFBO[horizontal].bind();
+      |         ^~~~~~~~~~~~~
+engine/src/graphics/post_processor.cpp:36:11: error: expected ‘;’ before ‘bloomShader’
+   36 |     Shader bloomShader = ResourceManager::loadShader("shaders/bloom.final");
+      |           ^~~~~~~~~~~~
+      |           ;
+engine/src/graphics/post_processor.cpp:37:5: error: ‘bloomShader’ was not declared in this scope
+   37 |     bloomShader.use();
+      |     ^~~~~~~~~~~
+engine/src/graphics/post_processor.cpp:41:21: error: ‘GL_TEXTURE1’ was not declared in this scope
+   41 |     glActiveTexture(GL_TEXTURE1);
+      |                     ^~~~~~~~~~~
+engine/src/graphics/post_processor.cpp:42:34: error: ‘m_pingpongFBO’ was not declared in this scope
+   42 |     glBindTexture(GL_TEXTURE_2D, m_pingpongFBO[!horizontal].getColorTexture());
+      |                                  ^~~~~~~~~~~~~

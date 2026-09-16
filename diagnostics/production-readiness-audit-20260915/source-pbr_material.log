@@ -1,0 +1,2 @@
+$ g++ -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Iengine/include -fsyntax-only engine/src/graphics/pbr_material.cpp
+EXIT: 0

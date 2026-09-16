@@ -1,0 +1,23 @@
+Checks: >
+  clang-analyzer-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  bugprone-*,
+  cppcoreguidelines-*,
+  misc-*,
+  hicpp-*,
+  -clang-analyzer-security.insecureAPI.strcpy,
+  -modernize-use-trailing-return-type,
+  -readability-magic-numbers,
+  -cppcoreguidelines-avoid-magic-numbers
+
+WarningsAsErrors: ''
+
+HeaderFilterRegex: '^(engine|games|tests)/'
+
+CheckOptions:
+  - key: clang-analyzer-cplusplus.Move
+    value: 'true'
+  - key: performance-unnecessary-value-param.MaxSize
+    value: '64'

@@ -1,23 +1,46 @@
+// engine/src/core/input.cpp (PR-10)
 #include "core/input.h"
 
-GLFWwindow* Input::s_Window = nullptr;
+#include <GLFW/glfw3.h>
 
-void Input::init(GLFWwindow* window) {
-    s_Window = window;
+namespace ge {
+
+void Input::init(void* nativeWindowHandle) {
+    if (m_window != nullptr) {
+        return; // already attached; keep current attachment
+    }
+    m_window = nativeWindowHandle;
 }
 
-bool Input::isKeyPressed(int keycode) {
-    auto state = glfwGetKey(s_Window, keycode);
-    return state == GLFW_PRESS || state == GLFW_REPEAT;
+void Input::shutdown() {
+    m_window = nullptr;
 }
 
-bool Input::isMouseButtonPressed(int button) {
-    auto state = glfwGetMouseButton(s_Window, button);
-    return state == GLFW_PRESS;
+bool Input::isKeyPressed(std::uint32_t keycode) const {
+    if (m_window == nullptr) {
+        return false;
+    }
+    auto* window = static_cast<GLFWwindow*>(m_window);
+    return glfwGetKey(window, static_cast<int>(keycode)) == GLFW_PRESS;
 }
 
-glm::vec2 Input::getMousePosition() {
-    double xpos, ypos;
-    glfwGetCursorPos(s_Window, &xpos, &ypos);
-    return { (float)xpos, (float)ypos };
+bool Input::isMouseButtonPressed(std::uint32_t button) const {
+    if (m_window == nullptr) {
+        return false;
+    }
+    auto* window = static_cast<GLFWwindow*>(m_window);
+    return glfwGetMouseButton(window, static_cast<int>(button)) == GLFW_PRESS;
 }
+
+std::pair<float, float> Input::getMousePosition() const {
+    if (m_window == nullptr) {
+        return {0.0f, 0.0f};
+    }
+    auto* window = static_cast<GLFWwindow*>(m_window);
+    double xpos = 0.0;
+    double ypos = 0.0;
+    glfwGetCursorPos(window, &xpos, &ypos);
+    return {static_cast<float>(xpos), static_cast<float>(ypos)};
+}
+
+} // namespace ge

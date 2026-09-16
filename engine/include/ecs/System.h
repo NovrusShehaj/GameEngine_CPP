@@ -1,13 +1,37 @@
+// engine/include/ecs/System.h
+// System (PR-05): systems declare which component combination they care about
+// via a component signature; the manager keeps system membership in sync with
+// component changes. Systems are owned exclusively by ECSManager (unique_ptr).
 #pragma once
+
+#include "ecs/Entity.h"
+
+#include <bitset>
+#include <cstdint>
 #include <set>
-#include "entity.h"
+
+namespace ge {
+
+using Signature = std::bitset<32>;
 
 class System {
 public:
-    std::set<Entity> m_Entities;
+    virtual ~System() = default;
 
-    virtual void update(float deltaTime) = 0;
+    // Called for each entity whose signature matches this system's signature
+    // during ECSManager::updateSystems. Structural edits requested during
+    // update are deferred until the pass completes.
+    virtual void update(float deltaTime, const std::set<Entity>& entities) = 0;
 
-    void addEntity(Entity entity) { m_Entities.insert(entity); }
-    void removeEntity(Entity entity) { m_Entities.erase(entity); }
+    const Signature& signature() const { return m_signature; }
+
+private:
+    friend class ECSManager;
+
+    template <typename... Components>
+    void setSignatureRequirements();
+
+    Signature m_signature;
 };
+
+} // namespace ge

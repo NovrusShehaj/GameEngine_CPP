@@ -1,67 +1,64 @@
-# 3D Game Engine
+# GameEngine_CPP
 
-A modern C++ 3D game engine built from scratch.
+A small, single-window, single-threaded C++17/OpenGL game engine in early
+development. It is **not production ready yet**. This README documents what the
+repository actually contains today; see
+`.cursor/production-readiness-plan.md` for the audited gap list and roadmap.
 
-## Features
+## Current status
 
-- Cross-platform rendering (OpenGL)
-- Entity Component System (ECS) architecture
-- Basic physics simulation
-- Asset management system
-- Scene management
+- Working CPU core that passes an independent 39-case test suite:
+  fixed-step frame clock with bounded catch-up, application/GLFW lifecycle,
+  an Entity Component System with generational entity handles, scenes with
+  transform hierarchies and cycle rejection, and a logger.
+- A forward-rendering foundation with a self-contained OpenGL 3.3 loader
+  (`gl_loader`), RAII shader/texture/vertex-buffer/vertex-array wrappers and a
+  render-command facade, plus a demo game entry point.
+- **Build status: UNVERIFIED in CI.** This repository has not yet been compiled
+  with cmake in the author environment (`cmake` unavailable there); engine
+  sources and the full test suite were validated with direct `g++ -std=c++17`
+  compile and link. CMake glue exists but real end-to-end builds on Windows and
+  macOS are not yet verified. Linux with GLFW + glm is the primary target.
+- Unsupported experimental code (deferred renderer, SSR, PBR material,
+  post-processing, shadow maps) is intentionally excluded from the default
+  build; it is not implemented.
 
-## Dependencies
+## Build requirements
 
-- CMake 3.15+
-- C++17 compiler
-- OpenGL 4.3+
-- GLFW
-- GLM
-- (Optional) Assimp for model loading
+- CMake 3.16+
+- A C++17 compiler (GCC / Clang / MSVC)
+- GLFW 3.3+, GLM (system packages are auto-discovered; clear error if missing)
 
-## Building
+## Build (once `cmake` and dependencies are available)
 
 ```bash
-mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-cmake --build . --config Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DGAMEENGINE_BUILD_TESTS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-## Running the Demo
-```bash
-./games/demo/demo
-```
+Enable the demo (default on): `-DGAMEENGINE_BUILD_DEMO=ON`.
+The editor target is intentionally rejected: it is not implemented.
 
-## Directory Structure
-- engine/: Core engine code
-- games/: Example games using the engine
-- assets/: Shared assets
-- third_party/: External dependencies
+## Repository layout
 
-## Contributing
-Pull requests welcome! Please follow the existing code style.
+- `engine/` — the static engine library (`GameEngine::engine`)
+  - `core/` — application, window, input, events, frame clock, scene, transform, camera, logging
+  - `ecs/` — Entity/Component/System/ECSManager
+  - `graphics/` — GL loader, shader, texture, buffers, render command, renderer
+  - `resources/` — asset manager
+- `games/demo/` — the demo executable
+- `tests/` — CPU test suite plus a mock GL backend
+- `.cursor/production-readiness-plan.md` — audited plan and gap analysis
 
-## Core Implementation Steps
+## Platform support
 
-### 1. Window and Rendering Context
+| Platform | Status |
+|----------|--------|
+| Linux    | Intended primary; compile-level validation done, full build unverified |
+| Windows  | Intended; unverified |
+| macOS    | Unverified (context/profile requirements not yet validated) |
 
-Start by creating a window with GLFW and setting up an OpenGL context:
+## License
 
-```cpp
-// engine/include/core/window.h
-#pragma once
-#include <GLFW/glfw3.h>
-
-class Window {
-public:
-    Window(int width, int height, const char* title);
-    ~Window();
-
-    bool shouldClose() const;
-    void swapBuffers();
-    void pollEvents();
-
-private:
-    GLFWwindow* m_window;
-};
-```
+This project is licensed under the MIT License. See `LICENSE` for the full text.

@@ -1,0 +1,3 @@
+$ g++ -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Iengine/include -x c++ -fsyntax-only -
+STDIN: #include "resources/asset_manager.h"
+EXIT: 0

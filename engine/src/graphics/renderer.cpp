@@ -1,45 +1,41 @@
+// engine/src/graphics/renderer.cpp (PR-02/07/11)
 #include "graphics/renderer.h"
-#include "core/render_command.h"
-#include "graphics/gl_utils.h"
+#include "graphics/gl_enums.h"
+#include "core/log.h"
 
-Renderer::SceneData* Renderer::s_SceneData = nullptr;
+namespace ge {
 
-void Renderer::init() {
-    s_SceneData = new SceneData();
-    RenderCommand::init();
-}
-
-void Renderer::shutdown() {
-    delete s_SceneData;
-}
-
-void Renderer::beginScene() {
-    // Set up view/projections matrices
-}
-
-void Renderer::endScene() {
-    // Finalize Rendering
-}
-
-void Renderer::sumbit(const std::shared_ptr<Shader>& shader,const std::shared_ptr<VertexArray>& vertexArray) {
-
-    shader->bind();
-    vertexArray->bind();
-    RenderCommand::drawIndexed(vertexArray);
+bool Renderer::init() {
+    if (!RenderCommand::init()) {
+        return false;
+    }
+    RenderCommand::setDepthTest(true);
+    RenderCommand::setClearColor(glm::vec4(0.1f, 0.1f, 0.12f, 1.0f));
+    GE_LOG_INFO("Renderer initialized (forward path, OpenGL backend)");
+    return true;
 }
 
 void Renderer::setClearColor(const glm::vec4& color) {
     RenderCommand::setClearColor(color);
 }
 
+void Renderer::clear() { RenderCommand::clear(); }
 
-void Renderer::clear(float r, float g, float b, float a) {
-    glClearColor(r, g, b, a);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+void Renderer::setViewport(std::uint32_t width, std::uint32_t height) {
+    RenderCommand::setViewport(0, 0, static_cast<int>(width),
+                               static_cast<int>(height));
 }
 
-void Renderer::draw(const Mesh& mesh, const Shader& shader) {
-    shader.use();
-    mesh.bind();
-    glDrawElements(GL_TRIANGLES, mesh.getIndexCount(), GL_UNSIGNED_INT, 0);
+void Renderer::submit(const Shader& shader, const VertexArray& vertexArray,
+                      const glm::mat4& viewProjection, const glm::mat4& model) {
+    if (!shader.valid() || !vertexArray.valid()) {
+        GE_LOG_WARN("Renderer::submit called with invalid shader or vertex array");
+        return;
+    }
+    shader.bind();
+    shader.setMat4("uViewProjection", viewProjection);
+    shader.setMat4("uModel", model);
+    RenderCommand::drawIndexed(vertexArray);
 }
+
+} // namespace ge
