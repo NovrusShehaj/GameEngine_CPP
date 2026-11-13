@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, "m0-m1-*"]
+    branches: [main, "m0-m1-*", "m3-*"]
   pull_request:
   workflow_dispatch:
 
@@ -67,6 +67,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+      LSAN_OPTIONS: suppressions=${{ github.workspace }}/cmake/lsan.supp
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
     steps:
       - uses: actions/checkout@v4
@@ -130,7 +131,7 @@ jobs:
 
       - name: No GL or window symbols in the headless library
         run: |
-          if nm -uC build/engine/libengine.a | grep -Ei '\b(glX|glfw|glDraw|glClear)'; then
+          if nm -uC build/engine/libengine.a | grep -Ei '\b(glX|glfw|glDraw|glClear|glad_)'; then
             echo "::error::headless engine references GL or window symbols"
             exit 1
           fi
@@ -190,7 +191,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-format
           clang-format --version
-          files=$(find engine games tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.inl' \))
+          files=$(find engine games tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.inl' \) ! -path 'engine/src/rhi/gl46/glad/*' ! -path 'engine/src/third_party/*')
           clang-format --dry-run --Werror $files
 
   # ---------------------------------------------------------------------------
@@ -226,7 +227,7 @@ jobs:
             -header-filter='^(engine|games|tests)/' || true
           # Findings are reported but only fail on the enabled checks; the
           # .clang-tidy file defines that set.
-          files=$(find engine/src games tests -name '*.cpp')
+          files=$(find engine/src games tests -name '*.cpp' ! -path 'engine/src/third_party/*' ! -path 'tests/consumer*' ! -path 'tests/install_consumer*')
           clang-tidy --warnings-as-errors='*' -p build $files
 
   # ---------------------------------------------------------------------------

@@ -1,63 +1,53 @@
 # GameEngine_CPP
 
-A small, single-window, single-threaded C++20/OpenGL game engine in active
-development. It is **not production ready**. This README documents what the
-repository actually contains, verified by the commands shown.
+A C++20 / OpenGL 4.6 Core 3D game engine in active development, featuring a
+backend-isolated RHI (`ge::rhi`), a declarative FrameGraph, Clustered Forward+
+PBR rendering, cascaded & local-atlas shadows, split-sum IBL, HDR
+post-processing, parallel frustum culling with automatic GPU instancing, and
+Dear ImGui / DebugDraw tooling (Milestone **M3 — Renderer v1**).
 
-The roadmap and per-item status live in
-[`.agents/engine-production-plan.md`](.agents/engine-production-plan.md). That
-plan is the source of truth for milestone status; this README is the entry
-point.
+The roadmap and per-item evidence live in
+[`.agents/engine-production-plan.md`](.agents/engine-production-plan.md).
 
 ## Current status
 
-- C++20, CMake 3.25+, Ninja.
-- Configures, builds, and runs on Linux. The demo opens a real window, obtains
-  a 3.3 core OpenGL context, compiles its shaders, and renders.
-- 93 CPU tests and 9 real-GL tests pass, including under AddressSanitizer and
-  UndefinedBehaviorSanitizer with leak detection.
-- A dedicated-server build (`-DGAMEENGINE_HEADLESS=ON`) links with no OpenGL or
-  window symbols at all.
-- An installed package is consumable by an outside project through
-  `find_package(GameEngine)`.
-- **Windows and macOS are not verified.** No CI run URL exists yet, so under the
-  plan's rules of evidence the milestone is `Code-complete (unverified)`.
+- **C++20, CMake 3.25+, Ninja**, pinned middleware via `CPM.cmake` (`D-07`, `D-08`) with `GAMEENGINE_USE_SYSTEM_DEPS=ON` support.
+- **OpenGL 4.6 Core behind `ge::rhi` (`D-02`, `D-03`, `D-04`)**: generated `glad` loader confined strictly to `engine/src/rhi/gl46/`. Automated CTest binary symbol & header checks enforce **zero OpenGL headers or `gl*` symbols outside `rhi/gl46`**. macOS is dropped (`D-02`).
+- **97 CPU tests and 15 real-GL / golden-image tests pass** across GCC 16.2 Debug & Release, Clang 23.1 Release, and Clang 23.1 AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer, including under Mesa `llvmpipe` and NVIDIA/Intel OpenGL 4.6 drivers.
+- **Khronos Sponza (262,267 triangles, 69 BC7/BC5-compressed textures) and a 10,000-instance stress scene** render cleanly with 256 dynamic clustered lights and 4-cascade sun shadows, surviving a **600.0 s (10-minute, 30,496-frame) 1080p soak with zero `GL_KHR_debug` errors**.
+- **Dedicated-server build (`-DGAMEENGINE_HEADLESS=ON`, `D-10`)** links with zero OpenGL or window symbols.
+- **Installed package (`cmake --install`)** is consumable out of tree via `find_package(GameEngine 0.3)`.
 
 ## What works
 
 | Area | State |
 | --- | --- |
-| Window / context | GLFW 3.3+ core context, framebuffer-size events, focus/minimize handling, vsync |
-| Main loop | Poll, then fixed-step update, then interpolated render, then swap; bounded catch-up |
-| Input | Engine key/mouse enums, pressed/released edges, text input, cursor capture, raw mouse motion |
-| Events | Close, resize, framebuffer resize, focus, minimize, key, text, mouse button/move/scroll/raw |
-| ECS | Generational entity handles, type-erased component pools, deferred structural edits |
-| Scene | ECS-backed transforms, cycle-checked hierarchy, quaternion rotation, cached world matrices |
-| Assets | Path-checked loader (traversal rejected), TGA decoding, shared cache with bounded growth |
-| Rendering | Shader, texture, vertex/index buffer, VAO, render commands, one forward draw path |
-| Diagnostics | Levelled logger with per-line flush; GL error reporting in debug builds |
-| Tooling | Fuzz targets for the TGA and shader-source readers; clang-format and clang-tidy gates |
-
-## What does not exist
-
-Physics, audio, networking, scripting, animation, an editor, asset cooking,
-serialized scenes, multiple render backends, and advanced rendering (deferred
-shading, shadows, post-processing, PBR). The previous stubs for those were
-deleted rather than kept as non-compiling placeholders; git history preserves
-them.
+| Window / context | GLFW 3.4+ OpenGL 4.6 Core context, framebuffer-size events, focus/minimize handling, vsync |
+| Main loop | Poll -> fixed-step update -> interpolated render -> swap; bounded catch-up |
+| Input | Engine key/mouse enums, pressed/released edges, UTF-8 text input, cursor capture, raw mouse motion |
+| ECS & Jobs | Generational handles (16,384 entity capacity), deferred structural edits, `JobSystem::parallelFor` worker pool |
+| Scene & Camera | ECS-backed quaternion transforms, cached world matrices, double-precision world coordinates with camera-relative GPU matrices (`D-13`) |
+| RHI (`ge::rhi`) | OpenGL 4.6 Core backend (`rhi/gl46`) with DSA immutable buffers/textures, persistent-mapped coherent buffers, `KHR_debug` object/pass labels, program interface reflection, redundant-bind state cache, and CPU `MockDevice` |
+| Shaders (`M3-02`) | Recursive `#include` preprocessor (cycle & traversal safe), `#define` permutations, link-time uniform/UBO/SSBO reflection cache, timestamp-tracked hot reload |
+| Assets & Materials (`M3-03`) | PBR metallic-roughness materials, glTF 2.0 / GLB importer (`fastgltf` + `stb_image` + `MikkTSpace` tangents), KTX2 (`Basis Universal`) transcoding & BC7/BC5 block compression, full mip chains, sRGB-correct pipeline |
+| FrameGraph (`M3-04`) | Declared passes, dead-pass culling, automatic `[firstPass, lastPass]` transient texture/buffer aliasing, cached FBO pool, per-pass CPU & double-buffered GPU timer queries |
+| Forward+ & Shadows (`M3-05`, `M3-06`) | Depth prepass (`early_fragment_tests`), compute 3D frustum light clustering (`16x9x24`, up to 1,024 point/spot lights), 1x/2x/4x/8x MSAA resolve, 4-cascade texel-snapped directional CSM + PCF, local light shadow atlas |
+| HDR & Post (`M3-07`) | Compute split-sum IBL (procedural sky & `.hdr` equirectangular -> irradiance, GGX prefiltered specular, BRDF LUT), half-res SSAO + bilateral blur, exponential height/distance fog, Karis 4-mip HDR bloom, ACES/AgX/Reinhard tone mapping + EV100 exposure, SMAA & Halton-jittered TAA |
+| Scene Rendering (`M3-08`) | Extracted `RenderWorld` snapshot isolating simulation from rendering, job-parallel frustum culling, distance/scale LOD selection, front-to-back / back-to-front draw sorting, automatic hardware GPU instancing |
+| Tools (`M3-09`) | RHI-native Dear ImGui profiler & pipeline tuning overlay, 3D/2D `DebugDraw` (lines, AABBs, spheres, frustums, axes, grids, 8x8 bitmap text), RenderDoc `KHR_debug` scopes, PNG `Screenshot` capture |
 
 ## Build
 
-Prerequisites (Linux):
+Prerequisites (Linux x86-64):
 
 ```bash
 # Arch
 sudo pacman -S --needed cmake ninja gcc clang glfw glm
 # Debian/Ubuntu
-sudo apt install cmake ninja-build g++ clang libglfw3-dev libglm-dev libgl1-mesa-dev
+sudo apt install cmake ninja-build g++ clang libglfw3-dev libglm-dev libgl1-mesa-dev xvfb
 ```
 
-Then:
+Configure, build, and test:
 
 ```bash
 cmake --preset dev-debug
@@ -65,89 +55,54 @@ cmake --build --preset dev-debug
 ctest --preset dev-debug
 ```
 
-Presets: `dev-debug`, `dev-release`, `asan-ubsan`, and `ci-*` variants. All
-enable `-Werror` and tests.
-
-Equivalent without presets:
+Run the interactive M3 Forward+ PBR demo (`F3` toggles debug gizmos, `F5` hot-reloads shaders, `F12` saves `demo_capture.png`, `Escape` exits):
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-      -DGAMEENGINE_BUILD_TESTS=ON -DGAMEENGINE_WARNINGS_AS_ERRORS=ON
-cmake --build build
-ctest --test-dir build --output-on-failure
+./build/dev-debug/games/demo/demo
 ```
 
-Run the demo:
+Fetch Khronos Sponza (`assets/sponza/Sponza.gltf`) and run the 1080p Sponza + 10,000-instance benchmark & `KHR_debug` soak harness:
 
 ```bash
-./build/games/demo/demo
+python3 scripts/fetch_sponza.py
+./build/dev-release/tests/m3_sponza_perf_soak --width 1920 --height 1080 --bench-frames 200 --soak-seconds 10
 ```
 
 ## Options
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `GAMEENGINE_BUILD_TESTS` | ON | Build the CPU and GL test suites |
-| `GAMEENGINE_BUILD_DEMO` | ON | Build the demo; forced off in headless builds |
-| `GAMEENGINE_HEADLESS` | OFF | Dedicated-server build: no window, GL, or GLFW (D-10) |
-| `GAMEENGINE_WARNINGS_AS_ERRORS` | OFF | Treat project warnings as errors |
+| `GAMEENGINE_BUILD_TESTS` | ON | Build CPU, Golden GL, symbol isolation, and benchmark targets |
+| `GAMEENGINE_BUILD_DEMO` | ON | Build the interactive M3 demo; forced off in headless builds |
+| `GAMEENGINE_HEADLESS` | OFF | Dedicated-server build: no window, GL, or GLFW (`D-10`) |
+| `GAMEENGINE_USE_SYSTEM_DEPS` | OFF | Prefer system-installed packages before CPM fetch (`D-08`) |
+| `GAMEENGINE_WARNINGS_AS_ERRORS` | OFF | Treat project warnings as errors (`-Werror` / `/WX`) |
 | `GAMEENGINE_ENABLE_SANITIZERS` | OFF | AddressSanitizer + UndefinedBehaviorSanitizer |
 | `GAMEENGINE_BUILD_FUZZERS` | OFF | libFuzzer targets (Clang only) |
-| `GAMEENGINE_ENABLE_EDITOR` | OFF | Rejected with a diagnostic: the editor is not implemented |
-
-## Tests
-
-Two labels:
-
-```bash
-ctest --test-dir build -L cpu   # no display needed
-ctest --test-dir build -L gl    # needs a GL context
-```
-
-The `gl` suite renders offscreen into a framebuffer object and reads pixels
-back, so it needs a driver but not a visible window. On a headless machine:
-
-```bash
-xvfb-run --auto-servernum ctest --test-dir build -L gl
-```
-
-If no display is reachable, the GL suite exits with code 77, which CTest records
-as SKIPPED rather than a pass.
-
-## Assets
-
-Assets are resolved against an explicit root, never the working directory. By
-default that is `<directory-of-executable>/assets`. Override it with
-`GAMEENGINE_ASSET_ROOT`. Paths that are absolute or escape the root (including
-through a symlink) are rejected before any file is opened. The demo's assets are
-copied next to its executable during the build.
 
 ## Repository layout
 
 ```
-engine/include/{core,ecs,graphics,resources}   public headers (installed)
-engine/src/{core,ecs,graphics,resources}       implementation
-games/demo                                     demo executable
-tests/                                         CPU and GL test suites
-tests/install_consumer                         find_package consumer
-fuzz/                                          libFuzzer targets and corpora
-cmake/                                         warning, sanitizer, package config
-assets/                                        demo assets
+engine/include/{core,ecs,rhi,render,resources}   public headers (installed)
+engine/src/{core,ecs,rhi,render,resources}       implementation (`rhi/gl46` sole GL boundary)
+docs/adr/                                        architecture decision records (D-02..D-09)
+games/demo                                       M3 Forward+ PBR demo executable
+tests/                                           CPU, Real-GL, Golden PNGs (`tests/golden/`), Sponza soak
+tests/{consumer,install_consumer}                add_subdirectory & find_package consumers
+fuzz/                                            libFuzzer targets and seed corpora
+cmake/                                           CPM, pinned dependencies, warnings, sanitizers, LSan suppressions
+scripts/fetch_sponza.py                          fetches Khronos Sponza glTF 2.0 sample scene
 ```
-
-Layering: `core` depends on neither GLFW nor OpenGL, which is what makes the
-headless build possible. Only `graphics/` and the platform layer
-(`window.cpp`, `application`) touch GL and GLFW.
 
 ## Platform support
 
 | Platform | Status |
 | --- | --- |
-| Linux (GCC, Clang) | Primary; Debug and Release build and all tests pass |
-| Linux headless | Builds and passes; zero GL/GLFW symbols |
-| Windows (MSVC) | Unverified |
-| macOS | Unverified |
+| Linux x86-64 (GCC, Clang) | Primary; Debug, Release, and ASan+UBSan build and pass all CPU & OpenGL 4.6 suites |
+| Linux x86-64 headless | Builds and passes with zero GL/GLFW symbols |
+| Windows x86-64 (MSVC) | Unverified locally (CI pending) |
+| macOS | Dropped at M3 (`D-02`: macOS caps OpenGL at 4.1) |
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See `LICENSE` and `docs/DEPENDENCIES.md`.

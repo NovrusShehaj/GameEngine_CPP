@@ -1,15 +1,9 @@
-// tests/asset_tests.cpp
-// Asset manager behaviour: cache sharing, failure modes, expiry.
-//
-// Files are written inside an explicit AssetRoot (M1-12). The previous version
-// wrote them relative to the process working directory, which is precisely the
-// dependency the asset path policy removes.
+// tests/asset_tests.cpp (M1-12, M3-01..M3-03)
 #include "core/asset_path.h"
-#include "mock_gl.h"
 #include "resources/asset_manager.h"
+#include "rhi/rhi_device.h"
 #include "testing_framework.h"
 
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -19,7 +13,6 @@ using namespace ge;
 namespace
 {
 
-// Writes a minimal uncompressed 32-bit TGA into the active asset root.
 bool writeTGA(const std::string& relativePath, std::uint16_t width, std::uint16_t height)
 {
     std::filesystem::path resolved;
@@ -35,12 +28,14 @@ bool writeTGA(const std::string& relativePath, std::uint16_t width, std::uint16_
     }
 
     unsigned char header[18] = {};
-    header[2] = 2; // uncompressed true-colour
-    header[12] = static_cast<unsigned char>(width & 0xFF);
-    header[13] = static_cast<unsigned char>((width >> 8) & 0xFF);
-    header[14] = static_cast<unsigned char>(height & 0xFF);
-    header[15] = static_cast<unsigned char>((height >> 8) & 0xFF);
-    header[16] = 32; // bits per pixel
+    header[2] = 2;
+    const auto uw = static_cast<unsigned int>(width);
+    const auto uh = static_cast<unsigned int>(height);
+    header[12] = static_cast<unsigned char>(uw & 0xFFu);
+    header[13] = static_cast<unsigned char>((uw >> 8u) & 0xFFu);
+    header[14] = static_cast<unsigned char>(uh & 0xFFu);
+    header[15] = static_cast<unsigned char>((uh >> 8u) & 0xFFu);
+    header[16] = 32;
     file.write(reinterpret_cast<const char*>(header), sizeof(header));
 
     const std::size_t pixelCount =
@@ -52,7 +47,6 @@ bool writeTGA(const std::string& relativePath, std::uint16_t width, std::uint16_
     return true;
 }
 
-// Points AssetRoot at a scratch directory for the lifetime of the test.
 struct ScratchRoot {
     std::filesystem::path path;
     ScratchRoot()
@@ -68,15 +62,19 @@ struct ScratchRoot {
         std::filesystem::remove_all(path, ec);
         AssetRoot::set({});
     }
+    ScratchRoot(const ScratchRoot&) = delete;
+    ScratchRoot& operator=(const ScratchRoot&) = delete;
+    ScratchRoot(ScratchRoot&&) = delete;
+    ScratchRoot& operator=(ScratchRoot&&) = delete;
 };
 
 } // namespace
 
 TEST_CASE("texture load failure is deterministic nullptr")
 {
-    mockgl::install();
+    auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets;
+    AssetManager assets(*device);
     auto missing = assets.loadTexture("no/such/file.tga");
     CHECK(missing == nullptr);
     CHECK(assets.cachedTextureCount() == 0);
@@ -84,26 +82,26 @@ TEST_CASE("texture load failure is deterministic nullptr")
 
 TEST_CASE("texture loads, caches, and shares instances")
 {
-    mockgl::install();
+    auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets;
+    AssetManager assets(*device);
     const std::string path = "test_texture.tga";
-    CHECK(writeTGA(path, 2, 2));
+    CHECK(writeTGA(path, 4, 4));
 
     auto first = assets.loadTexture(path);
     CHECK(first != nullptr);
     CHECK(assets.cachedTextureCount() == 1);
 
-    auto second = assets.loadTexture(path); // cache hit, same instance
+    auto second = assets.loadTexture(path);
     CHECK(second == first);
-    CHECK(assets.cachedTextureCount() == 1); // no duplicate load
+    CHECK(assets.cachedTextureCount() == 1);
 }
 
 TEST_CASE("collectExpired drops unreferenced cache entries")
 {
-    mockgl::install();
+    auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets;
+    AssetManager assets(*device);
     const std::string path = "test_texture_expire.tga";
     CHECK(writeTGA(path, 2, 2));
 
@@ -111,17 +109,17 @@ TEST_CASE("collectExpired drops unreferenced cache entries")
         auto texture = assets.loadTexture(path);
         CHECK(assets.cachedTextureCount() == 1);
         assets.collectExpired();
-        CHECK(assets.cachedTextureCount() == 1); // still referenced
+        CHECK(assets.cachedTextureCount() == 1);
     }
     assets.collectExpired();
-    CHECK(assets.cachedTextureCount() == 0); // weak entry dropped
+    CHECK(assets.cachedTextureCount() == 0);
 }
 
 TEST_CASE("shader load failure is deterministic nullptr")
 {
-    mockgl::install();
+    auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets;
+    AssetManager assets(*device);
     auto missing = assets.loadShader("no/vert.glsl", "no/frag.glsl");
     CHECK(missing == nullptr);
     CHECK(assets.cachedShaderCount() == 0);

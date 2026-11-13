@@ -1,8 +1,6 @@
 // engine/src/resources/tga_decoder.cpp (M1-19)
 #include "resources/tga_decoder.h"
 
-#include "graphics/Texture2D.h"
-
 #include <algorithm>
 #include <cstring>
 
@@ -13,6 +11,7 @@ namespace
 {
 constexpr std::size_t kHeaderSize = 18;
 constexpr std::size_t kBytesPerPixel = 4;
+constexpr std::uint32_t kDefaultMaxDimension = 4096;
 } // namespace
 
 bool decodeTga(const std::uint8_t* data, std::size_t size, std::uint32_t maxDimension,
@@ -88,7 +87,7 @@ bool decodeTga(const std::uint8_t* data, std::size_t size, std::uint32_t maxDime
 
 bool decodeTga(const std::uint8_t* data, std::size_t size, TgaImage& out, std::string& error)
 {
-    return decodeTga(data, size, Texture2D::kMaxDimension, out, error);
+    return decodeTga(data, size, kDefaultMaxDimension, out, error);
 }
 
 } // namespace ge

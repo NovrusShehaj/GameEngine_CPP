@@ -32,12 +32,12 @@
 namespace ge
 {
 
-inline constexpr EntityIndex kMaxEntities = 5000;
+inline constexpr EntityIndex kMaxEntities = 16384;
 
 class ECSManager
 {
 public:
-    ECSManager() = default;
+    ECSManager() : m_signatures(kMaxEntities) {}
     ~ECSManager() = default;
 
     // Non-copyable and non-movable: every live Entity stores `this`.
@@ -197,7 +197,7 @@ private:
     std::queue<EntityIndex> m_availableIndices;
     std::vector<EntityGeneration> m_generations;
     std::vector<bool> m_alive;
-    std::array<Signature, kMaxEntities> m_signatures{};
+    std::vector<Signature> m_signatures;
 
     std::unordered_map<ComponentTypeId, std::unique_ptr<IComponentPool>> m_pools;
     std::unordered_map<std::type_index, std::unique_ptr<System>> m_systems;

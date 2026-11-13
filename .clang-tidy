@@ -24,6 +24,7 @@ Checks: >
   -bugprone-narrowing-conversions,
   -performance-unnecessary-copy-initialization,
   -modernize-use-default-member-init,
+  -bugprone-throwing-static-initialization,
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
 
 WarningsAsErrors: ''

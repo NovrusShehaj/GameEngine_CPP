@@ -55,3 +55,7 @@ fuzz/*.log
 
 # Preset build trees
 build*/
+
+# Dependency & external sample asset caches
+.cpmcache/
+assets/sponza/

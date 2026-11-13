@@ -309,7 +309,7 @@ Update in the same PR as the work. Evidence column takes a CI URL or a commit co
 | M0 Toolchain and first real build | `Verified` (local) — CI unrun | CMake 3.31.6 first configure and build succeeded; demo opened a 1280x720 window on Mesa 26.2.5 (llvmpipe) and rendered for the full run. See 8.1. |
 | M1 Verified foundation | `Code-complete (unverified)` — 13/13 defects fixed with failing-first tests; 6/7 gates met locally | 93 CPU + 9 real-GL tests pass GCC Debug, Clang Release, Clang ASan+UBSan, and headless. Gate 1 (Windows MSVC) and CI URLs still outstanding. See 8.2. |
 | M2 Core for scale | `In progress` | C++20 on, headless split done, dead stubs deleted, transforms v2 with quaternions and doubles. ECS v2, jobs, memory, VFS and benchmarks not started. See 8.3. |
-| M3 Renderer v1 | `Not started` | — |
+| M3 Renderer v1 | `Code-complete (unverified)` — M3-01..M3-10 implemented and verified locally across GCC/Clang/ASan+UBSan/llvmpipe/NVIDIA 4.6 | 97 CPU + 15 real-GL/golden tests pass; Khronos Sponza (262k tris, BC7/BC5) + 10k-instance + 256 dynamic lights + 4-cascade sun shadows pass golden checks and a 600.0 s (30,496-frame) 1080p soak with 0 `KHR_debug` errors; `nm` verifies 0 GL symbols outside `rhi/gl46`. CI URL + desktop GTX 1660 reference FPS gate pending. See 8.4. |
 | M4 Asset pipeline and editor | `Not started` | — |
 | M5 Gameplay runtime | `Not started` | — |
 | M6 Networking and Capstone A | `Not started` | — |
@@ -384,6 +384,65 @@ Done: C++20 (`D-01`); dead rendering stubs and empty shaders deleted (`D-05`); `
 
 Not started: CPM pinning (`D-08`), module-per-target split with the include-graph CI check, memory allocators, job system, ECS v2, logger sinks, cvars, VFS, Catch2 and the benchmark suite. The M2 exit gates are all unmet.
 
+
+### 8.4 M3 evidence
+
+Branch: `m3-renderer-v1`. ADRs written in `docs/adr/` (`0002`, `0003`, `0004`, `0005`, `0007`).
+
+Work packages (`M3-01`..`M3-10`):
+
+- **M3-01 (`ge::rhi` & `rhi/gl46`):** Replaced all M1 GL wrappers (`Shader`, `Texture2D`, `VertexBuffer`, `IndexBuffer`, `VertexArray`, `RenderCommand`, `Renderer`, `gl_loader`) with `ge::rhi` (`IDevice`, `ICommandList`, `IBuffer`, `ITexture`, `ISampler`, `IShaderProgram`, `IPipeline`, `IFramebuffer`, `ITimerQuery`), OpenGL 4.6 Core (`glad` v0.1.36 generated privately under `engine/src/rhi/gl46/glad/`), DSA immutable storage, persistent-mapped coherent buffers, `GL_KHR_debug` labels/groups/callback, monotonic-UID state cache, and CPU `MockDevice`. macOS dropped (`D-02`).
+- **M3-02 (`ShaderSystem`):** Recursive `#include` expansion inside `AssetRoot` (cycle & escape safe), `#define` permutations (`ALPHA_MASK` vs opaque `layout(early_fragment_tests) in;`), link-time `GL_PROGRAM_INTERFACE_QUERY` reflection cache (uniforms, UBOs, SSBOs), compute shaders, and timestamp-polled hot reload preserving the previous valid program on compile error.
+- **M3-03 (`Mesh`, `Material`, `KtxLoader`, `GltfImporter`):** PBR metallic-roughness materials, glTF 2.0 / GLB import (`fastgltf` v1.0.1 + `stb_image` + `MikkTSpace` orthonormal tangents + same-material primitive coalescing), KTX2 (`Basis Universal` v2_50) transcoding and analytical BC7/BC5 mip-chain compression, sRGB-correct textures.
+- **M3-04 (`FrameGraph`):** Declarative pass DAG, dead-pass culling, `[firstPass, lastPass]` transient texture/buffer aliasing, cached `IFramebuffer` pool, and double-buffered non-stalling `GL_TIME_ELAPSED` GPU pass timers.
+- **M3-05 (`ClusteredLightManager`):** Depth prepass (`invariant gl_Position`), `16x9x24` logarithmic-depth compute light clustering (`cluster_cull.comp`, up to 1,024 point/spot lights), and 1x/2x/4x/8x MSAA depth & HDR color resolve.
+- **M3-06 (`ShadowRenderer`):** 4-cascade directional CSM (`1536x1536x4` `DEPTH32F` array) with quantized bounding spheres, absolute double-precision light-space texel snapping, slope-scaled normal/sun receiver bias, and 4-tap rotated Poisson hardware PCF; plus a `2048x2048` tiled local shadow atlas.
+- **M3-07 (`IblGenerator` & `PostProcessor`):** Compute split-sum IBL (procedural sky & `.hdr` equirectangular -> irradiance cubemap, 5-mip GGX prefiltered specular cubemap, 2D BRDF LUT), half-res SSAO + bilateral blur, exponential height/distance fog with sun inscattering, 4-mip Karis HDR bloom, ACES/AgX/Reinhard tone mapping + EV100 exposure, and SMAA + 8-sample Halton(2,3) YCoCg-clipped TAA.
+- **M3-08 (`JobSystem`, `RenderWorld`, `SceneRenderer`):** Worker-pool `JobSystem::parallelFor` frustum culling and distance/scale LOD selection over an immutable camera-relative `RenderWorld` snapshot (`D-13`), draw sorting, and automatic `drawIndexedInstanced` batching.
+- **M3-09 (`ImGuiLayer`, `DebugDraw`, `Screenshot`):** RHI-native Dear ImGui (`v1.93.0`, `ImGui_ImplGlfw_InitForOther` — zero GL calls) stats/controls HUD, batched 3D/2D `DebugDraw` (lines, AABBs, spheres, frustums, axes, grids, 8x8 font atlas), RenderDoc `KHR_debug` scopes, and top-down PNG `Screenshot` capture.
+- **M3-10 (Golden suite, Sponza perf & 10-minute soak):** Checked-in `llvmpipe` golden reference PNGs under `tests/golden/` (`m3_pbr_ktx2_bc7_bc5.png`, `m3_clustered_256_lights_msaa4x.png`, `m3_csm_and_atlas_shadows.png`, `m3_hdr_bloom_post.png`, `m3_stress_10k_instances_256_lights.png`) plus Khronos Sponza golden verification and `m3_sponza_perf_soak`.
+
+Verification matrix on Linux x86-64 (GCC 16.2.1, Clang 23.1.3, Mesa 26.2.5 `llvmpipe` & Intel UHD 620, NVIDIA 580.178.04 Quadro P520):
+
+| Configuration | Result |
+| --- | --- |
+| GCC 16.2 Debug, `-Werror` | 97/97 CPU, 15/15 real-GL/golden (`llvmpipe`), `gl_symbol_isolation` pass (30/30 objects outside `rhi/gl46` have 0 GL symbols) |
+| GCC 16.2 Release, `-Werror` | 97/97 CPU, 15/15 real-GL/golden, `cmake --install` + `find_package(GameEngine 0.3)` consumer pass, `add_subdirectory` consumer pass |
+| Clang 23.1 Release, `-Werror` | 97/97 CPU, `gl_symbol_isolation` pass |
+| Clang 23.1 Debug, ASan + UBSan + LSan | 97/97 CPU, 15/15 real-GL/golden (`llvmpipe`, incl. Khronos Sponza + 10k-instance + 256 lights) |
+| GCC 16.2 Release Headless (`GAMEENGINE_HEADLESS=ON`) | 64/64 CPU; `nm -uC libengine.a` confirms zero `gl*`/`glad_*`/`glfw*` symbols |
+| Static analysis & formatting | `clang-format --dry-run --Werror` clean on 99 files; `clang-tidy --warnings-as-errors='*'` clean across all 55 translation units |
+| Fuzzers (Clang libFuzzer + ASan/UBSan) | `fuzz_tga` (1.10M runs) and `fuzz_shader_source` (119k runs) clean |
+
+1080p Sponza + 10,000-instance benchmark and **10-minute (600.0 s) GL debug-callback soak** (`__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia ./build/release/tests/m3_sponza_perf_soak --width 1920 --height 1080 --bench-frames 200 --soak-seconds 600`):
+
+```
+=== M3 Renderer v1 Verification & Benchmark ===
+Driver: 4.6.0 NVIDIA 580.178.04 | Renderer: Quadro P520/PCIe/SSE2 | Resolution: 1920x1080
+[10,000-Instance + 256 Lights] 44.6 FPS (22.42 ms/frame) | draws=23
+[Khronos Sponza + 256 Lights] 50.9 FPS (19.64 ms/frame) | tris=262267 | draws=151
+  pass ShadowCascades       GPU   2.31 ms | CPU  0.06 ms
+  pass ClusterLightCull     GPU   0.32 ms | CPU  0.00 ms
+  pass DepthPrepass         GPU   0.72 ms | CPU  0.03 ms
+  pass SSAO                 GPU   2.31 ms | CPU  0.02 ms
+  pass SSAOBlur             GPU   0.92 ms | CPU  0.01 ms
+  pass ForwardPlusPBR       GPU  13.09 ms | CPU  0.04 ms
+  pass BloomDown0..Up0      GPU   0.82 ms | CPU  0.09 ms
+  pass ToneMap              GPU   0.48 ms | CPU  0.01 ms
+  pass SMAA                 GPU   0.76 ms | CPU  0.01 ms
+  pass PresentAndDebugDraw  GPU   0.27 ms | CPU  0.01 ms
+[Soak] Running 600.0 s GL debug-callback soak...
+[Soak] Completed 30496 frames in 600.0 s | GL debug errors = 0
+```
+
+M3 exit gate summary:
+
+1. Khronos Sponza and 10,000-instance stress scene with 256 dynamic lights and sun shadows render accurately (golden images verified on `llvmpipe` and 1080p captures verified on Intel/NVIDIA 4.6 drivers): **met**.
+2. `>= 144 fps` at 1080p on the desktop reference machine (GTX 1660 / RX 580, 1,408 cores, 192 GB/s): **unrun on desktop reference hardware** — measured on the dev laptop's mobile 25W Quadro P520 (GP108GLM, 384 cores, 48 GB/s, 177 MiB VRAM used with BC7/BC5) at **50.9 fps (`19.64 ms` GPU, `0.28 ms` total CPU)**.
+3. Zero GL debug-callback errors in a 10-minute soak: **met** (**30,496 frames in 600.0 s, 0 GL debug errors**).
+4. No GL symbol referenced outside `rhi/gl46`: **met** (enforced by `gl_symbol_isolation` `nm -u` check across all 30 non-backend engine `.o` objects plus source `#include` scan).
+
+Under section 2 rules of evidence (no hosted CI run URL and desktop reference GPU benchmark still pending), M3 is recorded as `Code-complete (unverified)`.
 
 ---
 

@@ -1,21 +1,29 @@
-// games/demo/main.cpp (M1-03)
+// games/demo/main.cpp (M3 Renderer v1 vertical slice)
 //
-// Exercises the supported M1 vertical slice: ECS entities with real Transform
-// components, a system that spins them, a camera, a fixed-step loop, resize
-// handling, and a clean exit on Escape or window close.
+// Exercises the complete M3 3D Forward+ renderer:
+//  - ECS entities with quaternion/double-precision Transforms, PBR materials,
+//    normal maps (BC5) & BC7 albedo textures, LOD meshes, and Spin systems
+//  - Clustered Forward+ lighting (sun + dynamic orbiting point/spot lights)
+//  - 4-cascade stable CSM sun shadows + local shadow atlas
+//  - Split-Sum IBL skybox, SSAO, Karis HDR Bloom, ACES ToneMap, SMAA/TAA, Fog
+//  - DebugDraw world axes/grid + Dear ImGui CPU/GPU frame stats & live controls
+//  - F5 hot-reloads shaders; F12 saves a PNG screenshot; Escape exits cleanly
 #include "core/Scene.h"
 #include "core/application.h"
 #include "core/input.h"
 #include "core/log.h"
 #include "ecs/ECSManager.h"
-#include "graphics/gl_enums.h"
-#include "graphics/renderer.h"
+#include "render/imgui_layer.h"
+#include "render/ktx_loader.h"
+#include "render/scene_renderer.h"
+#include "render/screenshot.h"
 #include "resources/asset_manager.h"
 
 #include <glm/glm.hpp>
 
 #include <cmath>
 #include <memory>
+#include <numbers>
 #include <vector>
 
 namespace
@@ -29,14 +37,10 @@ using ge::EventType;
 using ge::FramebufferResizeEvent;
 using ge::Key;
 using ge::KeyPressEvent;
-using ge::Renderer;
 using ge::Scene;
 using ge::Transform;
 using ge::WorldPosition;
 
-// Rotation speed is a component, so the system needs no side table. The
-// previous demo kept a parallel std::unordered_map keyed by entity index, which
-// also meant a recycled entity inherited a dead entity's speed.
 struct Spin {
     float radiansPerSecond = 1.0f;
 };
@@ -50,10 +54,9 @@ public:
             Transform* transform = m_ecs->tryGetComponent<Transform>(entity);
             const Spin* spin = m_ecs->tryGetComponent<Spin>(entity);
             if (transform != nullptr && spin != nullptr) {
-                const glm::vec3 euler = transform->eulerAngles();
-                transform->setEulerAngles(glm::vec3(
-                    euler.x, euler.y + spin->radiansPerSecond * static_cast<float>(deltaTime),
-                    euler.z));
+                const glm::quat deltaQ =
+                    glm::angleAxis(spin->radiansPerSecond * deltaTime, glm::vec3(0.0f, 1.0f, 0.0f));
+                transform->setRotation(deltaQ * transform->rotation());
             }
         }
     }
@@ -72,38 +75,87 @@ class DemoGame final : public Application
 public:
     DemoGame() : Application(makeConfig()), m_scene(m_ecs)
     {
+        ge::render::SceneRendererConfig rcfg;
+        rcfg.width = window().framebufferWidth();
+        rcfg.height = window().framebufferHeight();
+        rcfg.msaaSamples = 4;
+
+        m_renderer = std::make_unique<ge::render::SceneRenderer>(rhiDevice(), jobSystem(), rcfg);
+        m_imgui =
+            std::make_unique<ge::render::ImGuiLayer>(rhiDevice(), m_renderer->shaders(), &window());
+        m_assets = std::make_unique<ge::AssetManager>(rhiDevice());
+
         buildScene();
     }
 
     ~DemoGame() override
     {
-        // GPU resources must die while the context is still current: this body
-        // runs before ~Application destroys the window and its context.
-        m_quad.reset();
-        m_shader.reset();
+        m_imgui.reset();
+        m_renderer.reset();
+        m_assets.reset();
     }
+
+    DemoGame(const DemoGame&) = delete;
+    DemoGame& operator=(const DemoGame&) = delete;
+    DemoGame(DemoGame&&) = delete;
+    DemoGame& operator=(DemoGame&&) = delete;
 
 protected:
     void update(double stepDelta) override
     {
+        m_elapsed += stepDelta;
         m_ecs.updateSystems(static_cast<float>(stepDelta));
+
+        // Orbit dynamic point lights smoothly around the PBR showcase
+        for (std::size_t i = 0; i < m_orbitLights.size(); ++i) {
+            if (Transform* tr = m_scene.transform(m_orbitLights[i])) {
+                const double angle =
+                    m_elapsed * 0.8 + static_cast<double>(i) * (2.0 * std::numbers::pi / 8.0);
+                tr->setPosition(WorldPosition(std::cos(angle) * 4.5,
+                                              1.6 + 0.4 * std::sin(angle * 2.0),
+                                              std::sin(angle) * 4.5));
+            }
+        }
     }
 
-    void render(double alpha) override
+    void render(double /*alpha*/) override
     {
-        (void)alpha; // fixed-step rotation is smooth enough at 60 Hz for M1
-        Renderer::clear();
-        if (!m_shader || !m_quad) {
+        const std::uint32_t fbW = window().framebufferWidth();
+        const std::uint32_t fbH = window().framebufferHeight();
+        if (fbW == 0 || fbH == 0) {
             return;
         }
-        const glm::mat4 viewProjection = m_scene.camera().viewProjectionMatrix();
-        for (const Entity entity : m_entities) {
-            if (!m_scene.isAlive(entity)) {
-                continue;
-            }
-            // World matrix, not local: a parented spinner must follow its
-            // parent (M1-03).
-            Renderer::submit(*m_shader, *m_quad, viewProjection, m_scene.worldMatrix(entity));
+
+        m_extractor.extract(m_scene, m_renderWorld);
+
+        if (m_showDebugGizmos) {
+            m_renderer->debugDraw().clear();
+            m_renderer->debugDraw().addGrid(-1.0, 8, 1.0f);
+            m_renderer->debugDraw().addAxes(WorldPosition(0.0, -0.98, 0.0), 1.5f);
+            m_renderer->debugDraw().addText3D(WorldPosition(0.0, 1.5, 0.0), "PBR Forward+ M3",
+                                              glm::vec4(1.0f, 0.95f, 0.7f, 1.0f), 1.5f);
+        } else {
+            m_renderer->debugDraw().clear();
+        }
+
+        m_renderer->renderFrame(m_renderWorld, nullptr);
+
+        bool reloadShaders = false;
+        bool takeScreenshot = false;
+        m_imgui->beginFrame(window().width(), window().height(),
+                            static_cast<float>(frameClock().fixedStep()));
+        m_imgui->drawStatsAndControlsOverlay(m_renderer->lastFrameStats(), m_renderer->config(),
+                                             &reloadShaders, &takeScreenshot);
+        m_renderer->setMsaaSamples(m_renderer->config().msaaSamples);
+        m_imgui->endFrameAndRender(rhiDevice().immediateCommandList(), nullptr, fbW, fbH);
+
+        if (reloadShaders || m_pendingReload) {
+            m_renderer->shaders().reloadModified();
+            m_pendingReload = false;
+        }
+        if (takeScreenshot || m_pendingScreenshot) {
+            ge::render::Screenshot::savePng(rhiDevice(), nullptr, fbW, fbH, "demo_capture.png");
+            m_pendingScreenshot = false;
         }
     }
 
@@ -113,14 +165,19 @@ protected:
             auto& press = static_cast<KeyPressEvent&>(event);
             if (press.key == Key::Escape) {
                 quit();
+            } else if (press.key == Key::F5) {
+                m_pendingReload = true;
+            } else if (press.key == Key::F12) {
+                m_pendingScreenshot = true;
+            } else if (press.key == Key::F3) {
+                m_showDebugGizmos = !m_showDebugGizmos;
             }
         } else if (event.type() == EventType::WindowFramebufferResize) {
-            // Drawable pixels, not window size (M1-10).
             auto& resize = static_cast<FramebufferResizeEvent&>(event);
             const auto width = static_cast<std::uint32_t>(resize.width);
             const auto height = static_cast<std::uint32_t>(resize.height);
             m_scene.camera().setViewportSize(width, height);
-            Renderer::setViewport(width, height);
+            m_renderer->resize(width, height);
         }
     }
 
@@ -128,7 +185,7 @@ private:
     static Config makeConfig()
     {
         Config config;
-        config.title = "GameEngine Demo";
+        config.title = "GameEngine Demo — M3 Forward+ PBR Renderer";
         config.width = 1280;
         config.height = 720;
         config.vsync = true;
@@ -140,61 +197,102 @@ private:
 
     void buildScene()
     {
-        m_shader = m_assets.loadShader("shaders/demo.vert", "shaders/demo.frag");
-        if (!m_shader) {
-            GE_LOG_ERROR("Demo: shader load failed; the scene will render empty");
-        }
-        m_quad = buildQuad();
-
         m_spin = m_ecs.registerSystem<SpinSystem>();
         m_spin->bind(&m_ecs);
-        // Transform is a real component now, so this signature matches the
-        // entities Scene::createEntity() creates.
         m_ecs.setSystemSignature<SpinSystem, Transform, Spin>();
 
-        for (int i = 0; i < 3; ++i) {
-            const Entity entity = m_scene.createEntity("spinner");
-            if (Transform* transform = m_scene.transform(entity)) {
-                transform->setPosition(
-                    WorldPosition(-2.0f + 2.0f * static_cast<float>(i), 0.0f, 0.0f));
-                transform->setScale(glm::vec3(0.8f, 0.8f, 0.8f));
-                transform->setEulerAngles(glm::vec3(0.0f, 0.0f, 0.0f));
+        // Floor plane receiving CSM sun shadows & clustered point lights
+        auto planeMesh = ge::render::MeshBuilder::createPlane(rhiDevice(), 12.0f, 12.0f, 6.0f);
+        auto floorMat = std::make_shared<ge::render::Material>("FloorCheckerBC7");
+        std::vector<std::uint8_t> checker(std::size_t(64) * 64u * 4u);
+        for (std::size_t y = 0; y < 64; ++y) {
+            for (std::size_t x = 0; x < 64; ++x) {
+                const bool dark = (((x / 8u) + (y / 8u)) & 1u) != 0u;
+                const std::uint8_t c = dark ? 72u : 178u;
+                const std::size_t o = (y * 64u + x) * 4u;
+                checker[o + 0] = c;
+                checker[o + 1] = c;
+                checker[o + 2] = static_cast<std::uint8_t>(c + 8u);
+                checker[o + 3] = 255u;
             }
-            m_ecs.addComponent<Spin>(entity, Spin{1.0f + 0.5f * static_cast<float>(i)});
-            m_entities.push_back(entity);
+        }
+        floorMat->baseColorTexture = ge::render::createCompressedBC7Texture(
+            rhiDevice(), checker.data(), 64, 64, true, true, "Demo:CheckerBC7");
+        floorMat->roughnessFactor = 0.65f;
+        floorMat->metallicFactor = 0.05f;
+
+        const Entity floorEnt = m_scene.createEntity("floor");
+        m_scene.transform(floorEnt)->setPosition(WorldPosition(0.0, -1.0, 0.0));
+        m_ecs.addComponent<ge::render::RenderableComponent>(
+            floorEnt, ge::render::RenderableComponent{planeMesh, {floorMat}, true, true});
+
+        // 5 spinning PBR spheres & cubes across metallic/roughness spectrum
+        auto sphereMesh = ge::render::MeshBuilder::createSphere(rhiDevice(), 0.65f, 32, 16, true);
+        auto cubeMesh = ge::render::MeshBuilder::createCube(rhiDevice(), 0.55f, true);
+
+        for (int i = 0; i < 5; ++i) {
+            const float t = static_cast<float>(i) / 4.0f;
+            auto mat = std::make_shared<ge::render::Material>("DemoPBR_" + std::to_string(i));
+            mat->baseColorFactor =
+                glm::vec4(0.9f - 0.5f * t, 0.35f + 0.5f * t, 0.25f + 0.7f * t, 1.0f);
+            mat->metallicFactor = (i % 2 == 0) ? 0.9f : 0.1f;
+            mat->roughnessFactor = 0.12f + 0.75f * t;
+
+            const Entity ent = m_scene.createEntity("spinner_" + std::to_string(i));
+            Transform* tr = m_scene.transform(ent);
+            tr->setPosition(WorldPosition(-3.6 + 1.8 * static_cast<double>(i), 0.0, 0.0));
+            m_ecs.addComponent<Spin>(ent, Spin{0.8f + 0.3f * static_cast<float>(i)});
+            m_ecs.addComponent<ge::render::RenderableComponent>(
+                ent, ge::render::RenderableComponent{
+                         (i % 2 == 0) ? sphereMesh : cubeMesh, {mat}, true, true});
         }
 
-        ge::Camera& camera = m_scene.camera();
-        camera.setPosition(glm::dvec3(0.0, 1.5, 6.0));
-        camera.setTarget(glm::dvec3(0.0, 0.0, 0.0));
-        camera.setViewportSize(1280, 720);
-    }
+        // Directional Sun with 4-cascade CSM shadows
+        const Entity sunEnt = m_scene.createEntity("sun");
+        ge::render::LightComponent sun;
+        sun.type = ge::render::LightType::Directional;
+        sun.direction = glm::normalize(glm::vec3(-0.45f, -0.85f, -0.35f));
+        sun.color = glm::vec3(1.0f, 0.96f, 0.88f);
+        sun.intensity = 3.8f;
+        sun.castsShadows = true;
+        m_ecs.addComponent<ge::render::LightComponent>(sunEnt, sun);
 
-    std::shared_ptr<ge::VertexArray> buildQuad()
-    {
-        static const float vertices[] = {
-            // positions        // uvs
-            -0.5f, -0.5f, 0.0f, 0.0f, 0.0f, 0.5f,  -0.5f, 0.0f, 1.0f, 0.0f,
-            0.5f,  0.5f,  0.0f, 1.0f, 1.0f, -0.5f, 0.5f,  0.0f, 0.0f, 1.0f,
-        };
-        static const std::uint32_t indices[] = {0, 1, 2, 0, 2, 3};
-        try {
-            return std::make_shared<ge::VertexArray>(
-                vertices, 20, std::vector<ge::VertexArray::FloatAttribute>{{3, false}, {2, false}},
-                indices, 6);
-        } catch (const std::exception& error) {
-            GE_LOG_ERROR("Demo: quad creation failed: " << error.what());
-            return nullptr;
+        // 8 orbiting dynamic point lights
+        for (int i = 0; i < 8; ++i) {
+            const Entity lEnt = m_scene.createEntity("orbit_light_" + std::to_string(i));
+            ge::render::LightComponent pt;
+            pt.type = ge::render::LightType::Point;
+            const float hue = static_cast<float>(i) / 8.0f * 6.283185f;
+            pt.color = glm::vec3(0.5f + 0.5f * std::cos(hue), 0.5f + 0.5f * std::cos(hue + 2.1f),
+                                 0.5f + 0.5f * std::cos(hue + 4.2f));
+            pt.intensity = 6.0f;
+            pt.range = 8.0f;
+            m_ecs.addComponent<ge::render::LightComponent>(lEnt, pt);
+            m_orbitLights.push_back(lEnt);
         }
+
+        ge::Camera& cam = m_scene.camera();
+        cam.setPosition(glm::dvec3(0.0, 2.2, 6.8));
+        cam.setTarget(glm::dvec3(0.0, -0.1, 0.0));
+        cam.farPlane = 180.0f;
+        cam.setViewportSize(window().framebufferWidth(), window().framebufferHeight());
     }
 
     ECSManager m_ecs;
     Scene m_scene;
-    ge::AssetManager m_assets;
     SpinSystem* m_spin = nullptr;
-    std::vector<Entity> m_entities;
-    std::shared_ptr<ge::Shader> m_shader;
-    std::shared_ptr<ge::VertexArray> m_quad;
+    std::vector<Entity> m_orbitLights;
+
+    std::unique_ptr<ge::render::SceneRenderer> m_renderer;
+    std::unique_ptr<ge::render::ImGuiLayer> m_imgui;
+    std::unique_ptr<ge::AssetManager> m_assets;
+    ge::render::RenderWorldExtractor m_extractor;
+    ge::render::RenderWorld m_renderWorld;
+
+    double m_elapsed = 0.0;
+    bool m_showDebugGizmos = true;
+    bool m_pendingReload = false;
+    bool m_pendingScreenshot = false;
 };
 
 } // namespace

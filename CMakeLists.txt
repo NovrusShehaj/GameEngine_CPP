@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(GameEngine VERSION 0.2.0 LANGUAGES CXX)
+project(GameEngine VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,9 +17,9 @@ option(GAMEENGINE_ENABLE_SANITIZERS
 option(GAMEENGINE_HEADLESS
        "Build without window, GLFW or OpenGL (dedicated-server target, D-10)" OFF)
 option(GAMEENGINE_BUILD_FUZZERS "Build libFuzzer targets (Clang only)" OFF)
+option(GAMEENGINE_USE_SYSTEM_DEPS
+       "Prefer system-installed dependencies before CPM fetch (D-08)" OFF)
 
-# The editor has no entry point or implementation yet. Refuse explicitly rather
-# than configure a broken target (M1-01 boundary).
 if(GAMEENGINE_ENABLE_EDITOR)
     message(FATAL_ERROR
         " GAMEENGINE_ENABLE_EDITOR is ON but the editor is not implemented.\n"
@@ -35,15 +35,18 @@ if(GAMEENGINE_HEADLESS AND GAMEENGINE_BUILD_DEMO)
 endif()
 
 # ---------------------------------------------------------------------------
-# Warnings and sanitizers (M1-17)
+# Warnings, sanitizers, and pinned dependencies (M1-17, D-07, D-08)
 # ---------------------------------------------------------------------------
 include(cmake/ProjectOptions.cmake)
 gameengine_configure_sanitizers()
 gameengine_configure_standard()
+include(cmake/Dependencies.cmake)
 
 # ---------------------------------------------------------------------------
 # Subdirectories
 # ---------------------------------------------------------------------------
+include(GNUInstallDirs)
+
 add_subdirectory(engine)
 if(GAMEENGINE_BUILD_DEMO)
     add_subdirectory(games)
@@ -57,9 +60,8 @@ if(GAMEENGINE_BUILD_FUZZERS)
 endif()
 
 # ---------------------------------------------------------------------------
-# Install rules (M1-16)
+# Install rules (M1-16, M3-01)
 # ---------------------------------------------------------------------------
-include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 install(TARGETS engine
@@ -68,13 +70,8 @@ install(TARGETS engine
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-# Explicit supported-header list: installed headers must compile on their own.
-# A directory-wide glob would install unsupported experimental headers
-# (deferred_renderer.h, ssr.h, ...) and would silently omit .inl files such as
-# ecs/ECSManager.inl that ECSManager.h needs.
-#
-# Each subdirectory keeps its path in the install tree, because public headers
-# include each other by qualified path ("core/log.h"), not by bare file name.
+# Explicit supported-header list: installed headers must compile on their own
+# without third-party vendor headers or OpenGL headers.
 set(GAMEENGINE_PUBLIC_HEADERS
     core/application.h
     core/Camera.h
@@ -82,6 +79,7 @@ set(GAMEENGINE_PUBLIC_HEADERS
     core/events.h
     core/frame_clock.h
     core/input.h
+    core/job_system.h
     core/log.h
     core/Scene.h
     core/Transform.h
@@ -93,15 +91,26 @@ set(GAMEENGINE_PUBLIC_HEADERS
     ecs/ECSManager.inl
     ecs/Entity.h
     ecs/System.h
-    graphics/gl_enums.h
-    graphics/gl_loader.h
-    graphics/IndexBuffer.h
-    graphics/RenderCommand.h
-    graphics/renderer.h
-    graphics/Shader.h
-    graphics/Texture2D.h
-    graphics/VertexArray.h
-    graphics/VertexBuffer.h
+    rhi/rhi_types.h
+    rhi/rhi_resources.h
+    rhi/rhi_command_list.h
+    rhi/rhi_device.h
+    render/shader_system.h
+    render/mesh.h
+    render/material.h
+    render/ktx_loader.h
+    render/gltf_importer.h
+    render/frame_graph.h
+    render/clustered_lighting.h
+    render/shadow_renderer.h
+    render/ibl_generator.h
+    render/post_processor.h
+    render/render_world.h
+    render/scene_renderer.h
+    render/debug_draw.h
+    render/screenshot.h
+    render/imgui_layer.h
+    resources/tga_decoder.h
     resources/asset_manager.h)
 
 foreach(header IN LISTS GAMEENGINE_PUBLIC_HEADERS)

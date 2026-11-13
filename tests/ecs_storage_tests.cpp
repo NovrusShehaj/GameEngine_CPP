@@ -16,6 +16,7 @@ namespace
 
 struct MoveOnly {
     explicit MoveOnly(int v = 0) : value(v) {}
+    ~MoveOnly() = default;
     MoveOnly(const MoveOnly&) = delete;
     MoveOnly& operator=(const MoveOnly&) = delete;
     MoveOnly(MoveOnly&& other) noexcept : value(other.value)
@@ -52,6 +53,7 @@ struct Counting {
     }
     Counting& operator=(const Counting&) = default;
     Counting& operator=(Counting&&) = default;
+    ~Counting() = default;
     int value = 0;
 };
 int Counting::intConstructions = 0;
@@ -85,7 +87,8 @@ public:
     void update(float, const std::set<Entity>& entities) override
     {
         for (const Entity entity : entities) {
-            ECSManager* registry = const_cast<ECSManager*>(entity.registry());
+            ECSManager* registry = const_cast<ECSManager*>(
+                entity.registry()); // NOLINT(cppcoreguidelines-pro-type-const-cast)
             if constexpr (std::is_constructible_v<Component, int>) {
                 registry->addComponent<Component>(entity, 7);
             } else {

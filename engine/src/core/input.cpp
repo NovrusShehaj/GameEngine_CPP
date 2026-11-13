@@ -35,17 +35,17 @@ void Input::onTextInput(std::uint32_t codepoint)
     if (codepoint < 0x80) {
         m_text.push_back(static_cast<char>(codepoint));
     } else if (codepoint < 0x800) {
-        m_text.push_back(static_cast<char>(0xC0 | (codepoint >> 6)));
-        m_text.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
-    } else if (codepoint < 0x10000) {
-        m_text.push_back(static_cast<char>(0xE0 | (codepoint >> 12)));
-        m_text.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
-        m_text.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+        m_text.push_back(static_cast<char>(0xC0u | (codepoint >> 6u)));
+        m_text.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
+    } else if (codepoint < 0x10000u) {
+        m_text.push_back(static_cast<char>(0xE0u | (codepoint >> 12u)));
+        m_text.push_back(static_cast<char>(0x80u | ((codepoint >> 6u) & 0x3Fu)));
+        m_text.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
     } else {
-        m_text.push_back(static_cast<char>(0xF0 | (codepoint >> 18)));
-        m_text.push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3F)));
-        m_text.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
-        m_text.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+        m_text.push_back(static_cast<char>(0xF0u | (codepoint >> 18u)));
+        m_text.push_back(static_cast<char>(0x80u | ((codepoint >> 12u) & 0x3Fu)));
+        m_text.push_back(static_cast<char>(0x80u | ((codepoint >> 6u) & 0x3Fu)));
+        m_text.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
     }
 }
 

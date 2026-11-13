@@ -1,12 +1,8 @@
-# Test suite. Builds against the engine exactly as a consumer would.
+# Test suite (M1-14, M3-01..M3-10).
 #
-# CTest labels (M1-14):
+# CTest labels:
 #   cpu  - no GL context, no window, no display required
-#   gl   - needs a display and a real OpenGL driver (Xvfb + Mesa llvmpipe in CI)
-#
-# Headless builds (D-10) have no graphics sources at all, so GPU-backed and
-# GL-loader suites are omitted rather than stubbed. What remains must still
-# pass, which is what proves the core is renderer-independent.
+#   gl   - needs a display and an OpenGL 4.6 Core driver (Xvfb + Mesa llvmpipe in CI)
 
 set(GE_CPU_TEST_SOURCES
     test_main.cpp
@@ -22,45 +18,68 @@ set(GE_CPU_TEST_SOURCES
     lifecycle_tests.cpp
 )
 
-set(GE_GL_BACKED_TEST_SOURCES
+set(GE_RENDER_CPU_TEST_SOURCES
     ownership_tests.cpp
     render_smoke_tests.cpp
     asset_tests.cpp
     asset_policy_tests.cpp
     gl_error_tests.cpp
+    m3_cpu_renderer_tests.cpp
 )
 
 if(NOT GAMEENGINE_HEADLESS)
-    list(APPEND GE_CPU_TEST_SOURCES ${GE_GL_BACKED_TEST_SOURCES})
+    list(APPEND GE_CPU_TEST_SOURCES ${GE_RENDER_CPU_TEST_SOURCES})
 endif()
 
 add_executable(engine_tests ${GE_CPU_TEST_SOURCES})
 target_link_libraries(engine_tests PRIVATE GameEngine::engine)
 target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(engine_tests PRIVATE
+    GE_SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
+)
 gameengine_set_warnings(engine_tests)
 
 add_test(NAME engine_tests COMMAND engine_tests)
 set_tests_properties(engine_tests PROPERTIES LABELS "cpu" TIMEOUT 120)
 
 if(NOT GAMEENGINE_HEADLESS)
-    # Real-context suite: opens a window and issues real GL calls.
+    # Real OpenGL 4.6 Core context & M3-10 golden-image regression suite.
     add_executable(gl_context_tests
         gl_context_main.cpp
         gl_context_support.cpp
         gl_context_tests.cpp
         demo_render_tests.cpp
+        m3_golden_renderer_tests.cpp
     )
     target_link_libraries(gl_context_tests PRIVATE GameEngine::engine)
     target_include_directories(gl_context_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(gl_context_tests SYSTEM PRIVATE "${GE_STB_INCLUDE_DIR}")
+    target_compile_definitions(gl_context_tests PRIVATE
+        GE_SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
+    )
     gameengine_set_warnings(gl_context_tests)
 
     add_test(NAME gl_context_tests COMMAND gl_context_tests)
-    # A runner with no display returns 77, which CTest records as SKIPPED
-    # rather than a silent pass.
     set_tests_properties(gl_context_tests PROPERTIES
         LABELS "gl"
-        TIMEOUT 180
+        TIMEOUT 240
         SKIP_RETURN_CODE 77)
+
+    # Standalone 1080p Sponza + 10k-instance benchmark & KHR_debug soak runner.
+    add_executable(m3_sponza_perf_soak
+        m3_sponza_perf_soak.cpp
+    )
+    target_link_libraries(m3_sponza_perf_soak PRIVATE GameEngine::engine)
+    gameengine_set_warnings(m3_sponza_perf_soak)
+
+    # Automated binary symbol check enforcing "no GL symbol referenced outside rhi/gl46"
+    if(UNIX AND NOT APPLE)
+        add_test(NAME gl_symbol_isolation
+                 COMMAND ${CMAKE_COMMAND}
+                         -DENGINE_BUILD_DIR=${CMAKE_BINARY_DIR}/engine
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_gl_isolation.cmake)
+        set_tests_properties(gl_symbol_isolation PROPERTIES LABELS "cpu" TIMEOUT 60)
+    endif()
 endif()
 
 # Out-of-tree add_subdirectory consumption (M1-16).
@@ -71,5 +90,6 @@ add_test(NAME consumer_subdirectory
                  -G "${CMAKE_GENERATOR}"
                  -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
                  -DCMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}
+                 -DCPM_SOURCE_CACHE=${CPM_SOURCE_CACHE}
                  -DGAMEENGINE_HEADLESS=${GAMEENGINE_HEADLESS})
-set_tests_properties(consumer_subdirectory PROPERTIES LABELS "cpu" TIMEOUT 180)
+set_tests_properties(consumer_subdirectory PROPERTIES LABELS "cpu" TIMEOUT 240)

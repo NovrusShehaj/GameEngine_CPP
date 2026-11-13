@@ -1,13 +1,15 @@
 // tests/gl_context_support.cpp
-// Implemented here rather than in the engine so the engine keeps no test hooks.
+// Creates a hidden OpenGL 4.6 Core window and initializes `ge::rhi::IDevice`
+// with `GLFW_INCLUDE_NONE` so zero GL headers or symbols appear in test code.
 #include "gl_context_support.h"
 
 #include "core/log.h"
-#include "graphics/gl_loader.h"
 
+#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
 #include <cstdio>
+#include <memory>
 
 namespace ge_test
 {
@@ -16,6 +18,7 @@ namespace
 {
 GLFWwindow* g_window = nullptr;
 bool g_session = false;
+std::unique_ptr<ge::rhi::IDevice> g_device;
 
 void* procAddress(const char* name)
 {
@@ -31,21 +34,21 @@ void errorCallback(int code, const char* description)
 
 bool createContext()
 {
+    ge::Logger::init(ge::LogLevel::Info);
     glfwSetErrorCallback(errorCallback);
-
-    // Ask for the same 3.3 core context the engine requests (M1-08), so a
-    // context that fails here would also fail in the demo.
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
     if (glfwInit() != GLFW_TRUE) {
         return false;
     }
     g_session = true;
 
-    g_window = glfwCreateWindow(64, 64, "gl-context-tests", nullptr, nullptr);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+
+    g_window = glfwCreateWindow(256, 256, "gl46-rhi-tests", nullptr, nullptr);
     if (g_window == nullptr) {
         glfwTerminate();
         g_session = false;
@@ -53,7 +56,15 @@ bool createContext()
     }
 
     glfwMakeContextCurrent(g_window);
-    if (!ge::gl::loadGL(procAddress)) {
+
+    try {
+        ge::rhi::DeviceConfig cfg;
+        cfg.enableDebugCallback = true;
+        cfg.enableErrorChecking = false;
+        g_device = ge::rhi::createGl46Device(procAddress, cfg);
+    } catch (const std::exception& err) {
+        std::fprintf(stderr, "[gl] failed to create GL 4.6 RHI device: %s\n", err.what());
+        glfwMakeContextCurrent(nullptr);
         glfwDestroyWindow(g_window);
         g_window = nullptr;
         glfwTerminate();
@@ -61,17 +72,14 @@ bool createContext()
         return false;
     }
 
-    ge::Logger::init(ge::LogLevel::Info);
     return true;
 }
 
 void destroyContext()
 {
+    g_device.reset();
+
     if (g_window != nullptr) {
-        // The callbacks are detached before the window goes away: GLFW emits
-        // events during destroy/terminate, and a callback that fires after the
-        // session has been torn down is the source of the spurious
-        // "library is not initialized" errors seen at shutdown.
         glfwSetWindowSizeCallback(g_window, nullptr);
         glfwSetFramebufferSizeCallback(g_window, nullptr);
         glfwSetWindowCloseCallback(g_window, nullptr);
@@ -86,7 +94,7 @@ void destroyContext()
         glfwDestroyWindow(g_window);
         g_window = nullptr;
     }
-    ge::gl::unloadGL();
+
     if (g_session) {
         glfwTerminate();
         g_session = false;
@@ -96,7 +104,12 @@ void destroyContext()
 
 bool hasContext()
 {
-    return g_window != nullptr;
+    return g_window != nullptr && g_device != nullptr;
+}
+
+ge::rhi::IDevice& device()
+{
+    return *g_device;
 }
 
 int runAll()

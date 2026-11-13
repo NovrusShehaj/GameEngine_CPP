@@ -24,7 +24,7 @@ ComponentTypeId allocateComponentTypeId()
 Entity ECSManager::createEntity()
 {
     if (m_entityCount >= kMaxEntities) {
-        throw std::runtime_error("ECS: entity capacity exhausted (kMaxEntities=5000)");
+        throw std::runtime_error("ECS: entity capacity exhausted");
     }
     EntityIndex index = 0;
     if (!m_availableIndices.empty()) {

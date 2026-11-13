@@ -1,13 +1,16 @@
-// engine/src/resources/asset_manager.cpp (M1-12, PR-20)
+// engine/src/resources/asset_manager.cpp (M1-12, M3-01, M3-02, M3-03)
 #include "resources/asset_manager.h"
+
+#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
+
 #include "core/asset_path.h"
 #include "core/log.h"
 #include "resources/tga_decoder.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <fstream>
-#include <sstream>
 #include <utility>
 #include <vector>
 
@@ -17,9 +20,6 @@ namespace ge
 namespace
 {
 
-// Reads a whole file with a hard size cap. Refuses a file whose reported size
-// exceeds `maxBytes` before allocating, and stops reading if it grows while
-// being read.
 bool readFileBounded(const std::filesystem::path& path, std::size_t maxBytes,
                      std::vector<std::uint8_t>& out)
 {
@@ -52,56 +52,34 @@ bool readFileBounded(const std::filesystem::path& path, std::size_t maxBytes,
     return true;
 }
 
-std::string readTextBounded(const std::filesystem::path& path, std::size_t maxBytes, bool& ok)
+std::string lowercaseExtension(const std::filesystem::path& p)
 {
-    std::vector<std::uint8_t> bytes;
-    if (!readFileBounded(path, maxBytes, bytes)) {
-        ok = false;
-        return {};
-    }
-    ok = true;
-    return std::string(bytes.begin(), bytes.end());
-}
-
-// Minimal, hardened uncompressed 32-bit TGA reader. The parsing itself lives in
-// resources/tga_decoder.cpp so it can be fuzzed from memory (M1-19); this
-// wrapper only handles file reading and size caps.
-bool readUncompressedTGA(const std::filesystem::path& path, std::uint32_t& width,
-                         std::uint32_t& height, std::vector<std::uint8_t>& pixels)
-{
-    std::vector<std::uint8_t> file;
-    if (!readFileBounded(path, AssetManager::kMaxTextureFileBytes, file)) {
-        return false;
-    }
-
-    TgaImage image;
-    std::string error;
-    if (!decodeTga(file.data(), file.size(), image, error)) {
-        GE_LOG_ERROR("AssetManager: TGA rejected (" << error << "): " << path.string());
-        return false;
-    }
-
-    width = image.width;
-    height = image.height;
-    pixels = std::move(image.pixels);
-    return true;
+    std::string ext = p.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext;
 }
 
 } // namespace
 
+AssetManager::AssetManager(rhi::IDevice& device) : m_device(device), m_shaderSystem(device) {}
+
 bool AssetManager::makeRoom(std::size_t capacity)
 {
-    if (m_textures.size() >= capacity || m_shaders.size() >= capacity) {
+    if (m_textures.size() >= capacity || m_shaders.size() >= capacity ||
+        m_gltfs.size() >= capacity) {
         collectExpired();
     }
-    return m_textures.size() < capacity && m_shaders.size() < capacity;
+    return m_textures.size() < capacity && m_shaders.size() < capacity && m_gltfs.size() < capacity;
 }
 
-std::shared_ptr<Texture2D> AssetManager::loadTexture(const std::string& path)
+std::shared_ptr<rhi::ITexture> AssetManager::loadTexture(const std::string& path,
+                                                         render::TextureColorSpace colorSpace)
 {
-    if (auto existing = m_textures.find(path); existing != m_textures.end()) {
+    const std::string cacheKey = path + "#" + std::to_string(static_cast<unsigned int>(colorSpace));
+    if (const auto existing = m_textures.find(cacheKey); existing != m_textures.end()) {
         if (auto locked = existing->second.lock()) {
-            return locked; // cache hit
+            return locked;
         }
     }
     if (!makeRoom(kMaxCachedAssets)) {
@@ -112,68 +90,117 @@ std::shared_ptr<Texture2D> AssetManager::loadTexture(const std::string& path)
 
     std::filesystem::path resolved;
     if (!AssetRoot::resolve(path, resolved)) {
-        return nullptr; // already logged by the path policy
-    }
-
-    std::uint32_t width = 0;
-    std::uint32_t height = 0;
-    std::vector<std::uint8_t> pixels;
-    if (!readUncompressedTGA(resolved, width, height, pixels)) {
         return nullptr;
     }
 
-    try {
-        auto texture = std::make_shared<Texture2D>(width, height, pixels.data());
-        m_textures[path] = texture;
-        GE_LOG_INFO("AssetManager: loaded texture " << path << " (" << width << 'x' << height
-                                                    << ')');
-        return texture;
-    } catch (const std::exception& error) {
-        GE_LOG_ERROR("AssetManager: texture creation failed for " << path << ": " << error.what());
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(resolved, kMaxTextureFileBytes, bytes)) {
         return nullptr;
     }
+
+    const std::string ext = lowercaseExtension(resolved);
+    std::shared_ptr<rhi::ITexture> texture;
+
+    if (ext == ".tga") {
+        // Hardened uncompressed TGA decoder (M1-12, M1-19).
+        TgaImage image;
+        std::string error;
+        if (!decodeTga(bytes.data(), bytes.size(), image, error)) {
+            GE_LOG_ERROR("AssetManager: TGA rejected (" << error << "): " << path);
+            return nullptr;
+        }
+        try {
+            const std::uint32_t mips = render::computeMipCount(image.width, image.height);
+            rhi::TextureDesc desc;
+            desc.dimension = rhi::TextureDimension::Tex2D;
+            desc.format = (colorSpace == render::TextureColorSpace::SrgbColor)
+                              ? rhi::TextureFormat::SRGB8_ALPHA8
+                              : rhi::TextureFormat::RGBA8_UNORM;
+            desc.width = image.width;
+            desc.height = image.height;
+            desc.mipLevels = mips;
+            desc.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDst;
+            desc.debugName = path;
+            texture = m_device.createTexture(desc, image.pixels.data(), image.pixels.size());
+            if (mips > 1u) {
+                texture->generateMipmaps();
+            }
+        } catch (const std::exception& err) {
+            GE_LOG_ERROR("AssetManager: TGA upload failed for " << path << ": " << err.what());
+            return nullptr;
+        }
+    } else if (ext == ".ktx2") {
+        std::string error;
+        texture = render::loadKtx2FromMemory(m_device, bytes.data(), bytes.size(), colorSpace, path,
+                                             &error);
+        if (!texture) {
+            GE_LOG_ERROR("AssetManager: KTX2 rejected (" << error << "): " << path);
+            return nullptr;
+        }
+    } else {
+        std::string error;
+        const bool srgb = (colorSpace == render::TextureColorSpace::SrgbColor);
+        texture = render::loadImageTextureFromMemory(m_device, bytes.data(), bytes.size(), srgb,
+                                                     true, path, &error);
+        if (!texture) {
+            GE_LOG_ERROR("AssetManager: image rejected (" << error << "): " << path);
+            return nullptr;
+        }
+    }
+
+    m_textures[cacheKey] = texture;
+    GE_LOG_INFO("AssetManager: loaded texture " << path << " (" << texture->width() << 'x'
+                                                << texture->height() << ')');
+    return texture;
 }
 
-std::shared_ptr<Shader> AssetManager::loadShader(const std::string& vertPath,
-                                                 const std::string& fragPath)
+std::shared_ptr<render::ShaderVariant>
+AssetManager::loadShader(const std::string& vertPath, const std::string& fragPath,
+                         const render::ShaderPermutationSet& permutations)
 {
-    const std::string key = vertPath + "|" + fragPath;
-    if (auto existing = m_shaders.find(key); existing != m_shaders.end()) {
+    const std::string key = vertPath + "|" + fragPath + "|" + permutations.canonicalKey();
+    if (const auto existing = m_shaders.find(key); existing != m_shaders.end()) {
         if (auto locked = existing->second.lock()) {
             return locked;
         }
     }
     if (!makeRoom(kMaxCachedAssets)) {
-        GE_LOG_ERROR("AssetManager: shader cache limit reached ("
-                     << kMaxCachedAssets << " live entries); refusing " << key);
-        return nullptr;
-    }
-
-    std::filesystem::path vertResolved;
-    std::filesystem::path fragResolved;
-    if (!AssetRoot::resolve(vertPath, vertResolved) ||
-        !AssetRoot::resolve(fragPath, fragResolved)) {
-        return nullptr;
-    }
-
-    bool vertOk = false;
-    bool fragOk = false;
-    const std::string vertexSource = readTextBounded(vertResolved, kMaxShaderSourceBytes, vertOk);
-    const std::string fragmentSource = readTextBounded(fragResolved, kMaxShaderSourceBytes, fragOk);
-    if (!vertOk || !fragOk) {
-        GE_LOG_ERROR("AssetManager: cannot read shader files: " << vertPath << ", " << fragPath);
+        GE_LOG_ERROR("AssetManager: shader cache limit reached; refusing " << key);
         return nullptr;
     }
 
     try {
-        auto shader = std::make_shared<Shader>(vertexSource, fragmentSource);
-        m_shaders[key] = shader;
+        auto variant = m_shaderSystem.loadGraphics(vertPath, fragPath, permutations);
+        m_shaders[key] = variant;
         GE_LOG_INFO("AssetManager: loaded shader " << key);
-        return shader;
-    } catch (const std::exception& error) {
-        GE_LOG_ERROR("AssetManager: shader compilation failed for " << key << ": " << error.what());
+        return variant;
+    } catch (const std::exception& err) {
+        GE_LOG_ERROR("AssetManager: shader load failed for " << key << ": " << err.what());
         return nullptr;
     }
+}
+
+std::shared_ptr<render::GltfSceneAsset>
+AssetManager::loadGltf(const std::string& path, const render::GltfImportOptions& options)
+{
+    if (const auto existing = m_gltfs.find(path); existing != m_gltfs.end()) {
+        if (auto locked = existing->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        GE_LOG_ERROR("AssetManager: glTF cache limit reached; refusing " << path);
+        return nullptr;
+    }
+
+    std::string error;
+    auto asset = render::GltfImporter::loadFromAsset(m_device, path, options, &error);
+    if (!asset) {
+        GE_LOG_ERROR("AssetManager: glTF load failed (" << error << "): " << path);
+        return nullptr;
+    }
+    m_gltfs[path] = asset;
+    return asset;
 }
 
 void AssetManager::collectExpired()
@@ -184,6 +211,11 @@ void AssetManager::collectExpired()
     for (auto it = m_shaders.begin(); it != m_shaders.end();) {
         it = it->second.expired() ? m_shaders.erase(it) : std::next(it);
     }
+    for (auto it = m_gltfs.begin(); it != m_gltfs.end();) {
+        it = it->second.expired() ? m_gltfs.erase(it) : std::next(it);
+    }
 }
 
 } // namespace ge
+
+#endif // !GE_HEADLESS

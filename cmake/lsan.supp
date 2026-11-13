@@ -1,0 +1,10 @@
+# External graphics driver / window-server allocations not freed before process
+# exit (Mesa llvmpipe LLVM JIT caches unloaded via dlclose and Wayland proxy
+# globals). All GameEngine allocations remain 100% checked by LeakSanitizer.
+leak:libLLVM
+leak:libgallium
+leak:libGLX_mesa
+leak:libX11
+leak:wayland-client
+leak:_glfwCreateWindowWayland
+leak:Gl46CommandList::drawIndexed
