@@ -1,9 +1,0 @@
-$ g++ -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Iengine/include -x c++ -fsyntax-only -
-STDIN: #include "graphics/deferred_renderer.h"
-EXIT: 1
-In file included from engine/include/graphics/deferred_renderer.h:3,
-                 from <stdin>:1:
-engine/include/graphics/renderer.h:4:10: fatal error: core/shader.h: No such file or directory
-    4 | #include "core/shader.h"
-      |          ^~~~~~~~~~~~~~~
-compilation terminated.

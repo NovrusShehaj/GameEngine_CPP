@@ -1,8 +1,0 @@
-$ g++ -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Iengine/include -x c++ -fsyntax-only -
-STDIN: #include "graphics/post_processor.h"
-EXIT: 1
-In file included from <stdin>:1:
-engine/include/graphics/post_processor.h:3:10: fatal error: framebuffer.h: No such file or directory
-    3 | #include "framebuffer.h"
-      |          ^~~~~~~~~~~~~~~
-compilation terminated.

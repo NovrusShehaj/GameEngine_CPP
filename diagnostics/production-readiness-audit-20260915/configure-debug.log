@@ -1,3 +1,0 @@
-$ cmake -S . -B diagnostics/production-readiness-audit-20260915/build-debug -DCMAKE_BUILD_TYPE=Debug
-EXIT: 127
-[Errno 2] No such file or directory: 'cmake'

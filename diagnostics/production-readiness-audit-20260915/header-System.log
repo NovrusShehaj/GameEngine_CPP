@@ -1,8 +1,0 @@
-$ g++ -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Iengine/include -x c++ -fsyntax-only -
-STDIN: #include "ecs/System.h"
-EXIT: 1
-In file included from <stdin>:1:
-engine/include/ecs/System.h:3:10: fatal error: entity.h: No such file or directory
-    3 | #include "entity.h"
-      |          ^~~~~~~~~~
-compilation terminated.
