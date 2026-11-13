@@ -1,0 +1,23 @@
+@PACKAGE_INIT@
+
+# GameEngine package configuration (M1-16).
+#
+# The engine's public headers include <glm/...> and its implementation needs a
+# window/context provider plus OpenGL, so a consumer must resolve the same
+# dependencies before the imported target can be used.
+
+include(CMakeFindDependencyMacro)
+
+find_dependency(OpenGL)
+
+find_dependency(glfw3 3.3 QUIET)
+if(NOT glfw3_FOUND)
+    find_dependency(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(GLFW3 QUIET glfw3)
+    endif()
+endif()
+
+find_dependency(glm QUIET)
+
+include("${CMAKE_CURRENT_LIST_DIR}/GameEngineTargets.cmake")
