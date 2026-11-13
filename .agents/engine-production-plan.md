@@ -218,8 +218,8 @@ Goal: content can be made, saved, and iterated without recompiling.
 
 | ID | Work package |
 | --- | --- |
-| M4-01 | Asset database: stable GUIDs, `.meta` sidecars, dependency graph, content-hashed cook cache. |
-| M4-02 | `gecook` (D-12): cooks meshes (meshoptimizer), textures, materials, shaders, audio, scenes into versioned binaries; incremental; deterministic output. |
+| M4-01 | Asset database: stable GUIDs, `.meta` sidecars, dependency graph, content-hashed cook cache. *(Completed — see 8.5)* |
+| M4-02 | `gecook` (D-12): cooks meshes (meshoptimizer), textures, materials, shaders, audio, scenes into versioned binaries; incremental; deterministic output. *(Completed — see 8.5)* |
 | M4-03 | Runtime asset system: handle-based, reference-counted, async loading on the job system with main-thread GPU finalization, hot reload from the cook cache, pak archives. Replaces `AssetManager`. |
 | M4-04 | Scene and prefab serialization with nested prefabs and overrides; format versioning with upgrade tests. |
 | M4-05 | `geeditor`: docked ImGui shell, viewport with picking and transform gizmos, hierarchy, reflected inspector, asset browser, undo/redo command stack, play-in-editor. |
@@ -310,7 +310,7 @@ Update in the same PR as the work. Evidence column takes a CI URL or a commit co
 | M1 Verified foundation | `Code-complete (unverified)` — 13/13 defects fixed with failing-first tests; 6/7 gates met locally | 93 CPU + 9 real-GL tests pass GCC Debug, Clang Release, Clang ASan+UBSan, and headless. Gate 1 (Windows MSVC) and CI URLs still outstanding. See 8.2. |
 | M2 Core for scale | `In progress` | C++20 on, headless split done, dead stubs deleted, transforms v2 with quaternions and doubles. ECS v2, jobs, memory, VFS and benchmarks not started. See 8.3. |
 | M3 Renderer v1 | `Code-complete (unverified)` — M3-01..M3-10 implemented and verified locally across GCC/Clang/ASan+UBSan/llvmpipe/NVIDIA 4.6 | 97 CPU + 15 real-GL/golden tests pass; Khronos Sponza (262k tris, BC7/BC5) + 10k-instance + 256 dynamic lights + 4-cascade sun shadows pass golden checks and a 600.0 s (30,496-frame) 1080p soak with 0 `KHR_debug` errors; `nm` verifies 0 GL symbols outside `rhi/gl46`. CI URL + desktop GTX 1660 reference FPS gate pending. See 8.4. |
-| M4 Asset pipeline and editor | `Not started` | — |
+| M4 Asset pipeline and editor | `In progress` — M4-01 & M4-02 `Code-complete (unverified)` locally; M4-03..M4-07 not started | `AssetDatabase` (128-bit GUIDs, `.meta` sidecars, cycle-checked dependency DAG, SHA-256 cook cache + blob store) and `gecook` (`meshoptimizer` v1.0.1, BC7/BC5/RGBA16F textures, materials, `#include`+permutation shaders, WAV->PCM16 audio, glTF/declarative scenes) pass 104 CPU + 16 real-GL tests across GCC/Clang/ASan+UBSan/Headless + 112k `fuzz_cooked_assets` runs. See 8.5. |
 | M5 Gameplay runtime | `Not started` | — |
 | M6 Networking and Capstone A | `Not started` | — |
 | M7 Open world and Capstone B | `Not started` | — |
@@ -443,6 +443,40 @@ M3 exit gate summary:
 4. No GL symbol referenced outside `rhi/gl46`: **met** (enforced by `gl_symbol_isolation` `nm -u` check across all 30 non-backend engine `.o` objects plus source `#include` scan).
 
 Under section 2 rules of evidence (no hosted CI run URL and desktop reference GPU benchmark still pending), M3 is recorded as `Code-complete (unverified)`.
+
+### 8.5 M4 progress (M4-01, M4-02)
+
+ADR written in `docs/adr/0012-offline-asset-cooking-gecook.md` (`D-07`, `D-08`, `D-12`), pinning `zeux/meshoptimizer` at `v1.0.1` (MIT) in `cmake/Dependencies.cmake`.
+
+Completed work packages:
+
+- **M4-01 (`engine/include/assets/{sha256,asset_guid,asset_meta,asset_database}.h`, `engine/src/assets/*.cpp`):**
+  - **Stable 128-bit GUIDs (`AssetGuid`):** RFC 4122 formatting/parsing, deterministic UUIDv5-style path derivation for initial sidecar generation across independent checkouts, and persistence across asset renames/moves via `.meta` sidecar files. Duplicate GUID collisions fail `AssetDatabase::scan()` deterministically.
+  - **`.meta` sidecars (`AssetMeta`):** canonical sorted key-value serialization (`meta_version`, `guid`, `asset_type`, `importer_version`, `source_sha256`, `dependency_guids`, `dependency_paths`, per-type `AssetImportSettings`), round-trip verified and schema-validated.
+  - **Dependency graph (`AssetDependencyGraph`):** automatic discovery of shader `#include`s, `.shader` stage manifests, `.vert -> .frag` companions, `.mat` texture/shader references, `.scene` mesh/material/audio references, and `.gltf` external URIs; cycle detection (`hasCycle` with cycle trace), deterministic topological cook ordering, and transitive `invalidationSet` calculation.
+  - **Content-hashed cook cache (`CookCache`):** recursive SHA-256 artifact keys (`sourceSha256 || canonicalSettingsHash || schemaVersion || dependencyArtifactKeys`), `cook_cache.manifest`, on-disk header/SHA-256 verification (`isUpToDate`), and content-addressed `blobs/<sha256>.gebin` instant restoration on branch switches or reverted edits.
+- **M4-02 (`engine/include/assets/cooked_formats.h`, `engine/src/assets/cooked_formats.cpp`, `tools/gecook/`):**
+  - **68-byte universal `GECK` binary envelope:** container version, `AssetType`, per-format `schemaVersion`, 128-bit `AssetGuid`, 64-bit payload byte length, and 32-byte FIPS 180-4 SHA-256 payload digest verified before any field read.
+  - **Meshes (`.gemesh`):** Wavefront `.obj` & glTF primitives processed through `MikkTSpace` orthonormal tangents and `meshoptimizer` (`meshopt_generateVertexRemap`, `meshopt_optimizeVertexCache`, `meshopt_optimizeOverdraw`, `meshopt_optimizeVertexFetch`, `meshopt_analyzeVertexCache` ACMR tracking, and `meshopt_simplify` / `meshopt_simplifySloppy` multi-LOD generation preserving `SubMesh` boundaries).
+  - **Textures (`.getex`):** `.png`/`.jpg`/`.tga`/`.bmp` (sRGB-correct linear-light mip downsampling & normal-map renormalization -> `BC7_SRGB`, `BC7_UNORM`, `BC5_UNORM`, or `SRGB8_ALPHA8`/`RGBA8_UNORM`), `.ktx2` (`basist::ktx2_transcoder` mip pyramid transcoding), and `.hdr` (`RGBA16F` IEEE-754 binary16 mip pyramids).
+  - **Materials (`.gemat`):** PBR metallic-roughness factors, alpha mode/cutoff, double-sided/unlit flags, and resolved texture/shader `AssetGuid`s.
+  - **Shaders (`.geshader`):** recursive `#include`-expanded (root-confined, cycle-checked) GLSL stages with canonical sorted `#define` permutation variants and per-variant SHA-256 stage hashes.
+  - **Audio (`.geaudio`):** 8/16/24/32-bit PCM & 32-bit IEEE float RIFF/WAVE decoding into canonical little-endian 16-bit signed PCM with sample rate, channels, duration, optional peak normalization, `stream`/`loop` flags, and non-audio RIFF metadata chunk stripping (`JUNK`/`LIST`/`INFO`) for DAW-timestamp-independent determinism.
+  - **Scenes (`.gescene`):** offline `.gltf`/`.glb` (`fastgltf` + embedded cooked meshes/materials/textures + `KHR_lights_punctual`) and declarative `.scene` cooking preserving double-precision node coordinates (`D-13`).
+  - **Standalone `gecook` CLI (`tools/gecook/gecook`) & `AssetManager` integration:** supports `--source`, `--output`, `--asset`, `--force`, `--check` (exits `2` on stale), `--verify` (validates every manifest binary + SHA-256), and `--no-write-meta`; installed to `${CMAKE_INSTALL_BINDIR}/gecook`. `AssetManager::setCookCacheRoot` hydrates cooked meshes, textures, materials, shaders, audio, and scenes onto `ge::rhi` (both `MockDevice` and real OpenGL 4.6).
+
+Not started in M4: `M4-03` (async handle/ref-counted runtime asset streaming & pak archives replacing `AssetManager`), `M4-04` (nested prefabs & schema upgrade tests), `M4-05` (`geeditor`), `M4-06` (Blender level-authoring custom properties & collision/nav hooks), and `M4-07` (10 CPU-minute per-loader fuzz campaign & full removal of third-party authoring parsers from runtime).
+
+Verification results for M4-01 & M4-02:
+
+| Configuration | Result |
+| --- | --- |
+| GCC 16.2 Debug, `-Werror` | 104/104 CPU, 16/16 real-GL (`llvmpipe`, incl. real-GL cooked `.gemesh`/`.getex`/`.geshader` render), `gl_symbol_isolation` pass (35/35 objects outside `rhi/gl46` have 0 GL symbols) |
+| GCC 16.2 Release, `-Werror` | 104/104 CPU, 16/16 real-GL, `cmake --install` (`bin/gecook` + `include/assets/*.h`) + `find_package(GameEngine)` consumer pass |
+| Clang 23.1 Debug, ASan + UBSan + LSan | 104/104 CPU, 16/16 real-GL (`llvmpipe`), 0 sanitizer errors or engine leaks |
+| GCC 16.2 Release Headless (`GAMEENGINE_HEADLESS=ON`) | `gecook` + 71/71 headless CPU & M4 cooking tests pass; `nm -uC libengine.a` confirms 0 GL/GLFW symbols |
+| Static analysis & formatting | `clang-format --dry-run --Werror` clean on 116 files; `clang-tidy --warnings-as-errors='*'` clean across all M4 engine, `gecook`, and test TUs |
+| Fuzzers (Clang libFuzzer + ASan/UBSan) | `fuzz_cooked_assets` (112,313 runs, 87-input corpus across all 6 formats), `fuzz_tga` (2.30M runs), `fuzz_shader_source` (182k runs) clean |
 
 ---
 

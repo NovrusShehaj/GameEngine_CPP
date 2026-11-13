@@ -29,7 +29,7 @@ Checks: >
 
 WarningsAsErrors: ''
 
-HeaderFilterRegex: '^(engine|games|tests)/.*\.(h|inl)$'
+HeaderFilterRegex: '^(engine|tools|games|tests)/.*\.(h|inl)$'
 
 CheckOptions:
   - key: performance-unnecessary-value-param.MaxSize

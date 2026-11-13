@@ -3,9 +3,9 @@
 A C++20 / OpenGL 4.6 Core 3D game engine in active development, featuring a
 backend-isolated RHI (`ge::rhi`), a declarative FrameGraph, Clustered Forward+
 PBR rendering, cascaded & local-atlas shadows, split-sum IBL, HDR
-post-processing, parallel frustum culling with automatic GPU instancing, and
-Dear ImGui / DebugDraw tooling (Milestone **M3 — Renderer v1**).
-
+post-processing, parallel frustum culling with automatic GPU instancing, Dear
+ImGui / DebugDraw tooling (**M3 — Renderer v1**), and an offline asset database
+& deterministic `gecook` binary cooking pipeline (**M4-01, M4-02**).
 The roadmap and per-item evidence live in
 [`.agents/engine-production-plan.md`](.agents/engine-production-plan.md).
 
@@ -13,10 +13,11 @@ The roadmap and per-item evidence live in
 
 - **C++20, CMake 3.25+, Ninja**, pinned middleware via `CPM.cmake` (`D-07`, `D-08`) with `GAMEENGINE_USE_SYSTEM_DEPS=ON` support.
 - **OpenGL 4.6 Core behind `ge::rhi` (`D-02`, `D-03`, `D-04`)**: generated `glad` loader confined strictly to `engine/src/rhi/gl46/`. Automated CTest binary symbol & header checks enforce **zero OpenGL headers or `gl*` symbols outside `rhi/gl46`**. macOS is dropped (`D-02`).
-- **97 CPU tests and 15 real-GL / golden-image tests pass** across GCC 16.2 Debug & Release, Clang 23.1 Release, and Clang 23.1 AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer, including under Mesa `llvmpipe` and NVIDIA/Intel OpenGL 4.6 drivers.
+- **104 CPU tests and 16 real-GL / golden-image tests pass** across GCC 16.2 Debug & Release, Clang 23.1, and Clang 23.1 AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer, including under Mesa `llvmpipe` and NVIDIA/Intel OpenGL 4.6 drivers.
+- **Offline Asset Database & `gecook` (`M4-01`, `M4-02`, `D-12`)**: stable 128-bit GUIDs, `.meta` sidecars, cycle-checked dependency DAG, content-hashed cook cache + blob store, and deterministic versioned binary cooking (`.gemesh` via `meshoptimizer`, `.getex`, `.gemat`, `.geshader`, `.geaudio`, `.gescene`).
 - **Khronos Sponza (262,267 triangles, 69 BC7/BC5-compressed textures) and a 10,000-instance stress scene** render cleanly with 256 dynamic clustered lights and 4-cascade sun shadows, surviving a **600.0 s (10-minute, 30,496-frame) 1080p soak with zero `GL_KHR_debug` errors**.
-- **Dedicated-server build (`-DGAMEENGINE_HEADLESS=ON`, `D-10`)** links with zero OpenGL or window symbols.
-- **Installed package (`cmake --install`)** is consumable out of tree via `find_package(GameEngine 0.3)`.
+- **Dedicated-server build (`-DGAMEENGINE_HEADLESS=ON`, `D-10`)** builds `libengine.a` and `gecook` with zero OpenGL or window symbols.
+- **Installed package (`cmake --install`)** installs `libengine.a`, `bin/gecook`, and public headers consumable out of tree via `find_package(GameEngine 0.3)`.
 
 ## What works
 
@@ -35,6 +36,7 @@ The roadmap and per-item evidence live in
 | HDR & Post (`M3-07`) | Compute split-sum IBL (procedural sky & `.hdr` equirectangular -> irradiance, GGX prefiltered specular, BRDF LUT), half-res SSAO + bilateral blur, exponential height/distance fog, Karis 4-mip HDR bloom, ACES/AgX/Reinhard tone mapping + EV100 exposure, SMAA & Halton-jittered TAA |
 | Scene Rendering (`M3-08`) | Extracted `RenderWorld` snapshot isolating simulation from rendering, job-parallel frustum culling, distance/scale LOD selection, front-to-back / back-to-front draw sorting, automatic hardware GPU instancing |
 | Tools (`M3-09`) | RHI-native Dear ImGui profiler & pipeline tuning overlay, 3D/2D `DebugDraw` (lines, AABBs, spheres, frustums, axes, grids, 8x8 bitmap text), RenderDoc `KHR_debug` scopes, PNG `Screenshot` capture |
+| Asset Pipeline (`M4-01`, `M4-02`) | `AssetDatabase` (128-bit GUIDs, `.meta` sidecars, dependency DAG, SHA-256 cook cache) & `gecook` CLI cooking meshes (`meshoptimizer`), textures, materials, shaders, audio, and scenes into `GECK` binaries |
 
 ## Build
 
@@ -61,6 +63,13 @@ Run the interactive M3 Forward+ PBR demo (`F3` toggles debug gizmos, `F5` hot-re
 ./build/dev-debug/games/demo/demo
 ```
 
+Cook source assets incrementally into versioned binary artifacts with `gecook`:
+
+```bash
+./build/dev-debug/tools/gecook/gecook --source assets --output build/cooked_cache --verbose
+./build/dev-debug/tools/gecook/gecook --output build/cooked_cache --verify
+```
+
 Fetch Khronos Sponza (`assets/sponza/Sponza.gltf`) and run the 1080p Sponza + 10,000-instance benchmark & `KHR_debug` soak harness:
 
 ```bash
@@ -73,6 +82,7 @@ python3 scripts/fetch_sponza.py
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `GAMEENGINE_BUILD_TESTS` | ON | Build CPU, Golden GL, symbol isolation, and benchmark targets |
+| `GAMEENGINE_BUILD_TOOLS` | ON (top-level) | Build offline CLI tools (`gecook`) |
 | `GAMEENGINE_BUILD_DEMO` | ON | Build the interactive M3 demo; forced off in headless builds |
 | `GAMEENGINE_HEADLESS` | OFF | Dedicated-server build: no window, GL, or GLFW (`D-10`) |
 | `GAMEENGINE_USE_SYSTEM_DEPS` | OFF | Prefer system-installed packages before CPM fetch (`D-08`) |
@@ -83,9 +93,10 @@ python3 scripts/fetch_sponza.py
 ## Repository layout
 
 ```
-engine/include/{core,ecs,rhi,render,resources}   public headers (installed)
-engine/src/{core,ecs,rhi,render,resources}       implementation (`rhi/gl46` sole GL boundary)
-docs/adr/                                        architecture decision records (D-02..D-09)
+engine/include/{assets,core,ecs,rhi,render,resources}  public headers (installed)
+engine/src/{assets,core,ecs,rhi,render,resources}      implementation (`rhi/gl46` sole GL boundary)
+tools/gecook                                           offline asset cooker library & CLI (`M4-02`)
+docs/adr/                                              architecture decision records (D-02..D-12)
 games/demo                                       M3 Forward+ PBR demo executable
 tests/                                           CPU, Real-GL, Golden PNGs (`tests/golden/`), Sponza soak
 tests/{consumer,install_consumer}                add_subdirectory & find_package consumers

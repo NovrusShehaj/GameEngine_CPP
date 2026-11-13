@@ -657,7 +657,9 @@ std::vector<std::uint8_t> buildTestUastcKtx2(const std::uint8_t* rgbaPixels, std
     dfd[9] = 0u;
     dfd[10] = 0xFFFFFFFFu;
 
-    std::vector<std::uint8_t> out(static_cast<std::size_t>(dataCursor), 0u);
+    const std::size_t outSize =
+        std::max<std::size_t>(headerBytes + dfdBytes, static_cast<std::size_t>(dataCursor));
+    std::vector<std::uint8_t> out(outSize, 0u);
     auto writeLe32 = [&](std::size_t off, std::uint32_t v) {
         out[off + 0] = static_cast<std::uint8_t>(v & 0xFFu);
         out[off + 1] = static_cast<std::uint8_t>((v >> 8u) & 0xFFu);

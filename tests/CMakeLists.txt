@@ -30,9 +30,21 @@ set(GE_RENDER_CPU_TEST_SOURCES
 if(NOT GAMEENGINE_HEADLESS)
     list(APPEND GE_CPU_TEST_SOURCES ${GE_RENDER_CPU_TEST_SOURCES})
 endif()
+if(TARGET GameEngine::gecook_lib)
+    list(APPEND GE_CPU_TEST_SOURCES m4_asset_pipeline_tests.cpp)
+endif()
 
 add_executable(engine_tests ${GE_CPU_TEST_SOURCES})
 target_link_libraries(engine_tests PRIVATE GameEngine::engine)
+if(TARGET GameEngine::gecook_lib)
+    target_link_libraries(engine_tests PRIVATE GameEngine::gecook_lib)
+endif()
+if(TARGET gecook)
+    add_dependencies(engine_tests gecook)
+    target_compile_definitions(engine_tests PRIVATE
+        GECOOK_EXECUTABLE_PATH="$<TARGET_FILE:gecook>"
+    )
+endif()
 target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(engine_tests PRIVATE
     GE_SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
@@ -52,6 +64,9 @@ if(NOT GAMEENGINE_HEADLESS)
         m3_golden_renderer_tests.cpp
     )
     target_link_libraries(gl_context_tests PRIVATE GameEngine::engine)
+    if(TARGET GameEngine::gecook_lib)
+        target_link_libraries(gl_context_tests PRIVATE GameEngine::gecook_lib)
+    endif()
     target_include_directories(gl_context_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_include_directories(gl_context_tests SYSTEM PRIVATE "${GE_STB_INCLUDE_DIR}")
     target_compile_definitions(gl_context_tests PRIVATE

@@ -34,13 +34,18 @@ target_link_libraries(fuzz_shader_source PRIVATE ge_fuzz_targets)
 gameengine_set_warnings(fuzz_shader_source)
 target_compile_options(fuzz_shader_source PRIVATE -fsanitize=fuzzer-no-link)
 
+
+add_executable(fuzz_cooked_assets fuzz_cooked_assets.cpp)
+target_link_libraries(fuzz_cooked_assets PRIVATE ge_fuzz_targets)
+gameengine_set_warnings(fuzz_cooked_assets)
+target_compile_options(fuzz_cooked_assets PRIVATE -fsanitize=fuzzer-no-link)
 # Seed corpora: a valid TGA and a small shader are the interesting starting
 # points; the fuzzer mutates outward from there.
 if(NOT EXISTS "${FUZZ_CORPORA_DIR}/tga/valid_2x2.tga")
     file(MAKE_DIRECTORY "${FUZZ_CORPORA_DIR}/tga")
 endif()
 
-foreach(fuzzer fuzz_tga fuzz_shader_source)
+foreach(fuzzer fuzz_tga fuzz_shader_source fuzz_cooked_assets)
     add_test(NAME ${fuzzer}_smoke
              COMMAND ${fuzzer} -max_total_time=5 -rss_limit_mb=2048)
     set_tests_properties(${fuzzer}_smoke PROPERTIES

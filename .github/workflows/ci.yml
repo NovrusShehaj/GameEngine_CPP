@@ -191,7 +191,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-format
           clang-format --version
-          files=$(find engine games tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.inl' \) ! -path 'engine/src/rhi/gl46/glad/*' ! -path 'engine/src/third_party/*')
+          files=$(find engine tools games tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.inl' \) ! -path 'engine/src/rhi/gl46/glad/*' ! -path 'engine/src/third_party/*')
           clang-format --dry-run --Werror $files
 
   # ---------------------------------------------------------------------------
@@ -224,10 +224,10 @@ jobs:
       - name: Run clang-tidy
         run: |
           run-clang-tidy -p build -quiet -warnings-as-errors='*' \
-            -header-filter='^(engine|games|tests)/' || true
+            -header-filter='^(engine|tools|games|tests)/' || true
           # Findings are reported but only fail on the enabled checks; the
           # .clang-tidy file defines that set.
-          files=$(find engine/src games tests -name '*.cpp' ! -path 'engine/src/third_party/*' ! -path 'tests/consumer*' ! -path 'tests/install_consumer*')
+          files=$(find engine/src tools games tests -name '*.cpp' ! -path 'engine/src/third_party/*' ! -path 'tests/consumer*' ! -path 'tests/install_consumer*')
           clang-tidy --warnings-as-errors='*' -p build $files
 
   # ---------------------------------------------------------------------------
@@ -255,6 +255,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Debug \
             -DGAMEENGINE_BUILD_FUZZERS=ON \
             -DGAMEENGINE_HEADLESS=ON \
+            -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++
 
       - name: Run fuzzers (60 s each)

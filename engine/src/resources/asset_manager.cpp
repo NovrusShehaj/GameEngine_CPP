@@ -1,4 +1,4 @@
-// engine/src/resources/asset_manager.cpp (M1-12, M3-01, M3-02, M3-03)
+// engine/src/resources/asset_manager.cpp (M1-12, M3-01..03, M4-02)
 #include "resources/asset_manager.h"
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
@@ -64,13 +64,76 @@ std::string lowercaseExtension(const std::filesystem::path& p)
 
 AssetManager::AssetManager(rhi::IDevice& device) : m_device(device), m_shaderSystem(device) {}
 
+bool AssetManager::setCookCacheRoot(const std::filesystem::path& cookCacheRoot,
+                                    std::string* outError)
+{
+    m_cookCache.setCacheRoot(cookCacheRoot);
+    return m_cookCache.loadManifest(outError);
+}
+
 bool AssetManager::makeRoom(std::size_t capacity)
 {
     if (m_textures.size() >= capacity || m_shaders.size() >= capacity ||
-        m_gltfs.size() >= capacity) {
+        m_gltfs.size() >= capacity || m_meshes.size() >= capacity ||
+        m_materials.size() >= capacity || m_audios.size() >= capacity) {
         collectExpired();
     }
-    return m_textures.size() < capacity && m_shaders.size() < capacity && m_gltfs.size() < capacity;
+    return m_textures.size() < capacity && m_shaders.size() < capacity &&
+           m_gltfs.size() < capacity && m_meshes.size() < capacity &&
+           m_materials.size() < capacity && m_audios.size() < capacity;
+}
+
+bool AssetManager::resolveCookedBinaryPath(const assets::AssetGuid& guid,
+                                           assets::AssetType expectedType,
+                                           std::filesystem::path& outPath) const
+{
+    if (!guid.valid() || m_cookCache.cacheRoot().empty()) {
+        return false;
+    }
+    if (const assets::CookCacheEntry* entry = m_cookCache.findEntry(guid)) {
+        if (entry->assetType != expectedType) {
+            return false;
+        }
+        const std::filesystem::path p = m_cookCache.cacheRoot() / entry->cookedRelativePath;
+        std::error_code ec;
+        if (std::filesystem::exists(p, ec)) {
+            outPath = p;
+            return true;
+        }
+    }
+    const std::filesystem::path fallback = m_cookCache.cookedFilePath(guid, expectedType);
+    std::error_code ec;
+    if (std::filesystem::exists(fallback, ec)) {
+        outPath = fallback;
+        return true;
+    }
+    return false;
+}
+
+bool AssetManager::resolveCookedBinaryByLogicalPath(const std::string& path,
+                                                    assets::AssetType expectedType,
+                                                    std::filesystem::path& outPath) const
+{
+    if (!m_cookCache.cacheRoot().empty()) {
+        if (const assets::CookCacheEntry* entry = m_cookCache.findByLogicalPath(path)) {
+            if (entry->assetType == expectedType) {
+                const std::filesystem::path p = m_cookCache.cacheRoot() / entry->cookedRelativePath;
+                std::error_code ec;
+                if (std::filesystem::exists(p, ec)) {
+                    outPath = p;
+                    return true;
+                }
+            }
+        }
+    }
+    std::filesystem::path resolved;
+    if (AssetRoot::resolve(path, resolved)) {
+        if (lowercaseExtension(resolved) == assets::cookedExtensionForType(expectedType)) {
+            outPath = std::move(resolved);
+            return true;
+        }
+    }
+    return false;
 }
 
 std::shared_ptr<rhi::ITexture> AssetManager::loadTexture(const std::string& path,
@@ -88,6 +151,28 @@ std::shared_ptr<rhi::ITexture> AssetManager::loadTexture(const std::string& path
         return nullptr;
     }
 
+    // Cooked-first lookup if cook cache or explicit `.getex` path is used (D-12)
+    std::filesystem::path cookedPath;
+    if (resolveCookedBinaryByLogicalPath(path, assets::AssetType::Texture, cookedPath)) {
+        std::vector<std::uint8_t> cookedBytes;
+        if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, cookedBytes)) {
+            return nullptr;
+        }
+        assets::CookedTextureData cookedTex{};
+        std::string err;
+        if (!assets::CookedTextureData::deserialize(cookedBytes, cookedTex, &err)) {
+            GE_LOG_ERROR("AssetManager: cooked texture rejected (" << err << "): " << path);
+            return nullptr;
+        }
+        auto tex = assets::createRuntimeTextureFromCooked(m_device, cookedTex);
+        if (!tex) {
+            GE_LOG_ERROR("AssetManager: failed to create RHI texture from cooked " << path);
+            return nullptr;
+        }
+        m_textures[cacheKey] = tex;
+        return tex;
+    }
+
     std::filesystem::path resolved;
     if (!AssetRoot::resolve(path, resolved)) {
         return nullptr;
@@ -102,7 +187,6 @@ std::shared_ptr<rhi::ITexture> AssetManager::loadTexture(const std::string& path
     std::shared_ptr<rhi::ITexture> texture;
 
     if (ext == ".tga") {
-        // Hardened uncompressed TGA decoder (M1-12, M1-19).
         TgaImage image;
         std::string error;
         if (!decodeTga(bytes.data(), bytes.size(), image, error)) {
@@ -169,6 +253,15 @@ AssetManager::loadShader(const std::string& vertPath, const std::string& fragPat
         return nullptr;
     }
 
+    std::filesystem::path cookedPath;
+    if (resolveCookedBinaryByLogicalPath(vertPath, assets::AssetType::Shader, cookedPath)) {
+        auto variant = loadCookedShader(vertPath, permutations);
+        if (variant) {
+            m_shaders[key] = variant;
+            return variant;
+        }
+    }
+
     try {
         auto variant = m_shaderSystem.loadGraphics(vertPath, fragPath, permutations);
         m_shaders[key] = variant;
@@ -193,6 +286,11 @@ AssetManager::loadGltf(const std::string& path, const render::GltfImportOptions&
         return nullptr;
     }
 
+    std::filesystem::path cookedPath;
+    if (resolveCookedBinaryByLogicalPath(path, assets::AssetType::Scene, cookedPath)) {
+        return loadCookedScene(path);
+    }
+
     std::string error;
     auto asset = render::GltfImporter::loadFromAsset(m_device, path, options, &error);
     if (!asset) {
@@ -201,6 +299,426 @@ AssetManager::loadGltf(const std::string& path, const render::GltfImportOptions&
     }
     m_gltfs[path] = asset;
     return asset;
+}
+
+std::shared_ptr<render::Mesh> AssetManager::loadCookedMesh(const assets::AssetGuid& guid)
+{
+    const std::string key = "guid:" + guid.toString();
+    if (const auto it = m_meshes.find(key); it != m_meshes.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryPath(guid, assets::AssetType::Mesh, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked mesh GUID not found: " << guid.toString());
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    assets::CookedMeshData data{};
+    std::string err;
+    if (!assets::CookedMeshData::deserialize(bytes, data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked mesh rejected (" << err << "): " << guid.toString());
+        return nullptr;
+    }
+    auto mesh = assets::createRuntimeMeshFromCooked(m_device, data);
+    if (mesh) {
+        m_meshes[key] = mesh;
+    }
+    return mesh;
+}
+
+std::shared_ptr<render::Mesh> AssetManager::loadCookedMesh(const std::string& path)
+{
+    if (const auto it = m_meshes.find(path); it != m_meshes.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryByLogicalPath(path, assets::AssetType::Mesh, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked mesh path not found: " << path);
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    assets::CookedMeshData data{};
+    std::string err;
+    if (!assets::CookedMeshData::deserialize(bytes, data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked mesh rejected (" << err << "): " << path);
+        return nullptr;
+    }
+    auto mesh = assets::createRuntimeMeshFromCooked(m_device, data);
+    if (mesh) {
+        m_meshes[path] = mesh;
+    }
+    return mesh;
+}
+
+std::shared_ptr<rhi::ITexture> AssetManager::loadCookedTexture(const assets::AssetGuid& guid)
+{
+    const std::string key = "guid:" + guid.toString();
+    if (const auto it = m_textures.find(key); it != m_textures.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryPath(guid, assets::AssetType::Texture, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked texture GUID not found: " << guid.toString());
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    assets::CookedTextureData data{};
+    std::string err;
+    if (!assets::CookedTextureData::deserialize(bytes, data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked texture rejected (" << err << "): " << guid.toString());
+        return nullptr;
+    }
+    auto tex = assets::createRuntimeTextureFromCooked(m_device, data);
+    if (tex) {
+        m_textures[key] = tex;
+    }
+    return tex;
+}
+
+std::shared_ptr<render::Material> AssetManager::loadCookedMaterial(const assets::AssetGuid& guid)
+{
+    const std::string key = "guid:" + guid.toString();
+    if (const auto it = m_materials.find(key); it != m_materials.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryPath(guid, assets::AssetType::Material, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked material GUID not found: " << guid.toString());
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    assets::CookedMaterialData data{};
+    std::string err;
+    if (!assets::CookedMaterialData::deserialize(bytes, data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked material rejected (" << err << "): " << guid.toString());
+        return nullptr;
+    }
+    auto resolver = [this](const assets::AssetGuid& texGuid, std::string_view texPath,
+                           render::TextureColorSpace cs) -> std::shared_ptr<rhi::ITexture> {
+        if (texGuid.valid()) {
+            if (auto t = loadCookedTexture(texGuid)) {
+                return t;
+            }
+        }
+        if (!texPath.empty()) {
+            return loadTexture(std::string(texPath), cs);
+        }
+        return nullptr;
+    };
+    auto mat = assets::createRuntimeMaterialFromCooked(data, resolver);
+    if (mat) {
+        m_materials[key] = mat;
+    }
+    return mat;
+}
+
+std::shared_ptr<render::Material> AssetManager::loadCookedMaterial(const std::string& path)
+{
+    if (const auto it = m_materials.find(path); it != m_materials.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryByLogicalPath(path, assets::AssetType::Material, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked material path not found: " << path);
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    assets::CookedMaterialData data{};
+    std::string err;
+    if (!assets::CookedMaterialData::deserialize(bytes, data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked material rejected (" << err << "): " << path);
+        return nullptr;
+    }
+    auto resolver = [this](const assets::AssetGuid& texGuid, std::string_view texPath,
+                           render::TextureColorSpace cs) -> std::shared_ptr<rhi::ITexture> {
+        if (texGuid.valid()) {
+            if (auto t = loadCookedTexture(texGuid)) {
+                return t;
+            }
+        }
+        if (!texPath.empty()) {
+            return loadTexture(std::string(texPath), cs);
+        }
+        return nullptr;
+    };
+    auto mat = assets::createRuntimeMaterialFromCooked(data, resolver);
+    if (mat) {
+        m_materials[path] = mat;
+    }
+    return mat;
+}
+
+std::shared_ptr<render::ShaderVariant>
+AssetManager::loadCookedShader(const assets::AssetGuid& guid,
+                               const render::ShaderPermutationSet& permutations)
+{
+    const std::string permKey = permutations.canonicalKey();
+    const std::string key = "guid:" + guid.toString() + "|" + permKey;
+    if (const auto it = m_shaders.find(key); it != m_shaders.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryPath(guid, assets::AssetType::Shader, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked shader GUID not found: " << guid.toString());
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    assets::CookedShaderData data{};
+    std::string err;
+    if (!assets::CookedShaderData::deserialize(bytes, data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked shader rejected (" << err << "): " << guid.toString());
+        return nullptr;
+    }
+    try {
+        auto variant = assets::createRuntimeShaderFromCooked(m_device, data, permKey);
+        if (variant) {
+            m_shaders[key] = variant;
+        }
+        return variant;
+    } catch (const std::exception& ex) {
+        GE_LOG_ERROR("AssetManager: cooked shader compile failed: " << ex.what());
+        return nullptr;
+    }
+}
+
+std::shared_ptr<render::ShaderVariant>
+AssetManager::loadCookedShader(const std::string& path,
+                               const render::ShaderPermutationSet& permutations)
+{
+    const std::string permKey = permutations.canonicalKey();
+    const std::string key = "cooked:" + path + "|" + permKey;
+    if (const auto it = m_shaders.find(key); it != m_shaders.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryByLogicalPath(path, assets::AssetType::Shader, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked shader path not found: " << path);
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    assets::CookedShaderData data{};
+    std::string err;
+    if (!assets::CookedShaderData::deserialize(bytes, data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked shader rejected (" << err << "): " << path);
+        return nullptr;
+    }
+    try {
+        auto variant = assets::createRuntimeShaderFromCooked(m_device, data, permKey);
+        if (variant) {
+            m_shaders[key] = variant;
+        }
+        return variant;
+    } catch (const std::exception& ex) {
+        GE_LOG_ERROR("AssetManager: cooked shader compile failed: " << ex.what());
+        return nullptr;
+    }
+}
+
+std::shared_ptr<assets::CookedAudioData>
+AssetManager::loadCookedAudio(const assets::AssetGuid& guid)
+{
+    const std::string key = "guid:" + guid.toString();
+    if (const auto it = m_audios.find(key); it != m_audios.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryPath(guid, assets::AssetType::Audio, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked audio GUID not found: " << guid.toString());
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    auto data = std::make_shared<assets::CookedAudioData>();
+    std::string err;
+    if (!assets::CookedAudioData::deserialize(bytes, *data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked audio rejected (" << err << "): " << guid.toString());
+        return nullptr;
+    }
+    m_audios[key] = data;
+    return data;
+}
+
+std::shared_ptr<assets::CookedAudioData> AssetManager::loadCookedAudio(const std::string& path)
+{
+    if (const auto it = m_audios.find(path); it != m_audios.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryByLogicalPath(path, assets::AssetType::Audio, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked audio path not found: " << path);
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    auto data = std::make_shared<assets::CookedAudioData>();
+    std::string err;
+    if (!assets::CookedAudioData::deserialize(bytes, *data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked audio rejected (" << err << "): " << path);
+        return nullptr;
+    }
+    m_audios[path] = data;
+    return data;
+}
+
+std::shared_ptr<render::GltfSceneAsset> AssetManager::loadCookedScene(const assets::AssetGuid& guid)
+{
+    const std::string key = "guid:" + guid.toString();
+    if (const auto it = m_gltfs.find(key); it != m_gltfs.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryPath(guid, assets::AssetType::Scene, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked scene GUID not found: " << guid.toString());
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    assets::CookedSceneData data{};
+    std::string err;
+    if (!assets::CookedSceneData::deserialize(bytes, data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked scene rejected (" << err << "): " << guid.toString());
+        return nullptr;
+    }
+    auto resolver = [this](const assets::AssetGuid& texGuid, std::string_view texPath,
+                           render::TextureColorSpace cs) -> std::shared_ptr<rhi::ITexture> {
+        if (texGuid.valid()) {
+            if (auto t = loadCookedTexture(texGuid)) {
+                return t;
+            }
+        }
+        if (!texPath.empty()) {
+            return loadTexture(std::string(texPath), cs);
+        }
+        return nullptr;
+    };
+    auto sceneAsset = assets::createRuntimeSceneAssetFromCooked(m_device, data, resolver);
+    if (sceneAsset) {
+        m_gltfs[key] = sceneAsset;
+    }
+    return sceneAsset;
+}
+
+std::shared_ptr<render::GltfSceneAsset> AssetManager::loadCookedScene(const std::string& path)
+{
+    const std::string key = "cooked_scene:" + path;
+    if (const auto it = m_gltfs.find(key); it != m_gltfs.end()) {
+        if (auto locked = it->second.lock()) {
+            return locked;
+        }
+    }
+    if (!makeRoom(kMaxCachedAssets)) {
+        return nullptr;
+    }
+    std::filesystem::path cookedPath;
+    if (!resolveCookedBinaryByLogicalPath(path, assets::AssetType::Scene, cookedPath)) {
+        GE_LOG_ERROR("AssetManager: cooked scene path not found: " << path);
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!readFileBounded(cookedPath, kMaxCookedAssetBytes, bytes)) {
+        return nullptr;
+    }
+    assets::CookedSceneData data{};
+    std::string err;
+    if (!assets::CookedSceneData::deserialize(bytes, data, &err)) {
+        GE_LOG_ERROR("AssetManager: cooked scene rejected (" << err << "): " << path);
+        return nullptr;
+    }
+    auto resolver = [this](const assets::AssetGuid& texGuid, std::string_view texPath,
+                           render::TextureColorSpace cs) -> std::shared_ptr<rhi::ITexture> {
+        if (texGuid.valid()) {
+            if (auto t = loadCookedTexture(texGuid)) {
+                return t;
+            }
+        }
+        if (!texPath.empty()) {
+            return loadTexture(std::string(texPath), cs);
+        }
+        return nullptr;
+    };
+    auto sceneAsset = assets::createRuntimeSceneAssetFromCooked(m_device, data, resolver);
+    if (sceneAsset) {
+        m_gltfs[key] = sceneAsset;
+        m_gltfs[path] = sceneAsset;
+    }
+    return sceneAsset;
 }
 
 void AssetManager::collectExpired()
@@ -213,6 +731,15 @@ void AssetManager::collectExpired()
     }
     for (auto it = m_gltfs.begin(); it != m_gltfs.end();) {
         it = it->second.expired() ? m_gltfs.erase(it) : std::next(it);
+    }
+    for (auto it = m_meshes.begin(); it != m_meshes.end();) {
+        it = it->second.expired() ? m_meshes.erase(it) : std::next(it);
+    }
+    for (auto it = m_materials.begin(); it != m_materials.end();) {
+        it = it->second.expired() ? m_materials.erase(it) : std::next(it);
+    }
+    for (auto it = m_audios.begin(); it != m_audios.end();) {
+        it = it->second.expired() ? m_audios.erase(it) : std::next(it);
     }
 }
 

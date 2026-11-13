@@ -50,6 +50,7 @@ producing a binary with zero OpenGL or GLFW symbol references while keeping
 
 ## What is installed
 
+- `bin/gecook` (when `GAMEENGINE_BUILD_TOOLS=ON`)
 - `lib/libengine.a`
-- `include/{core,ecs,rhi,render,resources}` (including `ecs/ECSManager.inl`; zero OpenGL or third-party vendor header dependencies)
+- `include/{assets,core,ecs,rhi,render,resources}` (including `ecs/ECSManager.inl`; zero OpenGL or third-party vendor header dependencies)
 - `lib/cmake/GameEngine/{GameEngineConfig.cmake,GameEngineConfigVersion.cmake,GameEngineTargets.cmake}`

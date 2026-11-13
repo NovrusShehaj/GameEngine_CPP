@@ -1,6 +1,6 @@
 # Dependencies
 
-Managed reproducibly via `cmake/CPM.cmake` (`v0.43.2`) and `cmake/Dependencies.cmake` (`D-07`, `D-08`, `D-09`; see [`docs/adr/0007-m3-middleware-and-cpm-pins.md`](adr/0007-m3-middleware-and-cpm-pins.md)).
+Managed reproducibly via `cmake/CPM.cmake` (`v0.43.2`) and `cmake/Dependencies.cmake` (`D-07`, `D-08`, `D-09`, `D-12`; see [`docs/adr/0007-m3-middleware-and-cpm-pins.md`](adr/0007-m3-middleware-and-cpm-pins.md) and [`docs/adr/0012-offline-asset-cooking-gecook.md`](adr/0012-offline-asset-cooking-gecook.md)).
 
 ## Toolchain
 
@@ -16,6 +16,7 @@ Managed reproducibly via `cmake/CPM.cmake` (`v0.43.2`) and `cmake/Dependencies.c
 | `g-truc/glm` | `1.0.1` (or system `>= 0.9.9`) | MIT | Vectors, matrices, quaternions, double-precision world math |
 | `Dav1dde/glad` | `v0.1.36` (generated in `engine/src/rhi/gl46/glad/`) | MIT | Private OpenGL 4.6 Core + `KHR_debug` + BPTC/RGTC/S3TC/Aniso loader |
 | `spnda/fastgltf` | `v1.0.1` (+ `simdjson` `5.1.0`, `simdutf` `9.3.3`) | MIT / Apache-2.0 | glTF 2.0 / GLB scene, mesh, material, and punctual light import |
+| `zeux/meshoptimizer` | `v1.0.1` | MIT | Offline mesh vertex-cache, overdraw, vertex-fetch optimization & LOD simplification (`M4-02`) |
 | `nothings/stb` | `9600522de53973336fa033a289858a4354cbb04c` | MIT / Public Domain | `stb_image` (PNG/JPG/HDR) & `stb_image_write` (PNG screenshots) |
 | `mmikk/MikkTSpace` | `3e895b49d05ea07e4c2133156cfa94369e19e409` | Zlib | Orthonormal tangent-space generation |
 | `BinomialLLC/basis_universal` | `v2_50` (`transcoder` + `zstddeclib`) | Apache-2.0 | KTX2 UASTC/ETC1S transcoding to GPU BC7 / BC5 |

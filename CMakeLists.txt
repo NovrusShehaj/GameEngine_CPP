@@ -10,6 +10,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # ---------------------------------------------------------------------------
 option(GAMEENGINE_BUILD_DEMO "Build the demo game" ON)
 option(GAMEENGINE_BUILD_TESTS "Build the test suite" ON)
+option(GAMEENGINE_BUILD_TOOLS "Build offline tools such as gecook (M4-02)" ${PROJECT_IS_TOP_LEVEL})
 option(GAMEENGINE_ENABLE_EDITOR "Build the editor (NOT IMPLEMENTED)" OFF)
 option(GAMEENGINE_WARNINGS_AS_ERRORS "Treat project warnings as errors" OFF)
 option(GAMEENGINE_ENABLE_SANITIZERS
@@ -48,6 +49,9 @@ include(cmake/Dependencies.cmake)
 include(GNUInstallDirs)
 
 add_subdirectory(engine)
+if(GAMEENGINE_BUILD_TOOLS)
+    add_subdirectory(tools)
+endif()
 if(GAMEENGINE_BUILD_DEMO)
     add_subdirectory(games)
 endif()
@@ -73,6 +77,11 @@ install(TARGETS engine
 # Explicit supported-header list: installed headers must compile on their own
 # without third-party vendor headers or OpenGL headers.
 set(GAMEENGINE_PUBLIC_HEADERS
+    assets/sha256.h
+    assets/asset_guid.h
+    assets/asset_meta.h
+    assets/asset_database.h
+    assets/cooked_formats.h
     core/application.h
     core/Camera.h
     core/clock.h

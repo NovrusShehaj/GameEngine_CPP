@@ -7,9 +7,13 @@
 #include "render/mesh.h"
 #include "render/shader_system.h"
 
+#include "gecook/cooker.h"
+#include "resources/asset_manager.h"
 #include <glm/glm.hpp>
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <vector>
 
 using namespace ge;
@@ -190,4 +194,113 @@ TEST_CASE("an invalid backend call is reported through KHR_debug / error counter
     CHECK(dev.debugErrorCount() >= 1);
     dev.setErrorChecking(false);
     dev.resetDebugErrorCount();
+}
+
+TEST_CASE(
+    "cooked mesh, BC7 texture, material, and shader load and render on real OpenGL 4.6 (M4-02)")
+{
+    rhi::IDevice& dev = ge_test::device();
+    dev.resetDebugErrorCount();
+
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "ge_m4_real_gl_cooked";
+    const std::filesystem::path src = root / "src";
+    const std::filesystem::path cache = root / "cache";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(src, ec);
+
+    {
+        std::ofstream obj(src / "quad.obj", std::ios::binary);
+        obj << "v -1.0 -1.0 0.0\n"
+               "v  1.0 -1.0 0.0\n"
+               "v  1.0  1.0 0.0\n"
+               "v -1.0  1.0 0.0\n"
+               "vt 0.0 0.0\n"
+               "vt 1.0 0.0\n"
+               "vt 1.0 1.0\n"
+               "vt 0.0 1.0\n"
+               "f 1/1 2/2 3/3 4/4\n";
+    }
+    {
+        std::vector<std::uint8_t> tga(18u + 4u * 4u * 4u, 0u);
+        tga[2] = 2u;
+        tga[12] = 4u;
+        tga[14] = 4u;
+        tga[16] = 32u;
+        for (std::size_t i = 0; i < 16u; ++i) {
+            tga[18u + i * 4u + 0u] = 40u;  // B
+            tga[18u + i * 4u + 1u] = 220u; // G
+            tga[18u + i * 4u + 2u] = 30u;  // R
+            tga[18u + i * 4u + 3u] = 255u; // A
+        }
+        std::ofstream f(src / "green.tga", std::ios::binary);
+        f.write(reinterpret_cast<const char*>(tga.data()),
+                static_cast<std::streamsize>(tga.size()));
+    }
+    {
+        std::ofstream v(src / "cooked_quad.vert", std::ios::binary);
+        v << "#version 460 core\n"
+             "layout(location = 0) in vec3 aPos;\n"
+             "layout(location = 3) in vec2 aUV;\n"
+             "out vec2 vUV;\n"
+             "void main() { vUV = aUV; gl_Position = vec4(aPos, 1.0); }\n";
+        std::ofstream f(src / "cooked_quad.frag", std::ios::binary);
+        f << "#version 460 core\n"
+             "in vec2 vUV;\n"
+             "layout(binding = 0) uniform sampler2D uTex;\n"
+             "out vec4 FragColor;\n"
+             "void main() { FragColor = texture(uTex, vUV); }\n";
+    }
+
+    cook::CookOptions opts{};
+    opts.sourceRoot = src;
+    opts.outputCacheRoot = cache;
+    const cook::CookSummary sum = cook::AssetCooker::execute(opts);
+    CHECK(sum.success);
+
+    AssetManager mgr(dev);
+    CHECK(mgr.setCookCacheRoot(cache));
+    auto mesh = mgr.loadCookedMesh("quad.obj");
+    auto tex = mgr.loadTexture("green.tga");
+    auto shd = mgr.loadCookedShader("cooked_quad.vert");
+    CHECK(mesh != nullptr);
+    CHECK(tex != nullptr);
+    CHECK(shd != nullptr);
+
+    if (mesh && tex && shd) {
+        auto target = makeOffscreenTarget(dev, 64, 64);
+        rhi::SamplerDesc sd{};
+        auto sampler = dev.createSampler(sd);
+
+        rhi::GraphicsPipelineDesc pd{};
+        pd.shader = shd->sharedProgram();
+        pd.vertexLayout = render::Vertex::layout();
+        pd.depthStencil.depthTestEnable = false;
+        pd.depthStencil.depthWriteEnable = false;
+        pd.raster.cullMode = rhi::CullMode::None;
+        auto pipe = dev.createGraphicsPipeline(pd);
+
+        auto& cmd = dev.immediateCommandList();
+        rhi::RenderPassClearDesc rp{};
+        rp.framebuffer = target.get();
+        rp.width = 64;
+        rp.height = 64;
+        rp.clearColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+        cmd.beginRenderPass(rp);
+        cmd.bindPipeline(pipe.get());
+        cmd.bindTexture(0, tex.get(), sampler.get());
+        cmd.bindVertexBuffer(0, mesh->lod(0).vertexBuffer.get(), 0, sizeof(render::Vertex));
+        cmd.bindIndexBuffer(mesh->lod(0).indexBuffer.get());
+        cmd.drawIndexed(mesh->lod(0).indexCount, 1);
+        cmd.endRenderPass();
+
+        const auto px = target->readPixelsRGBA8(0);
+        const std::size_t mid = (std::size_t{32} * 64u + 32u) * 4u;
+        CHECK(px[mid + 1] > 180u);
+        CHECK(px[mid + 0] < 80u);
+    }
+
+    CHECK(dev.debugErrorCount() == 0);
+    std::filesystem::remove_all(root, ec);
 }

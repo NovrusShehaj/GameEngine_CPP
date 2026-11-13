@@ -1,6 +1,6 @@
 # Architecture
 
-Current engine structure and invariants through **M3 (Renderer v1)**. Milestone
+Current engine structure and invariants through **M3 (Renderer v1)** and **M4-01..M4-02 (Asset Database & `gecook`)**. Milestone
 plans and status live in
 [`.agents/engine-production-plan.md`](../.agents/engine-production-plan.md), and
 architecture decision records live in [`docs/adr/`](adr/).
@@ -11,6 +11,8 @@ architecture decision records live in [`docs/adr/`](adr/).
 core/        log, clock, frame clock, events, input, asset paths, job_system,
              transforms (double + quat), camera, scene       (no GLFW, no OpenGL)
 ecs/         registry, component pools, deferred edits       (depends on core only)
+assets/      SHA-256, 128-bit AssetGuid, .meta sidecars, AssetDatabase,
+             AssetDependencyGraph, CookCache, GECK cooked binary codecs (pure CPU)
 rhi/         IDevice, ICommandList, resources, MockDevice;
              rhi/gl46: OpenGL 4.6 Core + generated glad      (SOLE OpenGL boundary)
 render/      ShaderSystem, Mesh, Material, KTX2/BC7/BC5, GltfImporter, FrameGraph,
@@ -18,6 +20,8 @@ render/      ShaderSystem, Mesh, Material, KTX2/BC7/BC5, GltfImporter, FrameGrap
              RenderWorld, SceneRenderer, DebugDraw, Screenshot, ImGuiLayer
 resources/   TGA decoder (pure CPU), AssetManager (RHI textures, shaders, glTF)
 platform     window.cpp (GLFW 4.6 Core), Application (loop + RHI + JobSystem)
+tools/gecook offline incremental deterministic asset cooker (`meshoptimizer`,
+             KTX2/BC7/BC5/HDR, glTF/OBJ, shader permutations, WAV PCM16, scenes)
 ```
 
 Two build-enforced invariants keep the boundaries honest:
@@ -47,3 +51,9 @@ Per-frame execution order inside `SceneRenderer::renderFrame(const RenderWorld&)
 5. **`ForwardPlusPBR` -> `MsaaColorResolve`**: shades Cook-Torrance GGX metallic-roughness (`layout(early_fragment_tests) in;` on the opaque permutation; `ALPHA_MASK` permutation for foliage), normal maps (RGBA8 and 2-channel BC5 RG with Z reconstruction), split-sum IBL (diffuse irradiance cubemap + 5-mip GGX prefiltered specular cubemap + 2D BRDF LUT), CSM + local atlas shadows, and exponential height/distance fog with sun inscattering.
 6. **`BloomDown0..3` -> `BloomUp2..0` -> `ToneMap` -> `SMAA` / `TAA` (`M3-07`)**: 13-tap Karis firefly-suppressed progressive HDR bloom, ACES Filmic / AgX / Reinhard tone mapping with EV100 exposure, and selectable SMAA edge AA or 8-sample Halton(2,3) depth-reprojected YCoCg-clipped Temporal AA.
 7. **`PresentAndDebugDraw` + `ImGuiLayer` (`M3-09`)**: presents final sRGB LDR output, flushes batched 3D/2D `DebugDraw` primitives/bitmap labels, and renders the RHI-backed Dear ImGui frame profiler & live controls HUD.
+
+## Offline Asset Database & `gecook` Pipeline (`M4-01`, `M4-02`, `D-12`)
+
+- **Identity & Sidecars**: `AssetDatabase` assigns every source asset a stable 128-bit `AssetGuid` persisted in `<asset>.meta`, surviving renames/moves and rejecting duplicate GUID collisions or dependency cycles.
+- **Incremental Cascade Cache**: `CookCache` computes recursive SHA-256 artifact keys over source bytes, canonical `.meta` import settings, cooker schema version, and all upstream dependency keys (`#include` headers, `.shader` stages, `.mat` textures/shaders, `.scene`/`.gltf` references), restoring previously cooked artifacts from content-addressed `blobs/` when content reverts.
+- **Versioned `GECK` Binaries**: every `.gemesh`, `.getex`, `.gemat`, `.geshader`, `.geaudio`, and `.gescene` carries a 68-byte header with magic, container version, asset type, schema version, `AssetGuid`, byte size, and SHA-256 payload digest verified prior to deserialization.

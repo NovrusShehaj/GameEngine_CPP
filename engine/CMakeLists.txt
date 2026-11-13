@@ -1,7 +1,7 @@
-# Engine static library (M3-01..M3-09).
+# Engine static library (M3-01..M3-09, M4-01, M4-02).
 #
 # Layering invariants (enforced by CI symbol & include checks):
-#  - `core` and `ecs` depend on neither GLFW nor OpenGL.
+#  - `core`, `ecs`, and `assets` depend on neither GLFW nor OpenGL.
 #  - `GAMEENGINE_HEADLESS=ON` (D-10) omits platform, GL46 RHI, and render
 #    sources so the dedicated-server archive contains zero GL or window symbols.
 #  - `src/rhi/gl46/` (plus generated `glad.c`) is the ONLY code in the engine
@@ -23,7 +23,12 @@ set(GE_ECS_SOURCES
     src/ecs/ecs_manager.cpp
 )
 
-set(GE_HEADLESS_RESOURCE_SOURCES
+set(GE_ASSETS_SOURCES
+    src/assets/sha256.cpp
+    src/assets/asset_guid.cpp
+    src/assets/asset_meta.cpp
+    src/assets/asset_database.cpp
+    src/assets/cooked_formats.cpp
     src/resources/tga_decoder.cpp
 )
 
@@ -56,21 +61,49 @@ set(GE_RENDER_SOURCES
     src/resources/asset_manager.cpp
 )
 
+# Meshoptimizer private OBJECT library (used in both headless and full builds)
+if(GE_MESHOPTIMIZER_SOURCE_DIR)
+    add_library(ge_meshopt_objs OBJECT
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/allocator.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/clusterizer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/indexanalyzer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/indexcodec.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/indexgenerator.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/overdrawoptimizer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/partition.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/quantization.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/rasterizer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/simplifier.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/spatialorder.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/stripifier.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/vcacheoptimizer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/vertexcodec.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/vertexfilter.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/vfetchoptimizer.cpp"
+    )
+    target_include_directories(ge_meshopt_objs SYSTEM PRIVATE "${GE_MESHOPTIMIZER_SOURCE_DIR}/src")
+    set_target_properties(ge_meshopt_objs PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        POSITION_INDEPENDENT_CODE ON
+        C_CLANG_TIDY ""
+        CXX_CLANG_TIDY "")
+    if(NOT MSVC)
+        target_compile_options(ge_meshopt_objs PRIVATE -w)
+    endif()
+endif()
+
 if(GAMEENGINE_HEADLESS)
     add_library(engine STATIC
         ${GE_CORE_SOURCES}
         ${GE_ECS_SOURCES}
-        ${GE_HEADLESS_RESOURCE_SOURCES}
+        ${GE_ASSETS_SOURCES}
         src/rhi/mock_device.cpp
+        $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
     )
     target_compile_definitions(engine PUBLIC GE_HEADLESS=1)
 else()
-    # Compile generated glad and pinned third-party sources as private OBJECT
-    # libraries so:
-    #  1) Project `-Werror` and `clang-tidy` apply strictly to engine code, not
-    #     external vendor sources.
-    #  2) Object files fold directly into `libengine.a`, keeping the exported
-    #     `GameEngine::engine` install target self-contained.
     add_library(ge_glad_obj OBJECT
         src/rhi/gl46/glad/glad.c
     )
@@ -166,12 +199,13 @@ else()
     add_library(engine STATIC
         ${GE_CORE_SOURCES}
         ${GE_ECS_SOURCES}
-        ${GE_HEADLESS_RESOURCE_SOURCES}
+        ${GE_ASSETS_SOURCES}
         ${GE_PLATFORM_SOURCES}
         ${GE_RHI_SOURCES}
         ${GE_RENDER_SOURCES}
         $<TARGET_OBJECTS:ge_glad_obj>
         $<TARGET_OBJECTS:ge_vendor_objs>
+        $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
     )
     target_compile_definitions(engine PUBLIC GE_HEADLESS=0)
     target_compile_definitions(engine PRIVATE
@@ -199,6 +233,13 @@ else()
         target_include_directories(engine SYSTEM PRIVATE "${GE_MIKKTSPACE_INCLUDE_DIR}")
         target_link_libraries(engine PRIVATE mikktspace)
     endif()
+endif()
+
+if(GE_MESHOPTIMIZER_SOURCE_DIR)
+    target_include_directories(engine SYSTEM PRIVATE "${GE_MESHOPTIMIZER_SOURCE_DIR}/src")
+elseif(GE_MESHOPTIMIZER_INCLUDE_DIR)
+    target_include_directories(engine SYSTEM PRIVATE "${GE_MESHOPTIMIZER_INCLUDE_DIR}")
+    target_link_libraries(engine PRIVATE meshoptimizer)
 endif()
 
 add_library(GameEngine::engine ALIAS engine)
