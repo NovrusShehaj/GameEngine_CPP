@@ -1,0 +1,2 @@
+#version 330 gore
+out vec4 FragCo3(1.0); }

@@ -1,10 +1,11 @@
 // tests/log_tests.cpp (PR-18)
-#include "testing_framework.h"
 #include "core/log.h"
+#include "testing_framework.h"
 
 using namespace ge;
 
-TEST_CASE("logger levels filter output deterministically") {
+TEST_CASE("logger levels filter output deterministically")
+{
     Logger::init(LogLevel::Warn);
     CHECK(Logger::level() == LogLevel::Warn);
     Logger::setLevel(LogLevel::Error);
@@ -17,7 +18,8 @@ TEST_CASE("logger levels filter output deterministically") {
     Logger::init(LogLevel::Info);
 }
 
-TEST_CASE("log level names are stable") {
+TEST_CASE("log level names are stable")
+{
     Logger::init(LogLevel::Info);
     CHECK(std::string(logLevelName(LogLevel::Error)) == "ERROR");
     CHECK(std::string(logLevelName(LogLevel::Warn)) == "WARN");

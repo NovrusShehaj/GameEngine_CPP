@@ -1,10 +1,11 @@
 // tests/ecs_tests.cpp (PR-05)
-#include "testing_framework.h"
 #include "ecs/ECSManager.h"
+#include "testing_framework.h"
 
 using namespace ge;
 
-namespace {
+namespace
+{
 struct Position {
     float x = 0;
     float y = 0;
@@ -20,14 +21,16 @@ struct Tag {
 struct CountingSystem final : public System {
     int runs = 0;
     std::size_t lastMemberCount = 0;
-    void update(float, const std::set<Entity>& entities) override {
+    void update(float, const std::set<Entity>& entities) override
+    {
         ++runs;
         lastMemberCount = entities.size();
     }
 };
 } // namespace
 
-TEST_CASE("entity create, destroy, reuse with generation bump") {
+TEST_CASE("entity create, destroy, reuse with generation bump")
+{
     ECSManager ecs;
     Entity a = ecs.createEntity();
     CHECK(ecs.isAlive(a));
@@ -39,11 +42,12 @@ TEST_CASE("entity create, destroy, reuse with generation bump") {
 
     Entity b = ecs.createEntity();
     CHECK(ecs.isAlive(b));
-    CHECK(b.index() == a.index());      // slot reused
+    CHECK(b.index() == a.index());               // slot reused
     CHECK(b.generation() == a.generation() + 1); // generation bumped
 }
 
-TEST_CASE("stale handle is rejected after destroy") {
+TEST_CASE("stale handle is rejected after destroy")
+{
     ECSManager ecs;
     Entity a = ecs.createEntity();
     ecs.destroyEntity(a);
@@ -52,7 +56,8 @@ TEST_CASE("stale handle is rejected after destroy") {
     CHECK(ecs.isAlive(b));
 }
 
-TEST_CASE("cross-registry handle is rejected") {
+TEST_CASE("cross-registry handle is rejected")
+{
     ECSManager ecsA;
     ECSManager ecsB;
     Entity a = ecsA.createEntity();
@@ -60,7 +65,8 @@ TEST_CASE("cross-registry handle is rejected") {
     CHECK(ecsA.isAlive(a));
 }
 
-TEST_CASE("double destroy is a no-op") {
+TEST_CASE("double destroy is a no-op")
+{
     ECSManager ecs;
     Entity a = ecs.createEntity();
     ecs.destroyEntity(a);
@@ -68,7 +74,8 @@ TEST_CASE("double destroy is a no-op") {
     CHECK(ecs.entityCount() == 0);
 }
 
-TEST_CASE("component add, get, replace, remove") {
+TEST_CASE("component add, get, replace, remove")
+{
     ECSManager ecs;
     Entity e = ecs.createEntity();
 
@@ -85,7 +92,8 @@ TEST_CASE("component add, get, replace, remove") {
     ecs.removeComponent<Position>(e); // missing remove is a no-op
 }
 
-TEST_CASE("distinct component types get distinct shared ids") {
+TEST_CASE("distinct component types get distinct shared ids")
+{
     // One shared allocator (PR-05): ids must not collide across types.
     const auto idPosition = ComponentType<Position>::id();
     const auto idVelocity = ComponentType<Velocity>::id();
@@ -97,7 +105,8 @@ TEST_CASE("distinct component types get distinct shared ids") {
     CHECK(ComponentType<Position>::id() == idPosition);
 }
 
-TEST_CASE("destroying an entity removes its components") {
+TEST_CASE("destroying an entity removes its components")
+{
     ECSManager ecs;
     Entity e = ecs.createEntity();
     ecs.addComponent<Position>(e, Position{});
@@ -107,7 +116,8 @@ TEST_CASE("destroying an entity removes its components") {
     CHECK(ecs.entityCount() == 0);
 }
 
-TEST_CASE("system membership follows signature") {
+TEST_CASE("system membership follows signature")
+{
     ECSManager ecs;
     auto* system = ecs.registerSystem<CountingSystem>();
     ecs.setSystemSignature<CountingSystem, Position>();
@@ -136,13 +146,15 @@ TEST_CASE("system membership follows signature") {
     CHECK(system->runs == 4);
 }
 
-TEST_CASE("structural edits during system update are deferred") {
+TEST_CASE("structural edits during system update are deferred")
+{
     ECSManager ecs;
 
     struct MutatingSystem final : public System {
         ECSManager* ecsPtr = nullptr;
         Entity target{};
-        void update(float, const std::set<Entity>&) override {
+        void update(float, const std::set<Entity>&) override
+        {
             // Structural edit during the pass must not invalidate iteration.
             ecsPtr->destroyEntity(target);
         }
@@ -160,7 +172,8 @@ TEST_CASE("structural edits during system update are deferred") {
     CHECK(!ecs.isAlive(e)); // deferred destroy applied after the pass
 }
 
-TEST_CASE("entity capacity exhaustion throws deterministically") {
+TEST_CASE("entity capacity exhaustion throws deterministically")
+{
     ECSManager ecs;
     bool threw = false;
     try {
@@ -174,7 +187,8 @@ TEST_CASE("entity capacity exhaustion throws deterministically") {
     CHECK(ecs.entityCount() == kMaxEntities);
 }
 
-TEST_CASE("templates work across translation units via component pool sizes") {
+TEST_CASE("templates work across translation units via component pool sizes")
+{
     ECSManager ecs;
     Entity e = ecs.createEntity();
     ecs.addComponent<Tag>(e, Tag{42});

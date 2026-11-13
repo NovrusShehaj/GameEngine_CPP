@@ -1,14 +1,14 @@
 // tests/ownership_tests.cpp (PR-06)
-#include "testing_framework.h"
-#include "core/window.h"
 #include "core/Scene.h"
-#include "graphics/VertexBuffer.h"
+#include "core/window.h"
+#include "ecs/ECSManager.h"
 #include "graphics/IndexBuffer.h"
-#include "graphics/VertexArray.h"
 #include "graphics/Shader.h"
 #include "graphics/Texture2D.h"
-#include "ecs/ECSManager.h"
+#include "graphics/VertexArray.h"
+#include "graphics/VertexBuffer.h"
 #include "mock_gl.h"
+#include "testing_framework.h"
 
 #include <type_traits>
 
@@ -39,7 +39,8 @@ static_assert(std::is_nothrow_move_constructible_v<VertexArray>,
 // PR-05: Entity is a value type.
 static_assert(std::is_trivially_copyable_v<Entity>, "Entity must be trivially copyable");
 
-TEST_CASE("moved-from VertexBuffer has zero handle and destroys exactly once") {
+TEST_CASE("moved-from VertexBuffer has zero handle and destroys exactly once")
+{
     mockgl::install();
     {
         float data[4] = {0.f, 1.f, 2.f, 3.f};
@@ -48,7 +49,7 @@ TEST_CASE("moved-from VertexBuffer has zero handle and destroys exactly once") {
         const auto handle = buffer.handle();
 
         VertexBuffer moved = std::move(buffer);
-        CHECK(!buffer.valid());       // moved-from: zero handle
+        CHECK(!buffer.valid()); // moved-from: zero handle
         CHECK(buffer.handle() == 0);
         CHECK(moved.handle() == handle);
         CHECK(mockgl::liveBuffers().size() == 1); // nothing destroyed yet
@@ -56,7 +57,8 @@ TEST_CASE("moved-from VertexBuffer has zero handle and destroys exactly once") {
     CHECK(mockgl::liveBuffers().empty()); // exactly-once destruction (PR-06)
 }
 
-TEST_CASE("self-move assignment is safe for GL wrappers") {
+TEST_CASE("self-move assignment is safe for GL wrappers")
+{
     mockgl::install();
     float data[4] = {0.f, 0.f, 0.f, 0.f};
     VertexBuffer buffer(data, sizeof(data));
@@ -67,7 +69,8 @@ TEST_CASE("self-move assignment is safe for GL wrappers") {
     CHECK(mockgl::liveBuffers().size() == 1);
 }
 
-TEST_CASE("shader move transfers ownership and releases the program") {
+TEST_CASE("shader move transfers ownership and releases the program")
+{
     mockgl::install();
     {
         Shader shader("#version 330 core", "#version 330 core");

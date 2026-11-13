@@ -1,18 +1,19 @@
 // tests/render_smoke_tests.cpp (PR-07)
-#include "testing_framework.h"
-#include "graphics/gl_loader.h"
+#include "graphics/RenderCommand.h"
 #include "graphics/Shader.h"
 #include "graphics/Texture2D.h"
 #include "graphics/VertexArray.h"
-#include "graphics/RenderCommand.h"
+#include "graphics/gl_loader.h"
 #include "graphics/renderer.h"
 #include "mock_gl.h"
+#include "testing_framework.h"
 
 #include <stdexcept>
 
 using namespace ge;
 
-TEST_CASE("gl loader resolves through a proc resolver") {
+TEST_CASE("gl loader resolves through a proc resolver")
+{
     mockgl::install();
     CHECK(gl::isLoaded());
     // A null resolver fails deterministically (PR-03/07: no silent continue).
@@ -20,7 +21,8 @@ TEST_CASE("gl loader resolves through a proc resolver") {
     CHECK(!ok);
 }
 
-TEST_CASE("shader compiles, links and uniforms round-trip") {
+TEST_CASE("shader compiles, links and uniforms round-trip")
+{
     mockgl::install();
     Shader shader("vertex source", "fragment source");
     CHECK(shader.valid());
@@ -31,7 +33,8 @@ TEST_CASE("shader compiles, links and uniforms round-trip") {
     CHECK(mockgl::log().count("glUniformMatrix4fv") == 1);
 }
 
-TEST_CASE("shader creation failure is a deterministic exception") {
+TEST_CASE("shader creation failure is a deterministic exception")
+{
     mockgl::install();
     mockgl::failNextShaderCompile() = true;
     bool threw = false;
@@ -45,7 +48,8 @@ TEST_CASE("shader creation failure is a deterministic exception") {
     CHECK(mockgl::liveShaders().empty()); // failed construction cleaned up
 }
 
-TEST_CASE("shader link failure is a deterministic exception") {
+TEST_CASE("shader link failure is a deterministic exception")
+{
     mockgl::install();
     mockgl::failNextLink() = true;
     bool threw = false;
@@ -58,7 +62,8 @@ TEST_CASE("shader link failure is a deterministic exception") {
     CHECK(threw);
 }
 
-TEST_CASE("texture upload validates bounds") {
+TEST_CASE("texture upload validates bounds")
+{
     mockgl::install();
     // Too large (PR-20 bound).
     bool threw = false;
@@ -79,7 +84,8 @@ TEST_CASE("texture upload validates bounds") {
     CHECK(mockgl::log().count("glTexImage2D") == 1);
 }
 
-TEST_CASE("vertex array validates layout and derives stride") {
+TEST_CASE("vertex array validates layout and derives stride")
+{
     mockgl::install();
     const float vertices[8] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
     const std::uint32_t indices[6] = {0, 1, 2, 0, 2, 3};
@@ -87,8 +93,7 @@ TEST_CASE("vertex array validates layout and derives stride") {
     // Mismatched layout (floatCount not divisible by stride) throws.
     bool threw = false;
     try {
-        VertexArray bad(vertices, 7,
-                        {{2, false}}, indices, 6);
+        VertexArray bad(vertices, 7, {{2, false}}, indices, 6);
         (void)bad;
     } catch (const std::runtime_error&) {
         threw = true;
@@ -97,11 +102,12 @@ TEST_CASE("vertex array validates layout and derives stride") {
 
     VertexArray array(vertices, 8, {{3, false}, {1, false}}, indices, 6);
     CHECK(array.valid());
-    CHECK(array.vertexCount() == 2);  // 8 floats / 4 components per vertex
+    CHECK(array.vertexCount() == 2); // 8 floats / 4 components per vertex
     CHECK(array.indexCount() == 6);
 }
 
-TEST_CASE("render command draws indexed with recorded calls") {
+TEST_CASE("render command draws indexed with recorded calls")
+{
     mockgl::install();
     const float vertices[8] = {0.f, 0.f, 1.f, 0.f, 0.f, 1.f, 1.f, 1.f};
     const std::uint32_t indices[6] = {0, 1, 2, 0, 2, 3};
@@ -117,7 +123,8 @@ TEST_CASE("render command draws indexed with recorded calls") {
     CHECK(mockgl::log().count("glDrawElements count=6") == 1);
 }
 
-TEST_CASE("renderer facade rejects invalid draw inputs") {
+TEST_CASE("renderer facade rejects invalid draw inputs")
+{
     mockgl::install();
     CHECK(Renderer::init()); // mock loader is loaded, so init succeeds
 
