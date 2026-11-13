@@ -7,7 +7,8 @@
 
 #include <cstdint>
 
-namespace ge {
+namespace ge
+{
 
 class ECSManager;
 
@@ -16,31 +17,49 @@ using EntityGeneration = std::uint32_t;
 
 inline constexpr EntityIndex kInvalidEntityIndex = 0xFFFFFFFFu;
 
-class Entity {
+class Entity
+{
 public:
     Entity() = default;
 
     // Only ECSManager creates live entities; the constructor is public to keep
     // Entity a trivially copyable value type for storage in systems/tests.
     Entity(const ECSManager* registry, EntityIndex index, EntityGeneration generation)
-        : m_registry(registry), m_index(index), m_generation(generation) {}
+        : m_registry(registry), m_index(index), m_generation(generation)
+    {
+    }
 
-    bool isValid() const {
+    bool isValid() const
+    {
         return m_registry != nullptr && m_index != kInvalidEntityIndex;
     }
 
-    const ECSManager* registry() const { return m_registry; }
-    EntityIndex index() const { return m_index; }
-    EntityGeneration generation() const { return m_generation; }
+    const ECSManager* registry() const
+    {
+        return m_registry;
+    }
+    EntityIndex index() const
+    {
+        return m_index;
+    }
+    EntityGeneration generation() const
+    {
+        return m_generation;
+    }
 
     // Value semantics: entities compare by registry, index and generation.
-    friend bool operator==(const Entity& a, const Entity& b) {
+    friend bool operator==(const Entity& a, const Entity& b)
+    {
         return a.m_registry == b.m_registry && a.m_index == b.m_index &&
                a.m_generation == b.m_generation;
     }
-    friend bool operator!=(const Entity& a, const Entity& b) { return !(a == b); }
+    friend bool operator!=(const Entity& a, const Entity& b)
+    {
+        return !(a == b);
+    }
     // Strict weak ordering so systems can keep ordered entity containers.
-    friend bool operator<(const Entity& a, const Entity& b) {
+    friend bool operator<(const Entity& a, const Entity& b)
+    {
         if (a.m_registry != b.m_registry) {
             return a.m_registry < b.m_registry;
         }

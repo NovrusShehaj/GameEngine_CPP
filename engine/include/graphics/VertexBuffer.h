@@ -6,9 +6,11 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace ge {
+namespace ge
+{
 
-class VertexBuffer {
+class VertexBuffer
+{
 public:
     // Uploads `sizeBytes` from `data` (may be null to reserve). Throws
     // std::runtime_error on GL allocation failure.
@@ -23,10 +25,19 @@ public:
     void bind() const;
     static void unbind();
 
-    std::uint32_t handle() const { return m_handle; }
-    std::size_t sizeBytes() const { return m_sizeBytes; }
+    std::uint32_t handle() const
+    {
+        return m_handle;
+    }
+    std::size_t sizeBytes() const
+    {
+        return m_sizeBytes;
+    }
     // A moved-from buffer (or failed construction) has handle 0.
-    bool valid() const { return m_handle != 0; }
+    bool valid() const
+    {
+        return m_handle != 0;
+    }
 
 private:
     void destroy() noexcept;

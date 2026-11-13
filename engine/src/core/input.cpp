@@ -1,46 +1,158 @@
-// engine/src/core/input.cpp (PR-10)
+// engine/src/core/input.cpp (M1-13)
 #include "core/input.h"
 
-#include <GLFW/glfw3.h>
+#include <algorithm>
 
-namespace ge {
+namespace ge
+{
 
-void Input::init(void* nativeWindowHandle) {
-    if (m_window != nullptr) {
-        return; // already attached; keep current attachment
+void Input::onKeyPress(Key key)
+{
+    const std::size_t index = keyIndex(key);
+    if (!m_keyDown[index]) {
+        // Edge only on a real transition: holding a key (autorepeat) does not
+        // re-fire "pressed" once per repeat.
+        m_keyPressed[index] = true;
     }
-    m_window = nativeWindowHandle;
+    m_keyDown[index] = true;
 }
 
-void Input::shutdown() {
-    m_window = nullptr;
+void Input::onKeyRelease(Key key)
+{
+    const std::size_t index = keyIndex(key);
+    if (m_keyDown[index]) {
+        m_keyReleased[index] = true;
+    }
+    m_keyDown[index] = false;
 }
 
-bool Input::isKeyPressed(std::uint32_t keycode) const {
-    if (m_window == nullptr) {
-        return false;
+void Input::onTextInput(std::uint32_t codepoint)
+{
+    // Encode one UTF-32 code point to UTF-8. Invalid code points are dropped.
+    if (codepoint == 0 || codepoint > 0x10FFFF) {
+        return;
     }
-    auto* window = static_cast<GLFWwindow*>(m_window);
-    return glfwGetKey(window, static_cast<int>(keycode)) == GLFW_PRESS;
+    if (codepoint < 0x80) {
+        m_text.push_back(static_cast<char>(codepoint));
+    } else if (codepoint < 0x800) {
+        m_text.push_back(static_cast<char>(0xC0 | (codepoint >> 6)));
+        m_text.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+    } else if (codepoint < 0x10000) {
+        m_text.push_back(static_cast<char>(0xE0 | (codepoint >> 12)));
+        m_text.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
+        m_text.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+    } else {
+        m_text.push_back(static_cast<char>(0xF0 | (codepoint >> 18)));
+        m_text.push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3F)));
+        m_text.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
+        m_text.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+    }
 }
 
-bool Input::isMouseButtonPressed(std::uint32_t button) const {
-    if (m_window == nullptr) {
-        return false;
+void Input::onMouseButtonPress(MouseButton button)
+{
+    const std::size_t index = mouseIndex(button);
+    if (!m_mouseDown[index]) {
+        m_mousePressed[index] = true;
     }
-    auto* window = static_cast<GLFWwindow*>(m_window);
-    return glfwGetMouseButton(window, static_cast<int>(button)) == GLFW_PRESS;
+    m_mouseDown[index] = true;
 }
 
-std::pair<float, float> Input::getMousePosition() const {
-    if (m_window == nullptr) {
-        return {0.0f, 0.0f};
+void Input::onMouseButtonRelease(MouseButton button)
+{
+    const std::size_t index = mouseIndex(button);
+    if (m_mouseDown[index]) {
+        m_mouseReleased[index] = true;
     }
-    auto* window = static_cast<GLFWwindow*>(m_window);
-    double xpos = 0.0;
-    double ypos = 0.0;
-    glfwGetCursorPos(window, &xpos, &ypos);
-    return {static_cast<float>(xpos), static_cast<float>(ypos)};
+    m_mouseDown[index] = false;
+}
+
+void Input::onMouseMove(double x, double y)
+{
+    m_mouseDelta.first += x - m_mousePosition.first;
+    m_mouseDelta.second += y - m_mousePosition.second;
+    m_mousePosition = {x, y};
+}
+
+void Input::onMouseScroll(double dx, double dy)
+{
+    m_scrollDelta.first += dx;
+    m_scrollDelta.second += dy;
+}
+
+void Input::onRawMouseMove(double dx, double dy)
+{
+    m_rawMouseDelta.first += dx;
+    m_rawMouseDelta.second += dy;
+}
+
+void Input::newFrame()
+{
+    m_keyPressed.fill(false);
+    m_keyReleased.fill(false);
+    m_mousePressed.fill(false);
+    m_mouseReleased.fill(false);
+    m_mouseDelta = {0.0, 0.0};
+    m_scrollDelta = {0.0, 0.0};
+    m_rawMouseDelta = {0.0, 0.0};
+    m_text.clear();
+}
+
+void Input::reset()
+{
+    m_keyDown.fill(false);
+    m_mouseDown.fill(false);
+    newFrame();
+}
+
+bool Input::isKeyDown(Key key) const
+{
+    return m_keyDown[keyIndex(key)];
+}
+
+bool Input::isMouseButtonDown(MouseButton button) const
+{
+    return m_mouseDown[mouseIndex(button)];
+}
+
+bool Input::wasKeyPressed(Key key) const
+{
+    return m_keyPressed[keyIndex(key)];
+}
+
+bool Input::wasKeyReleased(Key key) const
+{
+    return m_keyReleased[keyIndex(key)];
+}
+
+bool Input::wasMouseButtonPressed(MouseButton button) const
+{
+    return m_mousePressed[mouseIndex(button)];
+}
+
+bool Input::wasMouseButtonReleased(MouseButton button) const
+{
+    return m_mouseReleased[mouseIndex(button)];
+}
+
+void Input::requestCursorCapture(bool captured)
+{
+    m_captureRequest = captured;
+}
+
+std::pair<bool, bool> Input::consumeCaptureRequest()
+{
+    if (!m_captureRequest.has_value()) {
+        return {false, m_cursorCaptured};
+    }
+    const bool requested = *m_captureRequest;
+    m_captureRequest.reset();
+    return {true, requested};
+}
+
+void Input::setCursorCaptured(bool captured)
+{
+    m_cursorCaptured = captured;
 }
 
 } // namespace ge

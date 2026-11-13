@@ -1,108 +1,206 @@
-// engine/src/core/Application.cpp (PR-03/04)
+// engine/src/core/Application.cpp (M1-01, M1-02, M1-09, M1-11)
 #include "core/application.h"
 #include "core/log.h"
+#include "graphics/gl_enums.h"
 #include "graphics/gl_loader.h"
 #include "graphics/renderer.h"
 
 #include <GLFW/glfw3.h>
 
-#include <cmath>
+// GLFW's header defines GL_VERSION, GL_RENDERER and friends as preprocessor
+// macros, which would rewrite the engine's gl:: enumerators. The engine keeps
+// its GL surface in gl_enums.h with the specification's names, so the macros
+// are dropped here at the platform boundary.
+#undef GL_VERSION
+#undef GL_RENDERER
+#undef GL_VENDOR
+
 #include <stdexcept>
+#include <string>
 
-namespace ge {
+namespace ge
+{
 
-Application::Config::Config()
-    : title("GameEngine"), width(1280), height(720), vsync(true),
-      fixedStep(1.0 / 60.0) {}
+namespace
+{
 
-namespace {
-void glfwErrorCallback(int code, const char* description) {
+void glfwErrorCallback(int code, const char* description)
+{
     GE_LOG_ERROR("GLFW error " << code << ": "
                                << (description != nullptr ? description : "unknown"));
 }
 
-void* glfwProcAddress(const char* name) {
+void* glfwProcAddress(const char* name)
+{
     return reinterpret_cast<void*>(glfwGetProcAddress(name));
 }
+
+// Tracks whether the library session is live so the destructor never
+// terminates a session it did not start.
+bool g_glfwInitialized = false;
+
+std::string glVersionString()
+{
+    // GLFW defines GL_VERSION and GL_RENDERER as macros, so the engine's enum
+    // spelling is used explicitly rather than through the loader names.
+    const auto* version = reinterpret_cast<const char*>(gl::GetString(gl::GL_VERSION));
+    const auto* renderer = reinterpret_cast<const char*>(gl::GetString(gl::GL_RENDERER));
+    std::string result = version != nullptr ? version : "unknown";
+    if (renderer != nullptr) {
+        result += " (";
+        result += renderer;
+        result += ')';
+    }
+    return result;
+}
+
 } // namespace
 
-Application::Application(const Config& config) : m_config(config) {
-    // 1. Logging first (PR-03 ordering).
-    ge::Logger::init(LogLevel::Info);
+Application::Application(const Config& config) : m_config(config)
+{
+    initialize();
+}
 
-    // 2. GLFW session is owned here, once, before any window work.
+void Application::initialize()
+{
+    Logger::init(LogLevel::Info);
+
     glfwSetErrorCallback(glfwErrorCallback);
     if (glfwInit() != GLFW_TRUE) {
-        throw std::runtime_error("Application: glfwInit failed");
+        throw std::runtime_error("Application: window library initialisation failed; no display is "
+                                 "available, or the platform integration is missing");
     }
+    g_glfwInitialized = true;
 
-    // 3. Window creation (throws on failure; destructor unwinds GLFW).
     try {
-        m_window = new Window(m_config.title, m_config.width, m_config.height,
-                              m_config.vsync);
+        Window::Config windowConfig;
+        windowConfig.title = m_config.title;
+        windowConfig.width = m_config.width;
+        windowConfig.height = m_config.height;
+        windowConfig.vsync = m_config.vsync;
+        windowConfig.debugContext = m_config.debugContext;
+        // The context is created and made current inside the constructor
+        // (M1-01), so a thrown exception here leaves nothing to clean up but
+        // the session below.
+        m_window = std::make_unique<Window>(windowConfig);
     } catch (...) {
         glfwTerminate();
+        g_glfwInitialized = false;
         throw;
     }
 
-    // 4. Make the context current and load GL before any GL call (PR-03).
-    glfwMakeContextCurrent(m_window->getNativeWindow());
+    // From here on a context is current. A loader failure is fatal: continuing
+    // would issue GL calls through null entry points (M1-11 previously logged
+    // and carried on).
     if (!gl::loadGL(glfwProcAddress)) {
-        delete m_window;
-        m_window = nullptr;
+        m_window.reset();
         glfwTerminate();
-        throw std::runtime_error("Application: GL loader failed to resolve entry points");
+        g_glfwInitialized = false;
+        throw std::runtime_error(
+            "Application: OpenGL loader failed to resolve required entry points");
     }
 
-    // 5. Renderer/GPU state can now touch GL safely.
-    Renderer::init();
+    GE_LOG_INFO("OpenGL " << glVersionString());
 
-    // 6. Fixed-step scheduling (PR-04).
+    if (!Renderer::init()) {
+        m_window.reset();
+        glfwTerminate();
+        g_glfwInitialized = false;
+        throw std::runtime_error("Application: renderer initialisation failed");
+    }
+
     m_clock.setFixedStep(m_config.fixedStep);
-    m_clock.setMaxElapsed(0.25); // stall clamp: never simulate more than 250ms
+    m_clock.setMaxElapsed(0.25); // never simulate more than 250 ms of backlog
     m_clock.setMaxStepsPerFrame(8);
 
     m_window->setEventCallback([this](Event& event) { onEvent(event); });
 
+    if (m_clockSource == nullptr) {
+        m_clockSource = &m_steadyClock;
+    }
+
+    m_initialized = true;
     GE_LOG_INFO("Application initialized: " << m_config.title);
 }
 
-Application::~Application() {
-    // PR-03 shutdown ordering: game-derived state is already destroyed (derived
-    // destructor ran before this body). GPU resources referenced by the scene
-    // must be released before the context disappears; the derived class owns
-    // them and has released them in its destructor. Then: renderer state, GL
-    // loader stays loaded (harmless), window, GLFW session.
-    delete m_window;
-    m_window = nullptr;
-    glfwTerminate();
+Application::~Application()
+{
+    if (!m_initialized && !g_glfwInitialized) {
+        return;
+    }
+
+    // Renderer state goes before the context. Game/derived resources are
+    // already destroyed: the derived destructor body ran before this one.
+    if (m_initialized) {
+        Renderer::shutdown();
+    }
+
+    m_window.reset(); // destroys the GL context
+    gl::unloadGL();
+
+    if (g_glfwInitialized) {
+        glfwTerminate();
+        g_glfwInitialized = false;
+    }
     GE_LOG_INFO("Application shut down");
 }
 
-void Application::run() {
+void Application::run()
+{
     if (m_running) {
         GE_LOG_ERROR("Application::run called re-entrantly; ignoring");
         return;
     }
+    if (!m_window) {
+        GE_LOG_ERROR("Application::run called with no window; ignoring");
+        return;
+    }
+
     m_running = true;
+    m_quitRequested = false;
 
-    while (m_window != nullptr && !m_window->shouldClose()) {
-        m_clock.beginFrame(glfwGetTime());
+    while (!m_window->shouldClose() && !m_quitRequested) {
+        // 1. Poll first so this frame's input is available to this frame's
+        //    update (M1-02).
+        m_window->pollEvents();
 
+        // 2. Suspension policy: a minimized window is not rendered or
+        //    simulated, and the clock is paused so resuming does not replay
+        //    the time spent minimized as a catch-up burst.
+        const bool suspended =
+            m_window->isMinimized() || (m_config.pauseWhenUnfocused && !m_window->isFocused());
+        if (suspended) {
+            m_clock.pause();
+        } else {
+            m_clock.resume();
+        }
+
+        // 3. Fixed-step updates.
+        m_clock.beginFrame(m_clockSource->now());
         const FrameClock::FrameStep step = m_clock.endFrame();
         for (int i = 0; i < step.steps; ++i) {
             update(m_clock.fixedStep());
         }
-        if (step.steps == 0) {
-            // No simulation step this frame; still render the interpolated
-            // state so the display keeps presenting.
-        }
-        render(step.interpolation);
 
-        m_window->update(); // poll events, then swap (PR-04 ordering)
+        // 4. One interpolated render.
+        if (!suspended) {
+            render(step.interpolation);
+        }
+
+        // 5. Present, then clear this frame's input edges.
+        present();
+        m_window->input().newFrame();
     }
 
     m_running = false;
+}
+
+void Application::present()
+{
+    if (!m_window) {
+        return;
+    }
+    m_window->swapBuffers();
 }
 
 } // namespace ge

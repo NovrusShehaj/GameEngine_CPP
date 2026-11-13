@@ -1,33 +1,128 @@
 // engine/include/core/input.h
-// Input (PR-10): a window-scoped polling service, not a process-global raw
-// pointer. The public API is GLFW-free so game code and tests do not need
-// GLFW headers; only window.cpp and input.cpp include GLFW.
+// Input: a window-scoped input service (M1-13).
+//
+// Two complementary APIs over the same state:
+//  - Polling (`isKeyDown`, `mousePosition`) for continuous actions.
+//  - Edge queries (`wasKeyPressed`, `wasKeyReleased`) that are true for exactly
+//    the frame the edge was observed.
+//
+// State is fed by the platform layer from native callbacks, not by calling
+// back into the window library, so tests drive it with synthetic events and no
+// window exists. Edges are latched during the poll phase and cleared by
+// newFrame(), which the application calls once per frame after dispatching.
 #pragma once
 
+#include "core/events.h"
+
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <utility>
 
-namespace ge {
+namespace ge
+{
 
-class Input {
+class Input
+{
 public:
+    static constexpr std::size_t kKeyCount = 512;
+    static constexpr std::size_t kMouseButtonCount = 8;
+
     Input() = default;
 
-    // Attach to a native window handle (type-erased so callers stay
-    // GLFW-free). Calling init while attached is a no-op that keeps the
-    // current attachment.
-    void init(void* nativeWindowHandle);
-    void shutdown();
+    // --- State feed (platform layer / tests) -------------------------------
+    void onKeyPress(Key key);
+    void onKeyRelease(Key key);
+    void onTextInput(std::uint32_t codepoint);
+    void onMouseButtonPress(MouseButton button);
+    void onMouseButtonRelease(MouseButton button);
+    void onMouseMove(double x, double y);
+    void onMouseScroll(double dx, double dy);
+    void onRawMouseMove(double dx, double dy);
 
-    bool isAttached() const { return m_window != nullptr; }
+    // Clears per-frame edges, scroll deltas and accumulated text. Called once
+    // per frame *after* the frame's listeners have run.
+    void newFrame();
 
-    // Polling queries. All return false/{0,0} when not attached.
-    bool isKeyPressed(std::uint32_t keycode) const;
-    bool isMouseButtonPressed(std::uint32_t button) const;
-    std::pair<float, float> getMousePosition() const;
+    // Clears everything, including held state. Called on focus loss so a key
+    // released while unfocused cannot stay "down" forever.
+    void reset();
+
+    // --- Polling ----------------------------------------------------------
+    bool isKeyDown(Key key) const;
+    bool isMouseButtonDown(MouseButton button) const;
+    bool wasKeyPressed(Key key) const;
+    bool wasKeyReleased(Key key) const;
+    bool wasMouseButtonPressed(MouseButton button) const;
+    bool wasMouseButtonReleased(MouseButton button) const;
+
+    std::pair<double, double> mousePosition() const
+    {
+        return m_mousePosition;
+    }
+    std::pair<double, double> mouseDelta() const
+    {
+        return m_mouseDelta;
+    }
+    std::pair<double, double> scrollDelta() const
+    {
+        return m_scrollDelta;
+    }
+    std::pair<double, double> rawMouseDelta() const
+    {
+        return m_rawMouseDelta;
+    }
+
+    // Text typed since the last newFrame(), in event order.
+    const std::string& textInput() const
+    {
+        return m_text;
+    }
+
+    // --- Cursor capture (FPS mouse look) ----------------------------------
+    // The platform layer applies the request to the native window and reports
+    // the resulting state through setCursorCaptured after it succeeds.
+    bool isCursorCaptured() const
+    {
+        return m_cursorCaptured;
+    }
+    void requestCursorCapture(bool captured);
+    bool hasPendingCaptureRequest() const
+    {
+        return m_captureRequest.has_value();
+    }
+    std::pair<bool, bool> consumeCaptureRequest();
+    void setCursorCaptured(bool captured);
 
 private:
-    void* m_window = nullptr; // native GLFWwindow*, owned by Window (not Input)
+    static std::size_t keyIndex(Key key)
+    {
+        const auto index = static_cast<std::size_t>(key);
+        return index < kKeyCount ? index : 0;
+    }
+    static std::size_t mouseIndex(MouseButton button)
+    {
+        const auto index = static_cast<std::size_t>(button);
+        return index < kMouseButtonCount ? index : 0;
+    }
+
+    std::array<bool, kKeyCount> m_keyDown{};
+    std::array<bool, kKeyCount> m_keyPressed{};
+    std::array<bool, kKeyCount> m_keyReleased{};
+    std::array<bool, kMouseButtonCount> m_mouseDown{};
+    std::array<bool, kMouseButtonCount> m_mousePressed{};
+    std::array<bool, kMouseButtonCount> m_mouseReleased{};
+
+    std::pair<double, double> m_mousePosition{0.0, 0.0};
+    std::pair<double, double> m_mouseDelta{0.0, 0.0};
+    std::pair<double, double> m_scrollDelta{0.0, 0.0};
+    std::pair<double, double> m_rawMouseDelta{0.0, 0.0};
+
+    std::string m_text;
+    bool m_cursorCaptured = false;
+    std::optional<bool> m_captureRequest;
 };
 
 } // namespace ge

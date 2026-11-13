@@ -5,10 +5,11 @@
 
 #include <stdexcept>
 
-namespace ge {
+namespace ge
+{
 
-Texture2D::Texture2D(std::uint32_t width, std::uint32_t height,
-                     const std::uint8_t* pixels) {
+Texture2D::Texture2D(std::uint32_t width, std::uint32_t height, const std::uint8_t* pixels)
+{
     if (width == 0 || height == 0) {
         throw std::runtime_error("Texture2D: zero dimension");
     }
@@ -27,9 +28,8 @@ Texture2D::Texture2D(std::uint32_t width, std::uint32_t height,
         throw std::runtime_error("Texture2D: glGenTextures produced no handle");
     }
     gl::BindTexture(gl::GL_TEXTURE_2D, m_handle);
-    gl::TexImage2D(gl::GL_TEXTURE_2D, 0, static_cast<int>(gl::GL_RGBA8),
-                   static_cast<int>(width), static_cast<int>(height), 0,
-                   gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, pixels);
+    gl::TexImage2D(gl::GL_TEXTURE_2D, 0, static_cast<int>(gl::GL_RGBA8), static_cast<int>(width),
+                   static_cast<int>(height), 0, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, pixels);
     gl::TexParameteri(gl::GL_TEXTURE_2D, gl::GL_TEXTURE_MIN_FILTER, gl::GL_LINEAR);
     gl::TexParameteri(gl::GL_TEXTURE_2D, gl::GL_TEXTURE_MAG_FILTER, gl::GL_LINEAR);
     gl::TexParameteri(gl::GL_TEXTURE_2D, gl::GL_TEXTURE_WRAP_S, gl::GL_CLAMP_TO_EDGE);
@@ -37,16 +37,21 @@ Texture2D::Texture2D(std::uint32_t width, std::uint32_t height,
     gl::BindTexture(gl::GL_TEXTURE_2D, 0);
 }
 
-Texture2D::~Texture2D() { destroy(); }
+Texture2D::~Texture2D()
+{
+    destroy();
+}
 
 Texture2D::Texture2D(Texture2D&& other) noexcept
-    : m_handle(other.m_handle), m_width(other.m_width), m_height(other.m_height) {
+    : m_handle(other.m_handle), m_width(other.m_width), m_height(other.m_height)
+{
     other.m_handle = 0;
     other.m_width = 0;
     other.m_height = 0;
 }
 
-Texture2D& Texture2D::operator=(Texture2D&& other) noexcept {
+Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
+{
     if (this != &other) {
         destroy();
         m_handle = other.m_handle;
@@ -59,18 +64,21 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept {
     return *this;
 }
 
-void Texture2D::bind(std::uint32_t unit) const {
+void Texture2D::bind(std::uint32_t unit) const
+{
     if (m_handle != 0) {
         gl::ActiveTexture(gl::GL_TEXTURE0 + unit);
         gl::BindTexture(gl::GL_TEXTURE_2D, m_handle);
     }
 }
 
-void Texture2D::unbind() {
+void Texture2D::unbind()
+{
     gl::BindTexture(gl::GL_TEXTURE_2D, 0);
 }
 
-void Texture2D::destroy() noexcept {
+void Texture2D::destroy() noexcept
+{
     if (m_handle != 0) {
         gl::DeleteTextures(1, &m_handle);
         m_handle = 0;

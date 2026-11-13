@@ -1,36 +1,49 @@
 // engine/include/core/application.h
-// Application (PR-02/03/04): owns the GLFW session, the single Window, and the
-// fixed-step game loop. Destruction order is explicit: derived-class resources
-// first, then the Window, then GLFW termination (PR-03).
+// Application: owns the window library session, the single Window, the GL
+// loader and the renderer, and drives a fixed-step loop.
 //
-// M1 scope: one window, one owning thread. Repeated run() calls on the same
-// instance are rejected deterministically (the loop is over once the window
-// closes).
+// Loop order (M1-02): poll events -> sample clock -> fixed updates -> render ->
+// swap. The previous order updated and rendered before polling, so every frame
+// acted on last frame's input.
+//
+// Destruction order is explicit and documented: derived-class resources first
+// (their destructors run before this one's body), then renderer GL state, then
+// the Window (which destroys the context), then the window library session.
+//
+// M1 scope: one window, one owning thread. run() is not re-entrant.
 #pragma once
 
+#include "core/clock.h"
+#include "core/events.h"
 #include "core/frame_clock.h"
 #include "core/window.h"
 
 #include <cstdint>
+#include <memory>
 
-namespace ge {
+namespace ge
+{
 
-class Application {
+class Application
+{
 public:
     struct Config {
-        // Defined out-of-line in Application.cpp: default member initializers
-        // of a nested class cannot be used in a default argument inside the
-        // enclosing class, so the defaults live in the constructor.
-        Config();
-
-        std::string title;
-        std::uint32_t width;
-        std::uint32_t height;
-        bool vsync;
-        FrameClock::Seconds fixedStep;
+        std::string title = "GameEngine";
+        std::uint32_t width = 1280;
+        std::uint32_t height = 720;
+        bool vsync = true;
+        bool debugContext = false; // GL debug context + KHR_debug (M1-09)
+        FrameClock::Seconds fixedStep = 1.0 / 60.0;
+        // Pause simulation while the window is unfocused. Minimized always
+        // pauses; this covers alt-tab.
+        bool pauseWhenUnfocused = false;
     };
 
-    explicit Application(const Config& config = Config{});
+    // Two constructors instead of `const Config& = Config{}`: a nested class's
+    // default member initializers are not complete until the enclosing class
+    // is, so a default argument of Config{} in this position is ill-formed.
+    Application() : Application(Config{}) {}
+    explicit Application(const Config& config);
     virtual ~Application();
 
     Application(const Application&) = delete;
@@ -38,31 +51,68 @@ public:
     Application(Application&&) = delete;
     Application& operator=(Application&&) = delete;
 
-    // Runs the loop until the window closes. Polls events first, runs bounded
-    // fixed updates, then one interpolated render per frame (PR-04).
+    // Runs until the window closes. Throws std::runtime_error if the window,
+    // GL loader or renderer cannot be initialised.
     void run();
 
-    std::uint64_t discardedSteps() const { return m_clock.discardedSteps(); }
+    // Requests a clean exit after the current frame.
+    void quit()
+    {
+        m_quitRequested = true;
+    }
+
+    std::uint64_t discardedSteps() const
+    {
+        return m_clock.discardedSteps();
+    }
+    FrameClock& frameClock()
+    {
+        return m_clock;
+    }
+    Window& window()
+    {
+        return *m_window;
+    }
+    const Window& window() const
+    {
+        return *m_window;
+    }
+    Input& input()
+    {
+        return m_window->input();
+    }
 
 protected:
-    // Fixed-rate simulation step (PR-04). Called 0..8 times per frame.
+    // Fixed-rate simulation step. Called 0..maxStepsPerFrame times per frame.
     virtual void update(double stepDelta) = 0;
-    // One render pass per frame. alpha interpolates between the last two
-    // simulation states, in [0, 1).
+    // One render pass per frame. `alpha` interpolates in [0, 1).
     virtual void render(double alpha) = 0;
+    // Called for every window/input event during the poll phase.
+    virtual void onEvent(Event& event)
+    {
+        (void)event;
+    }
 
-    // Called for every window/input event before the update pass.
-    virtual void onEvent(Event& event) { (void)event; }
-
-    Window& window() { return *m_window; }
-    const Window& window() const { return *m_window; }
+    // Replaces the clock before the loop starts. Tests inject a scripted clock
+    // to drive the loop deterministically; the default is monotonic time.
+    void setClock(Clock* clock)
+    {
+        m_clockSource = clock;
+    }
 
 private:
+    void initialize();
+    void present();
+
     Config m_config;
     FrameClock m_clock;
-    // Owned; constructed in the body after GLFW init succeeds (PR-03).
-    Window* m_window = nullptr;
+    SteadyClock m_steadyClock;
+    Clock* m_clockSource = nullptr;
+
+    std::unique_ptr<Window> m_window;
     bool m_running = false;
+    bool m_quitRequested = false;
+    bool m_initialized = false;
 };
 
 } // namespace ge

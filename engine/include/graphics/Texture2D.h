@@ -10,9 +10,11 @@
 #include <string>
 #include <vector>
 
-namespace ge {
+namespace ge
+{
 
-class Texture2D {
+class Texture2D
+{
 public:
     // RGBA8, 4 bytes per pixel.
     static constexpr std::size_t kBytesPerPixel = 4;
@@ -31,10 +33,22 @@ public:
     Texture2D(Texture2D&& other) noexcept;
     Texture2D& operator=(Texture2D&& other) noexcept;
 
-    bool valid() const { return m_handle != 0; }
-    std::uint32_t handle() const { return m_handle; }
-    std::uint32_t width() const { return m_width; }
-    std::uint32_t height() const { return m_height; }
+    bool valid() const
+    {
+        return m_handle != 0;
+    }
+    std::uint32_t handle() const
+    {
+        return m_handle;
+    }
+    std::uint32_t width() const
+    {
+        return m_width;
+    }
+    std::uint32_t height() const
+    {
+        return m_height;
+    }
 
     void bind(std::uint32_t unit = 0) const;
     static void unbind();

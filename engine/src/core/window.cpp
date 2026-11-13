@@ -1,4 +1,4 @@
-// engine/src/core/window.cpp (PR-03/06/10)
+// engine/src/core/window.cpp (M1-01, M1-02, M1-08, M1-10, M1-13)
 #include "core/window.h"
 #include "core/log.h"
 
@@ -7,193 +7,353 @@
 #include <stdexcept>
 #include <utility>
 
-namespace ge {
+namespace ge
+{
 
-// ---------------------------------------------------------------------------
-// GLFW callbacks: static members so they can access private state through the
-// window user pointer (which stores the owning Window; Window is non-movable,
-// PR-06, so the pointer stays valid).
-// ---------------------------------------------------------------------------
-void Window::sizeCallback(GLFWwindow* window, int width, int height) {
-    auto* self = static_cast<Window*>(glfwGetWindowUserPointer(window));
-    if (self == nullptr) {
+namespace
+{
+
+// M1-08: the engine's shaders are #version 330 and its loader resolves a 3.3
+// core subset, so 4.3 was a stricter request than anything that used it. A 3.3
+// request also creates a context on drivers that cap out below 4.3.
+constexpr int kContextVersionMajor = 3;
+constexpr int kContextVersionMinor = 3;
+
+Window* windowFrom(GLFWwindow* window)
+{
+    return static_cast<Window*>(glfwGetWindowUserPointer(window));
+}
+
+// M1-13: translate window-library codes into engine enums at the boundary so
+// no game code depends on library constants.
+Key translateKey(int key)
+{
+    return keyFromNativeCode(key);
+}
+
+std::uint8_t translateMods(int mods)
+{
+    const int shift = (mods & GLFW_MOD_SHIFT) != 0 ? 1 : 0;
+    const int control = (mods & GLFW_MOD_CONTROL) != 0 ? 1 : 0;
+    const int alt = (mods & GLFW_MOD_ALT) != 0 ? 1 : 0;
+    const int super = (mods & GLFW_MOD_SUPER) != 0 ? 1 : 0;
+    const int caps = (mods & GLFW_MOD_CAPS_LOCK) != 0 ? 1 : 0;
+    const int num = (mods & GLFW_MOD_NUM_LOCK) != 0 ? 1 : 0;
+    return modifiersFromNativeBits(shift, control, alt, super, caps, num);
+}
+
+} // namespace
+
+// --- Native callbacks -------------------------------------------------------
+void Window::sizeCallback(GLFWwindow* window, int width, int height)
+{
+    Window* self = windowFrom(window);
+    if (self == nullptr || width <= 0 || height <= 0) {
         return;
     }
-    self->m_data.width = static_cast<std::uint32_t>(width);
-    self->m_data.height = static_cast<std::uint32_t>(height);
+    self->m_width = static_cast<std::uint32_t>(width);
+    self->m_height = static_cast<std::uint32_t>(height);
     WindowResizeEvent event(width, height);
     self->dispatch(event);
 }
 
-void Window::closeCallback(GLFWwindow* window) {
-    auto* self = static_cast<Window*>(glfwGetWindowUserPointer(window));
+void Window::framebufferSizeCallback(GLFWwindow* window, int width, int height)
+{
+    Window* self = windowFrom(window);
+    if (self == nullptr || width <= 0 || height <= 0) {
+        // Zero-area framebuffer: minimized or fully occluded. Keep the last
+        // known drawable size and let the app skip rendering (M1-02).
+        return;
+    }
+    self->m_framebufferWidth = static_cast<std::uint32_t>(width);
+    self->m_framebufferHeight = static_cast<std::uint32_t>(height);
+    FramebufferResizeEvent event(width, height);
+    self->dispatch(event);
+}
+
+void Window::closeCallback(GLFWwindow* window)
+{
+    Window* self = windowFrom(window);
     if (self == nullptr) {
         return;
     }
     WindowCloseEvent event;
     self->dispatch(event);
-    // Close is a request: an application may mark the event handled to veto.
+    // A handled close event means a handler vetoed it (confirm dialog).
     if (!event.handled) {
-        glfwSetWindowShouldClose(window, 1);
+        glfwSetWindowShouldClose(window, GLFW_TRUE);
     }
 }
 
-void Window::focusCallback(GLFWwindow* window, int focused) {
-    auto* self = static_cast<Window*>(glfwGetWindowUserPointer(window));
+void Window::focusCallback(GLFWwindow* window, int focused)
+{
+    Window* self = windowFrom(window);
     if (self == nullptr) {
         return;
     }
-    if (focused != 0) {
+    self->m_focused = focused != 0;
+    if (self->m_focused) {
         WindowFocusEvent event;
         self->dispatch(event);
     } else {
+        // A key held while the window loses focus would otherwise remain down
+        // forever, because its release event goes to whoever has focus.
+        self->m_input.reset();
         WindowLostFocusEvent event;
         self->dispatch(event);
     }
 }
 
-void Window::keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods) {
-    auto* self = static_cast<Window*>(glfwGetWindowUserPointer(window));
+void Window::iconifyCallback(GLFWwindow* window, int iconified)
+{
+    Window* self = windowFrom(window);
     if (self == nullptr) {
         return;
     }
-    if (action == GLFW_PRESS) {
-        KeyPressEvent event(key, scancode, mods);
+    self->m_minimized = iconified != 0;
+    if (self->m_minimized) {
+        WindowMinimizedEvent event;
         self->dispatch(event);
-    } else if (action == GLFW_RELEASE) {
-        KeyReleaseEvent event(key, scancode, mods);
-        self->dispatch(event);
-    }
-    // GLFW_REPEAT intentionally not mapped in M1; polling covers repeats.
-}
-
-void Window::mouseButtonCallback(GLFWwindow* window, int button, int action, int /*mods*/) {
-    auto* self = static_cast<Window*>(glfwGetWindowUserPointer(window));
-    if (self == nullptr) {
-        return;
-    }
-    if (action == GLFW_PRESS) {
-        MouseButtonPressEvent event(button);
-        self->dispatch(event);
-    } else if (action == GLFW_RELEASE) {
-        MouseButtonReleaseEvent event(button);
+    } else {
+        WindowRestoredEvent event;
         self->dispatch(event);
     }
 }
 
-void Window::cursorPosCallback(GLFWwindow* window, double xpos, double ypos) {
-    auto* self = static_cast<Window*>(glfwGetWindowUserPointer(window));
+void Window::keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods)
+{
+    Window* self = windowFrom(window);
     if (self == nullptr) {
         return;
     }
+    const Key translated = translateKey(key);
+    const std::uint8_t modifiers = translateMods(mods);
+
+    if (action == GLFW_PRESS) {
+        self->m_input.onKeyPress(translated);
+        KeyPressEvent event(translated, scancode, modifiers, false);
+        self->dispatch(event);
+    } else if (action == GLFW_REPEAT) {
+        // Repeat events do not change held state; they are reported so text
+        // and menu navigation can use them, and flagged so game actions that
+        // want edge semantics can ignore them.
+        KeyPressEvent event(translated, scancode, modifiers, true);
+        self->dispatch(event);
+    } else if (action == GLFW_RELEASE) {
+        self->m_input.onKeyRelease(translated);
+        KeyReleaseEvent event(translated, scancode, modifiers);
+        self->dispatch(event);
+    }
+}
+
+void Window::charCallback(GLFWwindow* window, unsigned int codepoint)
+{
+    Window* self = windowFrom(window);
+    if (self == nullptr) {
+        return;
+    }
+    self->m_input.onTextInput(codepoint);
+    TextInputEvent event(codepoint);
+    self->dispatch(event);
+}
+
+void Window::mouseButtonCallback(GLFWwindow* window, int button, int action, int /*mods*/)
+{
+    Window* self = windowFrom(window);
+    if (self == nullptr) {
+        return;
+    }
+    const MouseButton translated = mouseButtonFromNativeCode(button);
+    if (action == GLFW_PRESS) {
+        self->m_input.onMouseButtonPress(translated);
+        MouseButtonPressEvent event(translated);
+        self->dispatch(event);
+    } else if (action == GLFW_RELEASE) {
+        self->m_input.onMouseButtonRelease(translated);
+        MouseButtonReleaseEvent event(translated);
+        self->dispatch(event);
+    }
+}
+
+void Window::cursorPosCallback(GLFWwindow* window, double xpos, double ypos)
+{
+    Window* self = windowFrom(window);
+    if (self == nullptr) {
+        return;
+    }
+    self->m_input.onMouseMove(xpos, ypos);
     MouseMoveEvent event(xpos, ypos);
     self->dispatch(event);
 }
 
-void Window::scrollCallback(GLFWwindow* window, double xoffset, double yoffset) {
-    auto* self = static_cast<Window*>(glfwGetWindowUserPointer(window));
+void Window::scrollCallback(GLFWwindow* window, double xoffset, double yoffset)
+{
+    Window* self = windowFrom(window);
     if (self == nullptr) {
         return;
     }
+    self->m_input.onMouseScroll(xoffset, yoffset);
     MouseScrollEvent event(xoffset, yoffset);
     self->dispatch(event);
 }
 
-// ---------------------------------------------------------------------------
-// Construction / destruction
-// ---------------------------------------------------------------------------
-Window::Window(const std::string& title, std::uint32_t width, std::uint32_t height,
-               bool vsync)
-    : m_data{} {
-    m_data.title = title;
-    m_data.width = width;
-    m_data.height = height;
-    m_data.vsync = vsync;
-
-    // Context hints are set immediately before creation. The GLFW session
-    // itself is owned by Application (PR-03); glfwInit must already have
-    // succeeded.
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+// --- Construction / destruction ---------------------------------------------
+Window::Window(const Config& config)
+    : m_title(config.title), m_width(config.width), m_height(config.height),
+      m_framebufferWidth(config.width), m_framebufferHeight(config.height), m_vsync(config.vsync)
+{
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, kContextVersionMajor);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, kContextVersionMinor);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 #ifdef __APPLE__
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
 #endif
+#ifndef NDEBUG
+    if (config.debugContext) {
+        glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+    }
+#endif
+    glfwWindowHint(GLFW_RESIZABLE, config.resizable ? GLFW_TRUE : GLFW_FALSE);
 
-    m_window = glfwCreateWindow(static_cast<int>(width), static_cast<int>(height),
-                                m_data.title.c_str(), nullptr, nullptr);
+    m_window = glfwCreateWindow(static_cast<int>(config.width), static_cast<int>(config.height),
+                                m_title.c_str(), nullptr, nullptr);
     if (m_window == nullptr) {
-        throw std::runtime_error("Window: glfwCreateWindow failed");
+        throw std::runtime_error("Window: glfwCreateWindow failed (see the "
+                                 "window-library error above)");
     }
 
-    glfwSetWindowUserPointer(m_window, this);
+    // M1-01: make the context current *here*, before touching any GL state.
+    // The previous code set the swap interval from the constructor while the
+    // context was not yet current, so the interval silently never applied.
+    glfwMakeContextCurrent(m_window);
 
-    // PR-10: events are delivered from GLFW callbacks to the registered
-    // subscriber instead of only global polling.
+    glfwSetWindowUserPointer(m_window, this);
     glfwSetWindowSizeCallback(m_window, sizeCallback);
+    glfwSetFramebufferSizeCallback(m_window, framebufferSizeCallback);
     glfwSetWindowCloseCallback(m_window, closeCallback);
     glfwSetWindowFocusCallback(m_window, focusCallback);
+    glfwSetWindowIconifyCallback(m_window, iconifyCallback);
     glfwSetKeyCallback(m_window, keyCallback);
+    glfwSetCharCallback(m_window, charCallback);
     glfwSetMouseButtonCallback(m_window, mouseButtonCallback);
     glfwSetCursorPosCallback(m_window, cursorPosCallback);
     glfwSetScrollCallback(m_window, scrollCallback);
 
-    setVsync(m_data.vsync);
+    // Query the real drawable size rather than assuming it matches the
+    // requested window size; they differ on scaled displays.
+    updateFramebufferSize();
+    m_input.onMouseMove(0.0, 0.0);
 
-    // Input polls this window; the instance is owned by Window and reset in
-    // the destructor before the native window disappears (PR-03/PR-10).
-    m_input.init(m_window);
+    setVsync(m_vsync);
 
-    GE_LOG_INFO("Window created: " << m_data.title << " (" << m_data.width << 'x'
-                                   << m_data.height << ')');
+    GE_LOG_INFO("Window created: " << m_title << " (" << m_width << 'x' << m_height
+                                   << ", framebuffer " << m_framebufferWidth << 'x'
+                                   << m_framebufferHeight << ')');
 }
 
-Window::~Window() {
-    if (m_window != nullptr) {
-        // Detach callbacks first so nothing fires during destruction, then
-        // reset Input before the native window disappears (PR-03).
-        glfwSetWindowSizeCallback(m_window, nullptr);
-        glfwSetWindowCloseCallback(m_window, nullptr);
-        glfwSetWindowFocusCallback(m_window, nullptr);
-        glfwSetKeyCallback(m_window, nullptr);
-        glfwSetMouseButtonCallback(m_window, nullptr);
-        glfwSetCursorPosCallback(m_window, nullptr);
-        glfwSetScrollCallback(m_window, nullptr);
-        glfwSetWindowUserPointer(m_window, nullptr);
-        m_input.shutdown();
-        glfwDestroyWindow(m_window);
-        m_window = nullptr;
+Window::~Window()
+{
+    if (m_window == nullptr) {
+        return;
     }
+
+    // Release the context here, not in the caller: GL resources owned by the
+    // application have already been destroyed by the time this runs, and a
+    // subsequent window creation needs a clean current-context state.
+    glfwMakeContextCurrent(nullptr);
+
+    glfwSetWindowSizeCallback(m_window, nullptr);
+    glfwSetFramebufferSizeCallback(m_window, nullptr);
+    glfwSetWindowCloseCallback(m_window, nullptr);
+    glfwSetWindowFocusCallback(m_window, nullptr);
+    glfwSetWindowIconifyCallback(m_window, nullptr);
+    glfwSetKeyCallback(m_window, nullptr);
+    glfwSetCharCallback(m_window, nullptr);
+    glfwSetMouseButtonCallback(m_window, nullptr);
+    glfwSetCursorPosCallback(m_window, nullptr);
+    glfwSetScrollCallback(m_window, nullptr);
+    glfwSetWindowUserPointer(m_window, nullptr);
+
+    glfwDestroyWindow(m_window);
+    m_window = nullptr;
 }
 
-// ---------------------------------------------------------------------------
-// Frame and event interface
-// ---------------------------------------------------------------------------
-void Window::update() {
+// --- Frame interface --------------------------------------------------------
+void Window::pollEvents()
+{
     glfwPollEvents();
+    applyCaptureRequest();
+}
+
+void Window::swapBuffers()
+{
+    if (m_window == nullptr) {
+        return;
+    }
+    // Rendering into a zero-area drawable is meaningless and some drivers
+    // stall on it while minimized.
+    if (m_framebufferWidth == 0 || m_framebufferHeight == 0) {
+        return;
+    }
     glfwSwapBuffers(m_window);
 }
 
-bool Window::shouldClose() const {
-    return glfwWindowShouldClose(m_window) != 0;
+bool Window::shouldClose() const
+{
+    return m_window != nullptr && glfwWindowShouldClose(m_window) != 0;
 }
 
-void Window::requestClose() { glfwSetWindowShouldClose(m_window, 1); }
-
-void Window::setEventCallback(EventCallbackFn callback) {
-    m_data.eventCallback = std::move(callback);
+void Window::requestClose()
+{
+    if (m_window != nullptr) {
+        glfwSetWindowShouldClose(m_window, GLFW_TRUE);
+    }
 }
 
-bool Window::setVsync(bool enabled) {
+void Window::setEventCallback(EventCallbackFn callback)
+{
+    m_eventCallback = std::move(callback);
+}
+
+bool Window::setVsync(bool enabled)
+{
+    const bool previous = m_vsync;
     glfwSwapInterval(enabled ? 1 : 0);
-    bool previous = m_data.vsync;
-    m_data.vsync = enabled;
+    m_vsync = enabled;
     return previous;
 }
 
-void Window::dispatch(Event& event) {
-    if (m_data.eventCallback) {
-        m_data.eventCallback(event);
+void Window::dispatch(Event& event)
+{
+    if (m_eventCallback) {
+        m_eventCallback(event);
+    }
+}
+
+void Window::applyCaptureRequest()
+{
+    const auto request = m_input.consumeCaptureRequest();
+    if (!request.first || m_window == nullptr) {
+        return;
+    }
+    const bool captured = request.second;
+    glfwSetInputMode(m_window, GLFW_CURSOR, captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    if (glfwRawMouseMotionSupported() == GLFW_TRUE) {
+        // Raw motion bypasses pointer acceleration, which FPS aiming needs.
+        // It is only valid while the cursor is disabled.
+        glfwSetInputMode(m_window, GLFW_RAW_MOUSE_MOTION, captured ? GLFW_TRUE : GLFW_FALSE);
+    }
+    m_input.setCursorCaptured(captured);
+}
+
+void Window::updateFramebufferSize()
+{
+    int width = 0;
+    int height = 0;
+    glfwGetFramebufferSize(m_window, &width, &height);
+    if (width > 0 && height > 0) {
+        m_framebufferWidth = static_cast<std::uint32_t>(width);
+        m_framebufferHeight = static_cast<std::uint32_t>(height);
     }
 }
 

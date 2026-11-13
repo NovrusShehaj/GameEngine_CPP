@@ -5,10 +5,11 @@
 
 #include <stdexcept>
 
-namespace ge {
+namespace ge
+{
 
-IndexBuffer::IndexBuffer(const std::uint32_t* data, std::size_t count)
-    : m_count(count) {
+IndexBuffer::IndexBuffer(const std::uint32_t* data, std::size_t count) : m_count(count)
+{
     gl::GenBuffers(1, &m_handle);
     if (m_handle == 0) {
         throw std::runtime_error("IndexBuffer: glGenBuffers produced no handle");
@@ -19,15 +20,20 @@ IndexBuffer::IndexBuffer(const std::uint32_t* data, std::size_t count)
     gl::BindBuffer(gl::GL_ELEMENT_ARRAY_BUFFER, 0);
 }
 
-IndexBuffer::~IndexBuffer() { destroy(); }
+IndexBuffer::~IndexBuffer()
+{
+    destroy();
+}
 
 IndexBuffer::IndexBuffer(IndexBuffer&& other) noexcept
-    : m_handle(other.m_handle), m_count(other.m_count) {
+    : m_handle(other.m_handle), m_count(other.m_count)
+{
     other.m_handle = 0;
     other.m_count = 0;
 }
 
-IndexBuffer& IndexBuffer::operator=(IndexBuffer&& other) noexcept {
+IndexBuffer& IndexBuffer::operator=(IndexBuffer&& other) noexcept
+{
     if (this != &other) {
         destroy();
         m_handle = other.m_handle;
@@ -38,15 +44,20 @@ IndexBuffer& IndexBuffer::operator=(IndexBuffer&& other) noexcept {
     return *this;
 }
 
-void IndexBuffer::bind() const {
+void IndexBuffer::bind() const
+{
     if (m_handle != 0) {
         gl::BindBuffer(gl::GL_ELEMENT_ARRAY_BUFFER, m_handle);
     }
 }
 
-void IndexBuffer::unbind() { gl::BindBuffer(gl::GL_ELEMENT_ARRAY_BUFFER, 0); }
+void IndexBuffer::unbind()
+{
+    gl::BindBuffer(gl::GL_ELEMENT_ARRAY_BUFFER, 0);
+}
 
-void IndexBuffer::destroy() noexcept {
+void IndexBuffer::destroy() noexcept
+{
     if (m_handle != 0) {
         gl::DeleteBuffers(1, &m_handle);
         m_handle = 0;

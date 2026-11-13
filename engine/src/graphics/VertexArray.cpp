@@ -5,10 +5,13 @@
 
 #include <stdexcept>
 
-namespace ge {
+namespace ge
+{
 
-namespace {
-std::size_t strideComponentsOf(const std::vector<VertexArray::FloatAttribute>& layout) {
+namespace
+{
+std::size_t strideComponentsOf(const std::vector<VertexArray::FloatAttribute>& layout)
+{
     if (layout.empty()) {
         throw std::runtime_error("VertexArray: layout must not be empty");
     }
@@ -24,14 +27,13 @@ std::size_t strideComponentsOf(const std::vector<VertexArray::FloatAttribute>& l
 } // namespace
 
 VertexArray::VertexArray(const float* vertexData, std::size_t floatCount,
-                         const std::vector<FloatAttribute>& layout,
-                         const std::uint32_t* indexData, std::size_t indexCount)
-    : m_vertexBuffer(vertexData, floatCount * sizeof(float)),
-      m_indexBuffer(indexData, indexCount) {
+                         const std::vector<FloatAttribute>& layout, const std::uint32_t* indexData,
+                         std::size_t indexCount)
+    : m_vertexBuffer(vertexData, floatCount * sizeof(float)), m_indexBuffer(indexData, indexCount)
+{
     const std::size_t strideComponents = strideComponentsOf(layout);
     if (strideComponents == 0 || floatCount % strideComponents != 0) {
-        throw std::runtime_error(
-            "VertexArray: floatCount does not match the attribute layout");
+        throw std::runtime_error("VertexArray: floatCount does not match the attribute layout");
     }
     m_vertexCount = floatCount / strideComponents;
 
@@ -47,8 +49,7 @@ VertexArray::VertexArray(const float* vertexData, std::size_t floatCount,
     std::size_t offset = 0;
     std::uint32_t attribIndex = 0;
     for (const auto& attr : layout) {
-        gl::VertexAttribPointer(attribIndex, attr.count, gl::GL_FLOAT,
-                                attr.normalized, strideBytes,
+        gl::VertexAttribPointer(attribIndex, attr.count, gl::GL_FLOAT, attr.normalized, strideBytes,
                                 reinterpret_cast<const void*>(offset));
         gl::EnableVertexAttribArray(attribIndex);
         offset += static_cast<std::size_t>(attr.count) * sizeof(float);
@@ -60,18 +61,21 @@ VertexArray::VertexArray(const float* vertexData, std::size_t floatCount,
     IndexBuffer::unbind();
 }
 
-VertexArray::~VertexArray() { destroy(); }
+VertexArray::~VertexArray()
+{
+    destroy();
+}
 
 VertexArray::VertexArray(VertexArray&& other) noexcept
-    : m_handle(other.m_handle),
-      m_vertexCount(other.m_vertexCount),
-      m_vertexBuffer(std::move(other.m_vertexBuffer)),
-      m_indexBuffer(std::move(other.m_indexBuffer)) {
+    : m_handle(other.m_handle), m_vertexCount(other.m_vertexCount),
+      m_vertexBuffer(std::move(other.m_vertexBuffer)), m_indexBuffer(std::move(other.m_indexBuffer))
+{
     other.m_handle = 0;
     other.m_vertexCount = 0;
 }
 
-VertexArray& VertexArray::operator=(VertexArray&& other) noexcept {
+VertexArray& VertexArray::operator=(VertexArray&& other) noexcept
+{
     if (this != &other) {
         destroy();
         m_handle = other.m_handle;
@@ -84,15 +88,20 @@ VertexArray& VertexArray::operator=(VertexArray&& other) noexcept {
     return *this;
 }
 
-void VertexArray::bind() const {
+void VertexArray::bind() const
+{
     if (m_handle != 0) {
         gl::BindVertexArray(m_handle);
     }
 }
 
-void VertexArray::unbind() { gl::BindVertexArray(0); }
+void VertexArray::unbind()
+{
+    gl::BindVertexArray(0);
+}
 
-void VertexArray::destroy() noexcept {
+void VertexArray::destroy() noexcept
+{
     if (m_handle != 0) {
         gl::DeleteVertexArrays(1, &m_handle);
         m_handle = 0;

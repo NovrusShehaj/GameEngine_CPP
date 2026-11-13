@@ -6,9 +6,11 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace ge {
+namespace ge
+{
 
-class IndexBuffer {
+class IndexBuffer
+{
 public:
     // Uploads `count` 32-bit indices from `data`.
     IndexBuffer(const std::uint32_t* data, std::size_t count);
@@ -22,9 +24,18 @@ public:
     void bind() const;
     static void unbind();
 
-    std::uint32_t handle() const { return m_handle; }
-    std::size_t count() const { return m_count; }
-    bool valid() const { return m_handle != 0; }
+    std::uint32_t handle() const
+    {
+        return m_handle;
+    }
+    std::size_t count() const
+    {
+        return m_count;
+    }
+    bool valid() const
+    {
+        return m_handle != 0;
+    }
 
 private:
     void destroy() noexcept;

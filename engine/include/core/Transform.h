@@ -1,53 +1,224 @@
 // engine/include/core/Transform.h
-// Transform (PR-11): position/rotation/scale with parent composition. Rotations
-// are yaw/pitch/roll in radians, applied in engine-default order (X, then Y,
-// then Z: pitch, yaw, roll) when composing the local matrix. GLM is the math
-// library; there is no custom math code.
+// Transform v2 (M2-06, D-13).
+//
+// Changes from the M1 component:
+//  - Rotation is a quaternion, so composed rotations do not suffer the gimbal
+//    lock and interpolation problems of Euler angles. Euler setters are kept
+//    for authoring convenience and convert immediately.
+//  - Position is double precision at the scene level. Large worlds lose
+//    centimetre precision in float by a few kilometres; the GPU still receives
+//    a camera-relative float matrix (that conversion is M3's job).
+//  - World matrices are cached and only recomputed when a dirty bit is set.
+//    Dirty propagates down to descendants, so a moved parent costs one update
+//    per descendant rather than a full chain walk per query.
+//
+// M1 recomputed the whole parent chain on every worldMatrix() call.
 #pragma once
+
+#include "ecs/Entity.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
+#include <cstdint>
+#include <string>
 #include <vector>
 
-namespace ge {
+namespace ge
+{
 
-class Transform {
+// Double-precision world position (D-13).
+using WorldPosition = glm::dvec3;
+
+// Hierarchy component: parent plus child list, in ECS storage so a system with
+// signature {Transform} and one with {Transform, Hierarchy} agree.
+struct Hierarchy {
+    EntityIndex parent = kInvalidEntityIndex;
+    std::vector<EntityIndex> children;
+
+    bool isRoot() const
+    {
+        return parent == kInvalidEntityIndex;
+    }
+};
+
+struct Name {
+    std::string value;
+};
+
+class Transform
+{
 public:
-    glm::vec3 position{0.0f, 0.0f, 0.0f};
-    glm::vec3 rotation{0.0f, 0.0f, 0.0f}; // radians: x=pitch, y=yaw, z=roll
-    glm::vec3 scale{1.0f, 1.0f, 1.0f};
-
     Transform() = default;
 
-    explicit Transform(const glm::vec3& pos) : position(pos) {}
+    explicit Transform(const WorldPosition& position) : m_position(position) {}
 
-    Transform(const glm::vec3& pos, const glm::vec3& rot, const glm::vec3& scl)
-        : position(pos), rotation(rot), scale(scl) {}
-
-    // Local (parent-relative) model matrix.
-    glm::mat4 localMatrix() const {
-        glm::mat4 m = glm::mat4(1.0f);
-        m = glm::translate(m, position);
-        m = glm::rotate(m, rotation.x, glm::vec3(1.0f, 0.0f, 0.0f));
-        m = glm::rotate(m, rotation.y, glm::vec3(0.0f, 1.0f, 0.0f));
-        m = glm::rotate(m, rotation.z, glm::vec3(0.0f, 0.0f, 1.0f));
-        m = glm::scale(m, scale);
-        return m;
+    Transform(const WorldPosition& position, const glm::quat& rotation, const glm::vec3& scale)
+        : m_position(position), m_rotation(rotation), m_scale(scale)
+    {
     }
 
-    // World matrix: composes parents first (root-most first). Handles
-    // arbitrarily deep hierarchies; cycles are undefined behavior in M1 (the
-    // scene prevents them when parents are set through Scene).
-    glm::mat4 worldMatrix(const std::vector<const Transform*>& parentChain) const {
+    // --- Position (double precision) --------------------------------------
+    const WorldPosition& position() const
+    {
+        return m_position;
+    }
+    void setPosition(const WorldPosition& position)
+    {
+        m_position = position;
+        markDirty();
+    }
+
+    // --- Rotation (quaternion) --------------------------------------------
+    const glm::quat& rotation() const
+    {
+        return m_rotation;
+    }
+    void setRotation(const glm::quat& rotation)
+    {
+        m_rotation = glm::normalize(rotation);
+        markDirty();
+        m_worldDirty = true;
+    }
+    // Euler angles in radians (x=pitch, y=yaw, z=roll), applied Y then X then Z.
+    // Convenience for authoring; stored as a quaternion.
+    glm::vec3 eulerAngles() const
+    {
+        return glm::eulerAngles(m_rotation);
+    }
+    void setEulerAngles(const glm::vec3& radians)
+    {
+        const glm::quat q = glm::quat(glm::vec3(radians.z, radians.y, radians.x));
+        setRotation(q);
+    }
+
+    // --- Scale ------------------------------------------------------------
+    const glm::vec3& scale() const
+    {
+        return m_scale;
+    }
+    void setScale(const glm::vec3& scale)
+    {
+        m_scale = scale;
+        markDirty();
+    }
+
+    // Convenience accessors kept so call sites can read components without
+    // caring whether they are stored as Euler or quaternion.
+    glm::vec3 positionF() const
+    {
+        return glm::vec3(static_cast<float>(m_position.x), static_cast<float>(m_position.y),
+                         static_cast<float>(m_position.z));
+    }
+
+    // --- Matrices ---------------------------------------------------------
+    // Local (parent-relative) matrix. Camera-relative float conversion happens
+    // at the renderer boundary, not here.
+    glm::mat4 localMatrix() const
+    {
+        glm::mat4 m = glm::translate(glm::mat4(1.0f), positionF());
+        m *= glm::mat4_cast(m_rotation);
+        return glm::scale(m, m_scale);
+    }
+
+    // Cached world matrix, valid after Scene refreshed the hierarchy.
+    const glm::mat4& worldMatrix() const
+    {
+        return m_worldMatrix;
+    }
+    const WorldPosition& worldPosition() const
+    {
+        return m_worldPosition;
+    }
+
+    // --- Dirty propagation ------------------------------------------------
+    bool isDirty() const
+    {
+        return m_dirty;
+    }
+    void clearDirty()
+    {
+        m_dirty = false;
+        m_worldDirty = false;
+    }
+    bool isWorldDirty() const
+    {
+        return m_worldDirty;
+    }
+    void markWorldDirty()
+    {
+        m_worldDirty = true;
+    }
+
+    // Version-based invalidation (M2-06). A transform is stale when its own
+    // local data changed, or when the parent version it composed against no
+    // longer matches the parent's current version. This catches ancestor
+    // changes without walking descendants on every mutation, and it also
+    // catches direct field access that bypassed the setters.
+    std::uint64_t worldVersion() const
+    {
+        return m_worldVersion;
+    }
+    std::uint64_t parentVersionUsed() const
+    {
+        return m_parentVersionUsed;
+    }
+
+    // Set by the scene when hierarchy composition changed.
+    void setWorld(const glm::mat4& world, const WorldPosition& worldPos,
+                  std::uint64_t parentVersion)
+    {
+        m_worldMatrix = world;
+        m_worldPosition = worldPos;
+        m_parentVersionUsed = parentVersion;
+        m_worldDirty = false;
+        m_dirty = false;
+        m_worldVersion = ++s_nextVersion;
+    }
+
+    // Forces the next composition to recompute this transform.
+    void invalidateWorld()
+    {
+        m_worldDirty = true;
+        m_worldVersion = ++s_nextVersion;
+    }
+
+    // M1-compatible composition from an ancestor chain, kept for on-demand
+    // queries between update passes.
+    glm::mat4 composeWorld(const std::vector<const Transform*>& ancestors) const
+    {
         glm::mat4 m = localMatrix();
-        // Apply parents from immediate parent upward so the closest ancestor
-        // is applied last (T_parent * T_local composition).
-        for (auto it = parentChain.rbegin(); it != parentChain.rend(); ++it) {
+        for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
             m = (*it)->localMatrix() * m;
         }
         return m;
     }
+
+private:
+    void markDirty()
+    {
+        m_dirty = true;
+        m_worldDirty = true;
+        m_worldVersion = ++s_nextVersion;
+    }
+
+    // Process-wide monotonic version counter. Only equality is ever compared,
+    // so wraparound is not a practical concern.
+    static inline std::uint64_t s_nextVersion = 1;
+
+    WorldPosition m_position{0.0, 0.0, 0.0}; // double precision (D-13)
+    glm::quat m_rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 m_scale{1.0f, 1.0f, 1.0f};
+
+    // Cached world state (M2-06).
+    mutable glm::mat4 m_worldMatrix{1.0f};
+    mutable WorldPosition m_worldPosition{0.0, 0.0, 0.0};
+
+    std::uint64_t m_worldVersion = 0;
+    std::uint64_t m_parentVersionUsed = 0;
+    bool m_dirty = true;
+    bool m_worldDirty = true;
 };
 
 } // namespace ge

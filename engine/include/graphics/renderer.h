@@ -1,10 +1,9 @@
 // engine/include/graphics/renderer.h
-// Renderer (PR-02/07/11): a thin stateless facade over RenderCommand. Scene
-// data (camera, transforms) is owned by the scene and passed in explicitly;
-// the renderer never owns a static SceneData pointer.
+// Renderer: a thin stateless facade over RenderCommand.
 //
-// The public API spelling is `submit` (the previous `sumbit` typo is gone;
-// PR-02 requires one public spelling per operation).
+// Scene data (camera, transforms) is owned by the scene and passed in
+// explicitly; the renderer owns no scene state. Every static here is safe to
+// call with no current context: the loader no-ops with a diagnostic.
 #pragma once
 
 #include "graphics/RenderCommand.h"
@@ -14,15 +13,22 @@
 
 #include <cstdint>
 
-namespace ge {
+namespace ge
+{
 
-class Renderer {
+class Renderer
+{
 public:
     Renderer() = delete;
 
-    // Returns true when the GL loader is ready; call once after context
-    // creation. Sets initial GL state (depth test, clear color defaults).
+    // Prepares default GL state. Returns false when the GL loader has not
+    // resolved its entry points; callers must treat that as fatal (M1-11).
     static bool init();
+    // Releases renderer-owned GL state. Idempotent, so repeated init/shutdown
+    // cycles neither leak nor operate on a dangling context (M1-03).
+    static void shutdown();
+    static bool isInitialized();
+
     static void setClearColor(const glm::vec4& color);
     static void clear();
     static void setViewport(std::uint32_t width, std::uint32_t height);

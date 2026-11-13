@@ -7,7 +7,8 @@
 
 #include <cstdint>
 
-namespace ge::gl {
+namespace ge::gl
+{
 
 inline constexpr std::uint32_t GL_FALSE = 0;
 inline constexpr std::uint32_t GL_TRUE = 1;
@@ -54,5 +55,20 @@ inline constexpr std::uint32_t GL_TEXTURE_WRAP_S = 0x2802;
 inline constexpr std::uint32_t GL_TEXTURE_WRAP_T = 0x2803;
 inline constexpr std::uint32_t GL_CLAMP_TO_EDGE = 0x812F;
 inline constexpr std::uint32_t GL_TEXTURE0 = 0x84C0;
+
+// Capability and version queries (M1-09/M1-14).
+inline constexpr std::uint32_t GL_VERSION = 0x1F02;
+inline constexpr std::uint32_t GL_RENDERER = 0x1F01;
+inline constexpr std::uint32_t GL_VENDOR = 0x1F00;
+inline constexpr std::uint32_t GL_NO_ERROR = 0;
+inline constexpr std::uint32_t GL_PACK_ALIGNMENT = 0x0D05;
+
+// Framebuffer objects and renderbuffers (M1-14).
+inline constexpr std::uint32_t GL_FRAMEBUFFER = 0x8D40;
+inline constexpr std::uint32_t GL_RENDERBUFFER = 0x8D41;
+inline constexpr std::uint32_t GL_COLOR_ATTACHMENT0 = 0x8CE0;
+inline constexpr std::uint32_t GL_DEPTH_ATTACHMENT = 0x8D00;
+inline constexpr std::uint32_t GL_DEPTH_COMPONENT24 = 0x81A6;
+inline constexpr std::uint32_t GL_FRAMEBUFFER_COMPLETE = 0x8CD5;
 
 } // namespace ge::gl
