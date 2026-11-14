@@ -1,0 +1,18 @@
+# GameEngine Asset Metadata (M4-01)
+meta_version = 1
+guid = b183ca87-2e1b-5e7a-bc46-2f6cea0cc7a0
+asset_type = Audio
+importer_version = 1
+source_sha256 = e2a415832fbcd0cbc3530f68eb4a9fb96db7ffc67f8e20b14867e4293909e2fa
+mesh.optimize = true
+mesh.generate_lods = true
+mesh.lod_count = 3
+mesh.lod_target_error = 0.02
+mesh.uniform_scale = 1
+texture.color_space = srgb
+texture.compress_bc = true
+texture.generate_mipmaps = true
+shader.stage = auto
+audio.stream = false
+audio.normalize = false
+audio.loop = false

@@ -88,6 +88,30 @@
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "clang++"
       }
+    },
+    {
+      "name": "fuzz",
+      "displayName": "libFuzzer (Clang, ASan + UBSan)",
+      "description": "M4-07 fuzz targets for every cooked-format loader; windowed build so GPU hydration runs on the mock device.",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_C_COMPILER": "clang",
+        "GAMEENGINE_BUILD_FUZZERS": "ON",
+        "GAMEENGINE_BUILD_TESTS": "OFF",
+        "GAMEENGINE_BUILD_TOOLS": "OFF",
+        "GAMEENGINE_BUILD_DEMO": "OFF"
+      }
+    },
+    {
+      "name": "headless",
+      "displayName": "Headless (dedicated server)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GAMEENGINE_HEADLESS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -122,6 +146,14 @@
     {
       "name": "ci-asan-ubsan",
       "configurePreset": "ci-asan-ubsan"
+    },
+    {
+      "name": "fuzz",
+      "configurePreset": "fuzz"
+    },
+    {
+      "name": "headless",
+      "configurePreset": "headless"
     }
   ],
   "testPresets": [

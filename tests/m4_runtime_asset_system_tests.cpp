@@ -11,6 +11,7 @@
 #include "assets/asset_system.h"
 #include "assets/pak_archive.h"
 #include "gecook/cooker.h"
+#include "importers/wav_import.h"
 #include "testing_framework.h"
 
 #include <atomic>

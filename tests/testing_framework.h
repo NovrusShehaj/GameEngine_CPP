@@ -7,11 +7,20 @@
 #pragma once
 
 #include <cstdio>
+#include <exception>
 #include <string>
 #include <vector>
 
 namespace testfw
 {
+
+// Thrown by REQUIRE. Aborts the current test case wherever it is used, including
+// inside helpers that return a value, and is caught per case by runAll().
+struct RequirementFailed {
+    const char* expression;
+    const char* file;
+    int line;
+};
 
 struct TestCaseRecord {
     const char* name;
@@ -49,7 +58,18 @@ inline int runAll()
     int failingCases = 0;
     for (const auto& record : records()) {
         currentFailed() = false;
-        record.fn();
+        try {
+            record.fn();
+        } catch (const RequirementFailed& failure) {
+            // A failed REQUIRE aborts the case; it is already reported as failed.
+            (void)failure;
+        } catch (const std::exception& unexpected) {
+            currentFailed() = true;
+            std::printf("  uncaught exception: %s (%s)\n", unexpected.what(), record.name);
+        } catch (...) {
+            currentFailed() = true;
+            std::printf("  uncaught non-standard exception (%s)\n", record.name);
+        }
         if (currentFailed()) {
             ++failingCases;
             std::printf("[FAIL] %s\n", record.name);
@@ -80,4 +100,15 @@ inline int runAll()
         }                                                                                          \
     } while (false)
 
-#define REQUIRE(condition) CHECK(condition)
+// REQUIRE stops the test case on failure. It must not be an alias for CHECK: a
+// failed precondition means the rest of the body is operating on invalid state,
+// and continuing turns a clean assertion failure into a null dereference or use
+// of a moved-from value deep inside the test.
+#define REQUIRE(condition)                                                                         \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            ::testfw::currentFailed() = true;                                                      \
+            std::printf("  REQUIRE failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);         \
+            throw ::testfw::RequirementFailed{#condition, __FILE__, __LINE__};                     \
+        }                                                                                          \
+    } while (false)

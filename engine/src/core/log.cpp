@@ -2,6 +2,7 @@
 #include "core/log.h"
 
 #include <cstdio>
+#include <mutex>
 
 namespace ge
 {
@@ -11,6 +12,8 @@ namespace
 LogLevel s_level = LogLevel::Off;
 std::uint64_t s_warnings = 0;
 std::uint64_t s_errors = 0;
+std::mutex s_listenerMutex;
+Logger::Listener s_listener;
 } // namespace
 
 const char* logLevelName(LogLevel level)
@@ -68,6 +71,16 @@ void Logger::log(LogLevel level, const std::string& message)
     // lose records. Write through stdio and flush every line.
     std::fprintf(stdout, "[%s] %s\n", logLevelName(level), message.c_str());
     std::fflush(stdout);
+    std::lock_guard<std::mutex> lock(s_listenerMutex);
+    if (s_listener) {
+        s_listener(level, message);
+    }
+}
+
+void Logger::setListener(Listener listener)
+{
+    std::lock_guard<std::mutex> lock(s_listenerMutex);
+    s_listener = std::move(listener);
 }
 
 std::uint64_t Logger::warningCount()

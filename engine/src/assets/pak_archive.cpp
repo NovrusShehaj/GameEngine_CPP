@@ -347,7 +347,7 @@ bool PakArchive::parseHeaderAndToc(std::span<const std::uint8_t> headerBytes,
         tocCursor += 4u; // type + 3 reserved bytes
 
         if (rawType < static_cast<std::uint8_t>(AssetType::Mesh) ||
-            rawType > static_cast<std::uint8_t>(AssetType::Scene) || !info.guid.valid()) {
+            rawType > static_cast<std::uint8_t>(kLastAssetType) || !info.guid.valid()) {
             if (outError != nullptr) {
                 *outError = "PakArchive: invalid entry GUID or AssetType in TOC";
             }

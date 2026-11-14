@@ -1,6 +1,6 @@
 // engine/include/render/ibl_generator.h
 // M3-07 Image-Based Lighting (IBL) precomputation:
-//  - Procedural HDR sky/ground/sun environment cubemap OR .hdr equirectangular import
+//  - Procedural HDR sky/ground/sun environment cubemap OR an equirectangular texture
 //  - Diffuse Irradiance Cubemap convolution (32x32x6 RGBA16F)
 //  - GGX Importance-Sampled Prefiltered Specular Environment Cubemap (128x128x6, 5 mips)
 //  - Split-Sum 2D BRDF Integration LUT (256x256 RG16F)
@@ -40,9 +40,10 @@ public:
                           const glm::vec3& skyHorizon = glm::vec3(0.62f, 0.74f, 0.90f),
                           const glm::vec3& groundAlbedo = glm::vec3(0.14f, 0.12f, 0.10f));
 
-    // Loads an equirectangular .hdr radiance map via stb_image (`stbi_loadf`)
-    // and precomputes the full IBL cubemap + irradiance + GGX + BRDF LUT set.
-    IblEnvironment generateFromHdrFile(const std::filesystem::path& hdrFilePath);
+    // Precomputes the full IBL set (cubemap, irradiance, GGX prefilter, BRDF LUT)
+    // from an equirectangular radiance texture, e.g. a cooked RGBA16F `.hdr`
+    // texture loaded through the AssetSystem (M4-07: no .hdr parsing at runtime).
+    IblEnvironment generateFromEquirectangular(std::shared_ptr<rhi::ITexture> equirectangular);
 
 private:
     IblEnvironment precomputeFromEnvCubemap(std::shared_ptr<rhi::ITexture> envCubemap);

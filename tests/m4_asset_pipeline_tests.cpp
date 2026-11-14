@@ -9,10 +9,15 @@
 #include "assets/cooked_formats.h"
 #include "assets/sha256.h"
 #include "gecook/cooker.h"
+#include "importers/image_import.h"
+#include "importers/wav_import.h"
+#include "scene/cooked_scene.h"
+#include "scene/reflection.h"
 #include "testing_framework.h"
 
 #include "assets/asset_system.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -585,17 +590,36 @@ TEST_CASE(
             CHECK(maskPerm->fragmentSource.find("#include") == std::string::npos);
         }
         if (sumA.reports[i].logicalPath == "scenes/outpost.scene") {
-            assets::CookedSceneData scn{};
-            REQUIRE(assets::CookedSceneData::deserialize(bytesA, scn));
-            REQUIRE(scn.lights.size() == 1u);
-            REQUIRE(scn.nodes.size() == 2u);
+            // Since M4-04 the declarative `.scene` (document format v1) is
+            // upgraded and cooked as a level: an entity table of reflected
+            // components instead of a node list.
+            CHECK(sumA.reports[i].assetType == assets::AssetType::Level);
+            assets::CookedLevelData lvl{};
+            REQUIRE(assets::CookedLevelData::deserialize(bytesA, lvl));
+            REQUIRE(lvl.entities.size() == 2u);
+            if (lvl.entities.size() != 2u) {
+                continue;
+            }
+            CHECK(lvl.name == "OutpostLevel");
+            ECSManager lvlEcs;
+            Scene lvlScene(lvlEcs);
+            const auto inst = scene::instantiateCookedEntities(lvl.entities, lvlScene,
+                                                               scene::defaultComponentRegistry());
+            REQUIRE(inst.ok);
+            const Entity beacon = inst.entities[1];
             // Exact double-precision preservation (D-13)
-            CHECK(scn.nodes[1].translation.x == 125432.875);
-            CHECK(scn.nodes[1].translation.y == -18.25);
-            CHECK(scn.nodes[1].translation.z == -98765.125);
-            CHECK(scn.nodes[1].parentIndex == 0);
-            CHECK(scn.nodes[1].externalMeshGuid.valid());
-            CHECK(scn.nodes[1].audioGuid.valid());
+            const glm::dvec3 p = lvlScene.transform(beacon)->position();
+            CHECK(p.x == 125432.875);
+            CHECK(p.y == -18.25);
+            CHECK(p.z == -98765.125);
+            CHECK(lvlEcs.tryGetComponent<Hierarchy>(beacon)->parent == inst.entities[0].index());
+            const auto* mr = lvlEcs.tryGetComponent<MeshRendererComponent>(beacon);
+            CHECK(mr != nullptr && mr->mesh.valid() && mr->materials.size() == 2u);
+            const auto* audio = lvlEcs.tryGetComponent<AudioEmitterComponent>(beacon);
+            CHECK(audio != nullptr && audio->clip.valid());
+            CHECK(lvlEcs.tryGetComponent<LightComponent>(inst.entities[0]) != nullptr);
+            CHECK(std::find(lvl.dependencies.begin(), lvl.dependencies.end(), mr->mesh) !=
+                  lvl.dependencies.end());
         }
     }
     CHECK(checkedMeshStats);

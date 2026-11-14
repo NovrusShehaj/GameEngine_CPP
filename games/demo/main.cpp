@@ -15,9 +15,9 @@
 #include "core/log.h"
 #include "ecs/ECSManager.h"
 #include "render/imgui_layer.h"
-#include "render/ktx_loader.h"
 #include "render/scene_renderer.h"
 #include "render/screenshot.h"
+#include "render/texture_compression.h"
 
 #include <glm/glm.hpp>
 

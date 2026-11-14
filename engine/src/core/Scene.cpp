@@ -201,11 +201,14 @@ void Scene::refreshWorld(EntityIndex index)
     // parent's orientation, then add the parent's double-precision world
     // position. Composing the float matrix and reading its translation column
     // would lose centimetres at kilometre-scale coordinates (D-13).
+    //
+    // The offset goes through the parent's *world* linear part (rotation and
+    // scale of the whole chain). M4-05 fix: the M2-06 version used the parent's
+    // local rotation and ignored scale, so grandchildren of rotated or scaled
+    // parents had wrong double-precision positions.
     const WorldPosition localOffset = transform->position();
     const glm::dvec3 rotatedOffset =
-        glm::dvec3(glm::mat3_cast(parentTransform->rotation()) *
-                   glm::vec3(static_cast<float>(localOffset.x), static_cast<float>(localOffset.y),
-                             static_cast<float>(localOffset.z)));
+        glm::dmat3(glm::mat3(parentTransform->worldMatrix())) * localOffset;
 
     transform->setWorld(world, parentTransform->worldPosition() + rotatedOffset,
                         parentTransform->worldVersion());
@@ -273,15 +276,29 @@ WorldPosition Scene::worldPosition(Entity entity) const
         return transform->worldPosition();
     }
 
-    // Precision-preserving path: accumulate along the chain in double
-    // precision without going through the float cache.
-    WorldPosition total = transform->position();
+    // Precision-preserving path: compose the chain root-first in double
+    // precision without going through the float cache. Each ancestor rotates
+    // and scales everything below it (M4-05 fix: the M2-06 version summed the
+    // ancestors' positions and ignored their rotation and scale).
+    std::vector<const Transform*> chain;
     for (EntityIndex ancestorIndex : ancestors(entity)) {
         const Entity ancestorHandle = m_ecs.findEntity(ancestorIndex);
         if (const Transform* ancestorTransform = m_ecs.tryGetComponent<Transform>(ancestorHandle)) {
-            total += ancestorTransform->position();
+            chain.push_back(ancestorTransform);
         }
     }
+    WorldPosition total{0.0, 0.0, 0.0};
+    glm::dquat rotation(1.0, 0.0, 0.0, 0.0);
+    glm::dvec3 scale(1.0);
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+        const Transform* t = *it;
+        total += rotation * (scale * t->position());
+        const glm::quat r = t->rotation();
+        rotation = rotation * glm::dquat(static_cast<double>(r.w), static_cast<double>(r.x),
+                                         static_cast<double>(r.y), static_cast<double>(r.z));
+        scale *= glm::dvec3(t->scale());
+    }
+    total += rotation * (scale * transform->position());
     return total;
 }
 

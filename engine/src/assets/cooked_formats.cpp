@@ -7,6 +7,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <set>
 
 namespace ge::assets
 {
@@ -25,6 +26,11 @@ constexpr std::uint64_t kMaxMipByteSize = 256ull * 1024ull * 1024ull;
 constexpr std::uint64_t kMaxAudioSamples = 128ull * 1024ull * 1024ull;
 constexpr std::uint32_t kMaxSceneNodes = 262144;
 constexpr std::uint32_t kMaxPermutations = 1024;
+constexpr std::uint32_t kMaxCollisionShapes = 1u << 20u;
+constexpr std::uint32_t kMaxCollisionPoints = 16u * 1024u * 1024u;
+constexpr std::uint32_t kMaxNavVertices = 32u * 1024u * 1024u;
+constexpr std::uint32_t kMaxDependencies = 1u << 20u;
+constexpr std::size_t kMaxComponentRecordBytes = std::size_t{4} * 1024u * 1024u;
 
 class BinaryWriter
 {
@@ -706,6 +712,293 @@ void optimizeSingleLodInPlace(CookedMeshLod& lod, bool runOptimizers, float* out
     }
 }
 
+// --- M4-04 / M4-06 shared record encoders ---------------------------------
+
+bool isValidComponentTypeName(std::string_view name) noexcept
+{
+    if (name.empty() || name.size() > 64u) {
+        return false;
+    }
+    const auto alpha = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
+    if (!alpha(name.front())) {
+        return false;
+    }
+    return std::all_of(name.begin(), name.end(),
+                       [&](char c) { return alpha(c) || (c >= '0' && c <= '9') || c == '_'; });
+}
+
+void writeComponentRecord(BinaryWriter& w, const CookedComponentRecord& c)
+{
+    w.writeString(c.type);
+    w.writeU32(c.version);
+    w.writeU64(static_cast<std::uint64_t>(c.properties.size()));
+    w.writeBytes(c.properties.data(), c.properties.size());
+}
+
+bool readComponentRecord(BinaryReader& r, CookedComponentRecord& c)
+{
+    std::uint64_t n = 0;
+    std::span<const std::uint8_t> bytes{};
+    if (!r.readString(c.type, 64u) || !isValidComponentTypeName(c.type) || !r.readU32(c.version) ||
+        c.version == 0u || !r.readU64(n) || n > kMaxComponentRecordBytes ||
+        !r.readSubSpan(static_cast<std::size_t>(n), bytes)) {
+        return false;
+    }
+    c.properties.assign(bytes.begin(), bytes.end());
+    return true;
+}
+
+bool writeComponentList(BinaryWriter& w, const std::vector<CookedComponentRecord>& list)
+{
+    w.writeU32(static_cast<std::uint32_t>(list.size()));
+    for (const CookedComponentRecord& c : list) {
+        writeComponentRecord(w, c);
+    }
+    return true;
+}
+
+bool readComponentList(BinaryReader& r, std::vector<CookedComponentRecord>& out)
+{
+    std::uint32_t n = 0;
+    if (!r.readU32(n) || n > kMaxComponentsPerEntity) {
+        return false;
+    }
+    out.resize(n);
+    for (std::uint32_t i = 0; i < n; ++i) {
+        if (!readComponentRecord(r, out[i])) {
+            return false;
+        }
+        if (i > 0 && !(out[i - 1].type < out[i].type)) {
+            return false; // canonical: strictly sorted, so no duplicates
+        }
+    }
+    return true;
+}
+
+void writeVec3List(BinaryWriter& w, const std::vector<glm::vec3>& v)
+{
+    w.writeU32(static_cast<std::uint32_t>(v.size()));
+    for (const glm::vec3& p : v) {
+        w.writeVec3(p);
+    }
+}
+
+bool readVec3List(BinaryReader& r, std::vector<glm::vec3>& out, std::uint32_t maxCount)
+{
+    std::uint32_t n = 0;
+    if (!r.readU32(n) || n > maxCount || std::size_t{n} * 12u > r.remaining()) {
+        return false;
+    }
+    out.resize(n);
+    for (glm::vec3& p : out) {
+        if (!r.readVec3(p)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void writeU32List(BinaryWriter& w, const std::vector<std::uint32_t>& v)
+{
+    w.writeU32(static_cast<std::uint32_t>(v.size()));
+    for (const std::uint32_t x : v) {
+        w.writeU32(x);
+    }
+}
+
+bool readU32List(BinaryReader& r, std::vector<std::uint32_t>& out, std::uint32_t maxCount)
+{
+    std::uint32_t n = 0;
+    if (!r.readU32(n) || n > maxCount || std::size_t{n} * 4u > r.remaining()) {
+        return false;
+    }
+    out.resize(n);
+    for (std::uint32_t& x : out) {
+        if (!r.readU32(x)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void writeCollisionShapes(BinaryWriter& w, const std::vector<CookedCollisionShape>& shapes)
+{
+    w.writeU32(static_cast<std::uint32_t>(shapes.size()));
+    for (const CookedCollisionShape& s : shapes) {
+        w.writeU8(s.kind);
+        w.writeVec3(s.center);
+        w.writeVec3(s.halfExtents);
+        w.writeF32(s.radius);
+        w.writeF32(s.halfHeight);
+        writeVec3List(w, s.points);
+        writeU32List(w, s.indices);
+        w.writeU32(s.layer);
+        w.writeU8(s.isStatic ? 1u : 0u);
+        w.writeU8(s.isTrigger ? 1u : 0u);
+        w.writeI32(s.sourceIndex);
+    }
+}
+
+bool readCollisionShapes(BinaryReader& r, std::vector<CookedCollisionShape>& out)
+{
+    std::uint32_t n = 0;
+    if (!r.readU32(n) || n > kMaxCollisionShapes || std::size_t{n} * 40u > r.remaining()) {
+        return false;
+    }
+    out.resize(n);
+    for (CookedCollisionShape& s : out) {
+        std::uint8_t st = 0;
+        std::uint8_t tr = 0;
+        if (!r.readU8(s.kind) || s.kind > 4u || !r.readVec3(s.center) ||
+            !r.readVec3(s.halfExtents) || !r.readF32(s.radius) || !r.readF32(s.halfHeight) ||
+            !readVec3List(r, s.points, kMaxCollisionPoints) ||
+            !readU32List(r, s.indices, kMaxCollisionPoints) || !r.readU32(s.layer) ||
+            !r.readU8(st) || st > 1u || !r.readU8(tr) || tr > 1u || !r.readI32(s.sourceIndex) ||
+            s.sourceIndex < -1) {
+            return false;
+        }
+        s.isStatic = st != 0u;
+        s.isTrigger = tr != 0u;
+        if (s.indices.size() % 3u != 0u) {
+            return false;
+        }
+        for (const std::uint32_t idx : s.indices) {
+            if (idx >= s.points.size()) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void writeNavSource(BinaryWriter& w, const CookedNavSource& n)
+{
+    w.writeF32(n.agentRadius);
+    w.writeF32(n.agentHeight);
+    w.writeF32(n.agentMaxClimb);
+    w.writeF32(n.agentMaxSlopeDegrees);
+    w.writeF32(n.cellSize);
+    w.writeF32(n.cellHeight);
+    writeVec3List(w, n.vertices);
+    writeU32List(w, n.indices);
+    w.writeU32(static_cast<std::uint32_t>(n.triangleAreas.size()));
+    w.writeBytes(n.triangleAreas.data(), n.triangleAreas.size());
+}
+
+bool readNavSource(BinaryReader& r, CookedNavSource& n)
+{
+    std::uint32_t areaCount = 0;
+    std::span<const std::uint8_t> areas{};
+    if (!r.readF32(n.agentRadius) || !r.readF32(n.agentHeight) || !r.readF32(n.agentMaxClimb) ||
+        !r.readF32(n.agentMaxSlopeDegrees) || !r.readF32(n.cellSize) || !r.readF32(n.cellHeight) ||
+        !readVec3List(r, n.vertices, kMaxNavVertices) ||
+        !readU32List(r, n.indices, kMaxNavVertices) || !r.readU32(areaCount) ||
+        !r.readSubSpan(areaCount, areas)) {
+        return false;
+    }
+    n.triangleAreas.assign(areas.begin(), areas.end());
+    if (n.indices.size() % 3u != 0u || n.triangleAreas.size() != n.indices.size() / 3u) {
+        return false;
+    }
+    for (const std::uint32_t idx : n.indices) {
+        if (idx >= n.vertices.size()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void writeProvenance(BinaryWriter& w, const CookedBakeProvenance& p)
+{
+    w.writeString(p.collisionHook);
+    w.writeU32(p.collisionHookVersion);
+    w.writeString(p.navHook);
+    w.writeU32(p.navHookVersion);
+}
+
+bool readProvenance(BinaryReader& r, CookedBakeProvenance& p)
+{
+    return r.readString(p.collisionHook, 256u) && r.readU32(p.collisionHookVersion) &&
+           r.readString(p.navHook, 256u) && r.readU32(p.navHookVersion);
+}
+
+void writeGuidList(BinaryWriter& w, const std::vector<AssetGuid>& list)
+{
+    w.writeU32(static_cast<std::uint32_t>(list.size()));
+    for (const AssetGuid& g : list) {
+        w.writeGuid(g);
+    }
+}
+
+bool readGuidList(BinaryReader& r, std::vector<AssetGuid>& out)
+{
+    std::uint32_t n = 0;
+    if (!r.readU32(n) || n > kMaxDependencies || std::size_t{n} * 16u > r.remaining()) {
+        return false;
+    }
+    out.resize(n);
+    for (AssetGuid& g : out) {
+        if (!r.readGuid(g)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void writeEntityTable(BinaryWriter& w, const std::vector<CookedEntityRecord>& entities)
+{
+    w.writeU32(static_cast<std::uint32_t>(entities.size()));
+    for (const CookedEntityRecord& e : entities) {
+        w.writeU8(static_cast<std::uint8_t>(e.path.size()));
+        for (const std::uint64_t id : e.path) {
+            w.writeU64(id);
+        }
+        w.writeI32(e.parentIndex);
+        w.writeGuid(e.prefabInstance);
+        writeComponentList(w, e.components);
+    }
+}
+
+bool readEntityTable(BinaryReader& r, std::vector<CookedEntityRecord>& out, std::string* outError)
+{
+    const auto fail = [&](const char* what) {
+        if (outError != nullptr) {
+            *outError = what;
+        }
+        return false;
+    };
+    std::uint32_t n = 0;
+    if (!r.readU32(n) || n > kMaxCookedEntities || std::size_t{n} * 33u > r.remaining()) {
+        return fail("Malformed entity table count");
+    }
+    out.resize(n);
+    std::set<IdPath> seen;
+    for (std::uint32_t i = 0; i < n; ++i) {
+        CookedEntityRecord& e = out[i];
+        std::uint8_t len = 0;
+        if (!r.readU8(len) || len == 0u || len > 32u) {
+            return fail("Malformed entity path length");
+        }
+        e.path.resize(len);
+        for (std::uint64_t& id : e.path) {
+            if (!r.readU64(id) || id == 0u) {
+                return fail("Malformed entity path");
+            }
+        }
+        if (!seen.insert(e.path).second) {
+            return fail("Duplicate entity path in table");
+        }
+        if (!r.readI32(e.parentIndex) || e.parentIndex < -1 ||
+            e.parentIndex >= static_cast<std::int32_t>(i)) {
+            return fail("Entity parent must precede the entity");
+        }
+        if (!r.readGuid(e.prefabInstance) || !readComponentList(r, e.components)) {
+            return fail("Malformed entity components");
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 // ===========================================================================
@@ -774,7 +1067,7 @@ bool unpackCookedBinaryEnvelope(std::span<const std::uint8_t> fileBytes,
         return false;
     }
     if (rawType < static_cast<std::uint8_t>(AssetType::Mesh) ||
-        rawType > static_cast<std::uint8_t>(AssetType::Scene)) {
+        rawType > static_cast<std::uint8_t>(kLastAssetType)) {
         if (outError != nullptr) {
             *outError = "Unknown AssetType in cooked binary header";
         }
@@ -911,6 +1204,14 @@ bool CookedMeshData::deserialize(std::span<const std::uint8_t> fileBytes, Cooked
                 }
                 return false;
             }
+            // Found by fuzz_cooked_scene (M4-07): an unbounded material index
+            // made hydration allocate a binding table of ~2^32 entries.
+            if (sm.materialIndex >= kMaxSubMeshCount) {
+                if (outError != nullptr) {
+                    *outError = "CookedSubMesh material index out of range";
+                }
+                return false;
+            }
         }
 
         lod.vertices.resize(vCount);
@@ -957,6 +1258,20 @@ bool CookedMeshData::deserialize(std::span<const std::uint8_t> fileBytes, Cooked
                 if (!r.readU32(lod.indices[ii]) || lod.indices[ii] >= vCount) {
                     if (outError != nullptr) {
                         *outError = "Out-of-bounds vertex index in CookedMeshLod";
+                    }
+                    return false;
+                }
+            }
+        }
+        // baseVertex shifts every index of its submesh at draw time, so the
+        // shifted range must stay inside the vertex buffer too.
+        for (const CookedSubMesh& sm : lod.subMeshes) {
+            for (std::uint32_t k = 0; k < sm.indexCount; ++k) {
+                const std::int64_t v =
+                    static_cast<std::int64_t>(lod.indices[sm.firstIndex + k]) + sm.baseVertex;
+                if (v < 0 || v >= static_cast<std::int64_t>(vCount)) {
+                    if (outError != nullptr) {
+                        *outError = "CookedSubMesh baseVertex moves indices out of bounds";
                     }
                     return false;
                 }
@@ -1490,258 +1805,6 @@ bool CookedAudioData::deserialize(std::span<const std::uint8_t> fileBytes, Cooke
     return true;
 }
 
-bool decodeWavToCookedAudio(std::span<const std::uint8_t> wavBytes, const AssetGuid& guid,
-                            std::string name, bool stream, bool normalize, bool loop,
-                            CookedAudioData& outAudio, std::string* outError)
-{
-    if (wavBytes.size() < 44) {
-        if (outError != nullptr) {
-            *outError = "WAV file truncated (< 44 bytes)";
-        }
-        return false;
-    }
-
-    BinaryReader r(wavBytes);
-    char riff[4]{};
-    std::uint32_t riffSize = 0;
-    char wave[4]{};
-    if (!r.readBytes(riff, 4) || !r.readU32(riffSize) || !r.readBytes(wave, 4) ||
-        std::memcmp(riff, "RIFF", 4) != 0 || std::memcmp(wave, "WAVE", 4) != 0) {
-        if (outError != nullptr) {
-            *outError = "Invalid RIFF/WAVE header";
-        }
-        return false;
-    }
-    (void)riffSize;
-
-    bool hasFmt = false;
-    bool hasData = false;
-    std::uint16_t audioFormat = 0;
-    std::uint16_t numChannels = 0;
-    std::uint32_t sampleRate = 0;
-    std::uint16_t bitsPerSample = 0;
-    std::span<const std::uint8_t> dataChunk{};
-
-    while (r.remaining() >= 8) {
-        char chunkId[4]{};
-        std::uint32_t chunkSize = 0;
-        if (!r.readBytes(chunkId, 4) || !r.readU32(chunkSize)) {
-            break;
-        }
-        if (r.remaining() < chunkSize) {
-            if (outError != nullptr) {
-                *outError = "Truncated RIFF chunk in WAV";
-            }
-            return false;
-        }
-        std::span<const std::uint8_t> chunkBytes{};
-        r.readSubSpan(chunkSize, chunkBytes);
-        if ((chunkSize & 1u) != 0u && r.remaining() >= 1u) {
-            std::uint8_t pad = 0;
-            r.readU8(pad);
-        }
-
-        if (std::memcmp(chunkId, "fmt ", 4) == 0) {
-            if (chunkBytes.size() < 16) {
-                if (outError != nullptr) {
-                    *outError = "WAV fmt chunk smaller than 16 bytes";
-                }
-                return false;
-            }
-            BinaryReader fr(chunkBytes);
-            std::uint32_t byteRate = 0;
-            std::uint16_t blockAlign = 0;
-            fr.readU16(audioFormat);
-            fr.readU16(numChannels);
-            fr.readU32(sampleRate);
-            fr.readU32(byteRate);
-            fr.readU16(blockAlign);
-            fr.readU16(bitsPerSample);
-            (void)byteRate;
-            (void)blockAlign;
-            hasFmt = true;
-        } else if (std::memcmp(chunkId, "data", 4) == 0) {
-            dataChunk = chunkBytes;
-            hasData = true;
-        }
-    }
-
-    if (!hasFmt || !hasData || numChannels == 0 || numChannels > 16 || sampleRate == 0) {
-        if (outError != nullptr) {
-            *outError = "Missing valid fmt or data chunk in WAV";
-        }
-        return false;
-    }
-
-    std::vector<float> floatSamples;
-    if (audioFormat == 1u) {
-        // PCM integer
-        if (bitsPerSample == 8u) {
-            floatSamples.resize(dataChunk.size());
-            for (std::size_t i = 0; i < dataChunk.size(); ++i) {
-                floatSamples[i] = (static_cast<float>(dataChunk[i]) - 128.0f) / 128.0f;
-            }
-        } else if (bitsPerSample == 16u) {
-            if ((dataChunk.size() % 2u) != 0u) {
-                if (outError != nullptr) {
-                    *outError = "Unaligned 16-bit WAV data chunk";
-                }
-                return false;
-            }
-            const std::size_t count = dataChunk.size() / 2u;
-            floatSamples.resize(count);
-            for (std::size_t i = 0; i < count; ++i) {
-                const auto u = static_cast<std::uint16_t>(
-                    static_cast<std::uint16_t>(dataChunk[i * 2]) |
-                    static_cast<std::uint16_t>(static_cast<std::uint16_t>(dataChunk[i * 2 + 1])
-                                               << 8u));
-                const auto s = static_cast<std::int16_t>(u);
-                floatSamples[i] = static_cast<float>(s) / 32768.0f;
-            }
-        } else if (bitsPerSample == 24u) {
-            if ((dataChunk.size() % 3u) != 0u) {
-                if (outError != nullptr) {
-                    *outError = "Unaligned 24-bit WAV data chunk";
-                }
-                return false;
-            }
-            const std::size_t count = dataChunk.size() / 3u;
-            floatSamples.resize(count);
-            for (std::size_t i = 0; i < count; ++i) {
-                std::uint32_t u = static_cast<std::uint32_t>(dataChunk[i * 3]) |
-                                  (static_cast<std::uint32_t>(dataChunk[i * 3 + 1]) << 8u) |
-                                  (static_cast<std::uint32_t>(dataChunk[i * 3 + 2]) << 16u);
-                if ((u & 0x800000u) != 0u) {
-                    u |= 0xFF000000u;
-                }
-                const auto v = static_cast<std::int32_t>(u);
-                floatSamples[i] = static_cast<float>(v) / 8388608.0f;
-            }
-        } else if (bitsPerSample == 32u) {
-            if ((dataChunk.size() % 4u) != 0u) {
-                return false;
-            }
-            const std::size_t count = dataChunk.size() / 4u;
-            floatSamples.resize(count);
-            BinaryReader dr(dataChunk);
-            for (std::size_t i = 0; i < count; ++i) {
-                std::int32_t s = 0;
-                dr.readI32(s);
-                floatSamples[i] = static_cast<float>(static_cast<double>(s) / 2147483648.0);
-            }
-        } else {
-            if (outError != nullptr) {
-                *outError = "Unsupported PCM bit depth in WAV: " + std::to_string(bitsPerSample);
-            }
-            return false;
-        }
-    } else if (audioFormat == 3u && bitsPerSample == 32u) {
-        // IEEE 32-bit float
-        if ((dataChunk.size() % 4u) != 0u) {
-            return false;
-        }
-        const std::size_t count = dataChunk.size() / 4u;
-        floatSamples.resize(count);
-        BinaryReader dr(dataChunk);
-        for (std::size_t i = 0; i < count; ++i) {
-            float f = 0.0f;
-            if (!dr.readF32(f)) {
-                if (outError != nullptr) {
-                    *outError = "Non-finite float sample in WAV";
-                }
-                return false;
-            }
-            floatSamples[i] = std::clamp(f, -1.0f, 1.0f);
-        }
-    } else {
-        if (outError != nullptr) {
-            *outError = "Unsupported WAV format tag " + std::to_string(audioFormat);
-        }
-        return false;
-    }
-
-    if ((floatSamples.size() % numChannels) != 0u) {
-        if (outError != nullptr) {
-            *outError = "WAV sample count is not a multiple of channel count";
-        }
-        return false;
-    }
-
-    float peak = 0.0f;
-    for (const float s : floatSamples) {
-        peak = std::max(peak, std::abs(s));
-    }
-
-    const float gain = (normalize && peak > 1e-5f) ? (0.98f / peak) : 1.0f;
-    if (normalize && peak > 1e-5f) {
-        peak = std::min(1.0f, peak * gain);
-    }
-
-    CookedAudioData cooked{};
-    cooked.guid = guid;
-    cooked.name = std::move(name);
-    cooked.sampleRate = sampleRate;
-    cooked.channels = numChannels;
-    cooked.bitsPerSample = 16;
-    cooked.stream = stream;
-    cooked.loop = loop;
-    cooked.peakAmplitude = peak;
-    cooked.samples.resize(floatSamples.size());
-    for (std::size_t i = 0; i < floatSamples.size(); ++i) {
-        const float scaled = std::clamp(floatSamples[i] * gain, -1.0f, 1.0f);
-        const long quantized = std::lround(scaled * 32767.0f);
-        cooked.samples[i] = static_cast<std::int16_t>(std::clamp<long>(quantized, -32768L, 32767L));
-    }
-    const double frames = static_cast<double>(cooked.frameCount());
-    cooked.durationSeconds = static_cast<float>(frames / static_cast<double>(sampleRate));
-
-    outAudio = std::move(cooked);
-    return true;
-}
-
-std::vector<std::uint8_t> encodePcm16ToWav(std::uint32_t sampleRate, std::uint16_t channels,
-                                           std::span<const std::int16_t> pcmSamples,
-                                           std::string_view optionalListTag)
-{
-    const std::uint32_t dataBytes = static_cast<std::uint32_t>(pcmSamples.size() * 2u);
-    const std::uint32_t listPayloadBytes =
-        optionalListTag.empty() ? 0u : static_cast<std::uint32_t>(optionalListTag.size());
-    const std::uint32_t listPadded = listPayloadBytes + (listPayloadBytes & 1u);
-    const std::uint32_t listChunkTotal = optionalListTag.empty() ? 0u : (8u + listPadded);
-    const std::uint32_t riffChunkSize = 4u + (8u + 16u) + listChunkTotal + (8u + dataBytes);
-
-    BinaryWriter w;
-    w.reserve(8u + riffChunkSize);
-    w.writeBytes("RIFF", 4);
-    w.writeU32(riffChunkSize);
-    w.writeBytes("WAVE", 4);
-
-    w.writeBytes("fmt ", 4);
-    w.writeU32(16u);
-    w.writeU16(1u); // PCM
-    w.writeU16(channels);
-    w.writeU32(sampleRate);
-    w.writeU32(sampleRate * channels * 2u);
-    w.writeU16(static_cast<std::uint16_t>(channels * 2u));
-    w.writeU16(16u);
-
-    if (!optionalListTag.empty()) {
-        w.writeBytes("JUNK", 4);
-        w.writeU32(listPayloadBytes);
-        w.writeBytes(optionalListTag.data(), optionalListTag.size());
-        if ((listPayloadBytes & 1u) != 0u) {
-            w.writeU8(0u);
-        }
-    }
-
-    w.writeBytes("data", 4);
-    w.writeU32(dataBytes);
-    for (const std::int16_t s : pcmSamples) {
-        w.writeU16(static_cast<std::uint16_t>(s));
-    }
-    return w.take();
-}
-
 // ===========================================================================
 // 6. Cooked Scene (.gescene)
 // ===========================================================================
@@ -1810,7 +1873,21 @@ std::vector<std::uint8_t> CookedSceneData::serialize() const
         w.writeGuid(n.audioGuid);
         w.writeU8(n.castsShadows ? 1u : 0u);
         w.writeU8(n.visible ? 1u : 0u);
+
+        // Schema 2 (M4-06) node authoring data, appended so the schema-1
+        // prefix of every node record is unchanged.
+        writeComponentList(w, n.components);
+        w.writeGuid(n.prefabGuid);
+        w.writeI32(n.collisionShapeIndex);
+        w.writeU8(n.navArea);
+        w.writeU32(n.navAreaId);
+        w.writeU8(n.editorOnly ? 1u : 0u);
     }
+
+    // Schema 2 (M4-06) scene-level bake output.
+    writeCollisionShapes(w, collisionShapes);
+    writeNavSource(w, navSource);
+    writeProvenance(w, bakeProvenance);
 
     const std::vector<std::uint8_t> payload = w.take();
     return packCookedBinaryEnvelope(AssetType::Scene, kCookedSceneSchemaVersion, guid, payload);
@@ -1824,16 +1901,21 @@ bool CookedSceneData::deserialize(std::span<const std::uint8_t> fileBytes, Cooke
     if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
         return false;
     }
-    if (hdr.assetType != AssetType::Scene || hdr.schemaVersion != kCookedSceneSchemaVersion) {
+    if (hdr.assetType != AssetType::Scene ||
+        hdr.schemaVersion < kOldestReadableSceneSchemaVersion ||
+        hdr.schemaVersion > kCookedSceneSchemaVersion) {
         if (outError != nullptr) {
-            *outError = "Incompatible Scene asset type or schema version";
+            *outError = "Incompatible Scene asset type or schema version " +
+                        std::to_string(hdr.schemaVersion);
         }
         return false;
     }
+    const bool schema2 = hdr.schemaVersion >= 2u;
 
     BinaryReader r(payload);
     CookedSceneData data{};
     data.guid = hdr.guid;
+    data.sourceSchemaVersion = hdr.schemaVersion;
     if (!r.readString(data.name) || !r.readVec3(data.boundsMin) || !r.readVec3(data.boundsMax)) {
         if (outError != nullptr) {
             *outError = "Malformed CookedSceneData header";
@@ -1941,8 +2023,55 @@ bool CookedSceneData::deserialize(std::span<const std::uint8_t> fileBytes, Cooke
             !r.readU8(vis)) {
             return false;
         }
+        if (n.lightIndex < -1 || n.lightIndex >= static_cast<std::int32_t>(lightCount) ||
+            n.embeddedMeshIndex < -1 ||
+            n.embeddedMeshIndex >= static_cast<std::int32_t>(meshCount)) {
+            if (outError != nullptr) {
+                *outError = "Out-of-bounds light or mesh index in CookedSceneNode";
+            }
+            return false;
+        }
+        for (const std::uint32_t mi : n.embeddedMaterialIndices) {
+            if (mi >= matCount) {
+                if (outError != nullptr) {
+                    *outError = "Out-of-bounds material index in CookedSceneNode";
+                }
+                return false;
+            }
+        }
         n.castsShadows = (cs != 0u);
         n.visible = (vis != 0u);
+        if (schema2) {
+            std::uint8_t editorOnly = 0;
+            if (!readComponentList(r, n.components) || !r.readGuid(n.prefabGuid) ||
+                !r.readI32(n.collisionShapeIndex) || n.collisionShapeIndex < -1 ||
+                !r.readU8(n.navArea) || n.navArea > 2u || !r.readU32(n.navAreaId) ||
+                !r.readU8(editorOnly) || editorOnly > 1u) {
+                if (outError != nullptr) {
+                    *outError = "Malformed schema-2 node authoring data";
+                }
+                return false;
+            }
+            n.editorOnly = editorOnly != 0u;
+        }
+    }
+
+    if (schema2) {
+        if (!readCollisionShapes(r, data.collisionShapes) || !readNavSource(r, data.navSource) ||
+            !readProvenance(r, data.bakeProvenance)) {
+            if (outError != nullptr) {
+                *outError = "Malformed schema-2 collision/nav bake data";
+            }
+            return false;
+        }
+        for (const CookedSceneNode& n : data.nodes) {
+            if (n.collisionShapeIndex >= static_cast<std::int32_t>(data.collisionShapes.size())) {
+                if (outError != nullptr) {
+                    *outError = "Out-of-bounds collision shape index in CookedSceneNode";
+                }
+                return false;
+            }
+        }
     }
 
     if (r.remaining() != 0) {
@@ -1952,6 +2081,113 @@ bool CookedSceneData::deserialize(std::span<const std::uint8_t> fileBytes, Cooke
         return false;
     }
 
+    outData = std::move(data);
+    return true;
+}
+
+// ===========================================================================
+// 7. Cooked Prefab (.geprefab) and Level (.gelevel)
+// ===========================================================================
+
+std::vector<std::uint8_t> CookedPrefabData::serialize() const
+{
+    BinaryWriter w;
+    w.writeString(name);
+    writeEntityTable(w, entities);
+    writeGuidList(w, dependencies);
+    const std::vector<std::uint8_t> payload = w.take();
+    return packCookedBinaryEnvelope(AssetType::Prefab, kCookedPrefabSchemaVersion, guid, payload);
+}
+
+bool CookedPrefabData::deserialize(std::span<const std::uint8_t> fileBytes,
+                                   CookedPrefabData& outData, std::string* outError,
+                                   bool verifyPayloadHash)
+{
+    CookedBinaryHeader hdr{};
+    std::span<const std::uint8_t> payload{};
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
+        return false;
+    }
+    if (hdr.assetType != AssetType::Prefab || hdr.schemaVersion != kCookedPrefabSchemaVersion) {
+        if (outError != nullptr) {
+            *outError = "Incompatible Prefab asset type or schema version " +
+                        std::to_string(hdr.schemaVersion);
+        }
+        return false;
+    }
+    BinaryReader r(payload);
+    CookedPrefabData data{};
+    data.guid = hdr.guid;
+    if (!r.readString(data.name) || !readEntityTable(r, data.entities, outError) ||
+        !readGuidList(r, data.dependencies)) {
+        if (outError != nullptr && outError->empty()) {
+            *outError = "Malformed CookedPrefabData";
+        }
+        return false;
+    }
+    if (data.entities.empty() || data.entities.front().parentIndex != -1 ||
+        std::any_of(data.entities.begin() + 1, data.entities.end(),
+                    [](const CookedEntityRecord& e) { return e.parentIndex < 0; })) {
+        if (outError != nullptr) {
+            *outError = "A cooked prefab needs exactly one root, stored first";
+        }
+        return false;
+    }
+    if (r.remaining() != 0) {
+        if (outError != nullptr) {
+            *outError = "Trailing unexpected bytes in CookedPrefabData";
+        }
+        return false;
+    }
+    outData = std::move(data);
+    return true;
+}
+
+std::vector<std::uint8_t> CookedLevelData::serialize() const
+{
+    BinaryWriter w;
+    w.writeString(name);
+    writeEntityTable(w, entities);
+    writeGuidList(w, dependencies);
+    writeCollisionShapes(w, collisionShapes);
+    writeNavSource(w, navSource);
+    writeProvenance(w, bakeProvenance);
+    const std::vector<std::uint8_t> payload = w.take();
+    return packCookedBinaryEnvelope(AssetType::Level, kCookedLevelSchemaVersion, guid, payload);
+}
+
+bool CookedLevelData::deserialize(std::span<const std::uint8_t> fileBytes, CookedLevelData& outData,
+                                  std::string* outError, bool verifyPayloadHash)
+{
+    CookedBinaryHeader hdr{};
+    std::span<const std::uint8_t> payload{};
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
+        return false;
+    }
+    if (hdr.assetType != AssetType::Level || hdr.schemaVersion != kCookedLevelSchemaVersion) {
+        if (outError != nullptr) {
+            *outError = "Incompatible Level asset type or schema version " +
+                        std::to_string(hdr.schemaVersion);
+        }
+        return false;
+    }
+    BinaryReader r(payload);
+    CookedLevelData data{};
+    data.guid = hdr.guid;
+    if (!r.readString(data.name) || !readEntityTable(r, data.entities, outError) ||
+        !readGuidList(r, data.dependencies) || !readCollisionShapes(r, data.collisionShapes) ||
+        !readNavSource(r, data.navSource) || !readProvenance(r, data.bakeProvenance)) {
+        if (outError != nullptr && outError->empty()) {
+            *outError = "Malformed CookedLevelData";
+        }
+        return false;
+    }
+    if (r.remaining() != 0) {
+        if (outError != nullptr) {
+            *outError = "Trailing unexpected bytes in CookedLevelData";
+        }
+        return false;
+    }
     outData = std::move(data);
     return true;
 }
@@ -2148,6 +2384,11 @@ createRuntimeSceneAssetFromCooked(rhi::IDevice& device, const CookedSceneData& c
         auto runtimeMesh = createRuntimeMeshFromCooked(device, cooked.embeddedMeshes[mi]);
         if (runtimeMesh && runtimeMesh->lodCount() > 0) {
             for (const auto& sm : runtimeMesh->lod(0).subMeshes) {
+                // Bind only materials the asset has; the renderer falls back for
+                // anything past the table, so it never needs to be padded out.
+                if (sm.materialIndex >= asset->materials.size()) {
+                    continue;
+                }
                 if (sm.materialIndex >= asset->meshMaterialBindings[mi].size()) {
                     asset->meshMaterialBindings[mi].resize(sm.materialIndex + 1u, fallbackMat);
                 }
@@ -2187,6 +2428,22 @@ createRuntimeSceneAssetFromCooked(rhi::IDevice& device, const CookedSceneData& c
         nt.lightIndex = cn.lightIndex;
         asset->nodes.push_back(std::move(nt));
     }
+
+    // M4-06: keep the node authoring data (components, colliders, nav, prefab
+    // spawns) on the CPU without the vertex/texel payloads already on the GPU.
+    auto authoring = std::make_shared<CookedSceneData>();
+    authoring->guid = cooked.guid;
+    authoring->name = cooked.name;
+    authoring->boundsMin = cooked.boundsMin;
+    authoring->boundsMax = cooked.boundsMax;
+    authoring->lights = cooked.lights;
+    authoring->nodes = cooked.nodes;
+    authoring->collisionShapes = cooked.collisionShapes;
+    authoring->navSource = cooked.navSource;
+    authoring->bakeProvenance = cooked.bakeProvenance;
+    authoring->sourceSchemaVersion = cooked.sourceSchemaVersion;
+    asset->authoring = std::move(authoring);
+    asset->sourceGuid = cooked.guid;
 
     return asset;
 }

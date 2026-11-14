@@ -65,6 +65,8 @@ struct ImGuiLayer::Impl {
 
     std::unordered_map<int, std::shared_ptr<rhi::ITexture>> managedTextures;
     std::unordered_map<std::uint32_t, rhi::ITexture*> texByNativeHandle;
+    std::unordered_map<std::uint32_t, std::shared_ptr<rhi::ITexture>> userTextures;
+    std::string iniFilename;
     std::shared_ptr<rhi::ISampler> fontSampler;
     std::shared_ptr<ShaderVariant> shader;
     std::shared_ptr<rhi::IPipeline> pipeline;
@@ -78,14 +80,22 @@ struct ImGuiLayer::Impl {
     std::size_t historyOffset = 0;
     float lastDeltaMs = 16.67f;
 
-    Impl(rhi::IDevice& dev, ShaderSystem& shaders, Window* window) : device(dev)
+    Impl(rhi::IDevice& dev, ShaderSystem& shaders, Window* window, const ImGuiLayerOptions& options)
+        : device(dev), iniFilename(options.iniFilename)
     {
         IMGUI_CHECKVERSION();
         context = ImGui::CreateContext();
         ImGui::SetCurrentContext(context);
 
         ImGuiIO& io = ImGui::GetIO();
-        io.IniFilename = nullptr; // do not litter working directory with imgui.ini
+        // No imgui.ini in the working directory unless a tool asks for one.
+        io.IniFilename = iniFilename.empty() ? nullptr : iniFilename.c_str();
+        if (options.docking) {
+            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        }
+        if (options.keyboardNav) {
+            io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        }
         io.BackendRendererName = "ge_rhi_gl46";
         const unsigned int flags =
             static_cast<unsigned int>(io.BackendFlags) |
@@ -223,9 +233,42 @@ struct ImGuiLayer::Impl {
     }
 };
 
-ImGuiLayer::ImGuiLayer(rhi::IDevice& device, ShaderSystem& shaders, Window* window)
-    : m_impl(std::make_unique<Impl>(device, shaders, window))
+ImGuiLayer::ImGuiLayer(rhi::IDevice& device, ShaderSystem& shaders, Window* window,
+                       const ImGuiLayerOptions& options)
+    : m_impl(std::make_unique<Impl>(device, shaders, window, options))
 {
+}
+
+std::uint64_t ImGuiLayer::textureId(const std::shared_ptr<rhi::ITexture>& texture)
+{
+    if (!texture) {
+        return 0;
+    }
+    const std::uint32_t handle = texture->nativeHandle();
+    m_impl->userTextures[handle] = texture;
+    m_impl->texByNativeHandle[handle] = texture.get();
+    return handle;
+}
+
+void ImGuiLayer::releaseTexture(const std::shared_ptr<rhi::ITexture>& texture)
+{
+    if (!texture) {
+        return;
+    }
+    const std::uint32_t handle = texture->nativeHandle();
+    if (m_impl->userTextures.erase(handle) != 0u) {
+        m_impl->texByNativeHandle.erase(handle);
+    }
+}
+
+void* ImGuiLayer::context() const noexcept
+{
+    return m_impl->context;
+}
+
+void ImGuiLayer::makeCurrent() const
+{
+    ImGui::SetCurrentContext(m_impl->context);
 }
 
 ImGuiLayer::~ImGuiLayer() = default;

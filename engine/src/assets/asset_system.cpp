@@ -3,12 +3,6 @@
 
 #include "core/asset_path.h"
 #include "core/log.h"
-#include "resources/tga_decoder.h"
-
-#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
-#include <basisu_transcoder.h>
-#include <stb_image.h>
-#endif
 
 #include <algorithm>
 #include <array>
@@ -118,81 +112,6 @@ void completeControlBlock(const std::shared_ptr<detail::AssetControlBlock<T>>& c
     cb->revision.fetch_add(1u, std::memory_order_acq_rel);
     cb->state.store(AssetState::Ready, std::memory_order_release);
 }
-
-#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
-void ensureBasisInit()
-{
-    static std::once_flag s_once;
-    std::call_once(s_once, []() { basist::basisu_transcoder_init(); });
-}
-
-// Pure-CPU KTX2 decode on worker thread producing a `CookedTextureData` mip chain
-// so main-thread GPU upload never runs Basis decompression on the render thread.
-bool decodeKtx2CpuOnly(const std::uint8_t* data, std::size_t byteSize,
-                       render::TextureColorSpace colorSpace, bool supportsBC7, bool supportsBC5,
-                       const std::string& debugName, CookedTextureData& outCooked,
-                       std::string* outError)
-{
-    ensureBasisInit();
-    basist::ktx2_transcoder transcoder;
-    if (!transcoder.init(data, static_cast<std::uint32_t>(byteSize)) ||
-        !transcoder.start_transcoding()) {
-        if (outError != nullptr) {
-            *outError = "Invalid or unsupported KTX2 stream";
-        }
-        return false;
-    }
-
-    const std::uint32_t w = std::max(1u, transcoder.get_width());
-    const std::uint32_t h = std::max(1u, transcoder.get_height());
-    const std::uint32_t levels = std::max(1u, transcoder.get_levels());
-
-    basist::transcoder_texture_format basisFmt = basist::transcoder_texture_format::cTFRGBA32;
-    rhi::TextureFormat rhiFmt = (colorSpace == render::TextureColorSpace::SrgbColor)
-                                    ? rhi::TextureFormat::SRGB8_ALPHA8
-                                    : rhi::TextureFormat::RGBA8_UNORM;
-    bool compressed = false;
-
-    if (colorSpace == render::TextureColorSpace::LinearNormalMap && supportsBC5) {
-        basisFmt = basist::transcoder_texture_format::cTFBC5_RG;
-        rhiFmt = rhi::TextureFormat::BC5_UNORM;
-        compressed = true;
-    } else if (colorSpace != render::TextureColorSpace::LinearNormalMap && supportsBC7) {
-        basisFmt = basist::transcoder_texture_format::cTFBC7_RGBA;
-        rhiFmt = (colorSpace == render::TextureColorSpace::SrgbColor)
-                     ? rhi::TextureFormat::BC7_SRGB
-                     : rhi::TextureFormat::BC7_UNORM;
-        compressed = true;
-    }
-
-    outCooked.name = debugName;
-    outCooked.format = rhiFmt;
-    outCooked.baseWidth = w;
-    outCooked.baseHeight = h;
-    outCooked.mips.clear();
-    outCooked.mips.reserve(levels);
-
-    for (std::uint32_t level = 0; level < levels; ++level) {
-        basist::ktx2_image_level_info info{};
-        if (!transcoder.get_image_level_info(info, level, 0u, 0u)) {
-            return false;
-        }
-        CookedTextureMip mip{};
-        mip.width = info.m_orig_width;
-        mip.height = info.m_orig_height;
-        const std::size_t count =
-            compressed ? static_cast<std::size_t>(info.m_total_blocks)
-                       : (static_cast<std::size_t>(info.m_orig_width) * info.m_orig_height);
-        const std::size_t elemBytes = compressed ? 16u : 4u;
-        mip.bytes.resize(count * elemBytes);
-        if (!transcoder.transcode_image_level(level, 0u, 0u, mip.bytes.data(),
-                                              static_cast<std::uint32_t>(count), basisFmt)) {
-        }
-        outCooked.mips.push_back(std::move(mip));
-    }
-    return true;
-}
-#endif
 
 } // namespace
 
@@ -535,6 +454,9 @@ void AssetSystem::waitForAllAsyncLoads()
 std::size_t AssetSystem::collectGarbageLocked()
 {
     std::size_t evicted = purgeZeroRefEntries(m_audios);
+    evicted += purgeZeroRefEntries(m_prefabs);
+    evicted += purgeZeroRefEntries(m_levels);
+    evicted += purgeZeroRefEntries(m_modelData);
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     evicted += purgeZeroRefEntries(m_meshes);
     evicted += purgeZeroRefEntries(m_textures);
@@ -566,59 +488,73 @@ bool AssetSystem::makeRoomLocked(std::size_t capacity)
 #endif
 
 // ===========================================================================
-// Audio Loaders (Headless + Full)
+// CPU-only cooked assets: audio, prefabs, levels, model data (headless + full)
 // ===========================================================================
+//
+// D-12 / M4-07: only cooked GECK binaries are loaded. A path that is not in the
+// cook cache, a mounted pak, or an explicit cooked file under AssetRoot fails
+// instead of falling back to parsing source formats (WAV, glTF, ...).
 
-AudioHandle AssetSystem::requestAudioAsync(const AssetGuid& guid)
+bool AssetSystem::makeCpuRoomLocked(std::size_t currentSize)
+{
+    if (currentSize >= kMaxResidentAssets) {
+        collectGarbageLocked();
+        return false; // caller re-checks its own table size
+    }
+    return true;
+}
+
+template <typename T>
+AssetHandle<T> AssetSystem::requestCpuAssetByGuid(CpuTable<T>& table, const AssetGuid& guid,
+                                                  AssetType type)
 {
     const std::string key = "guid:" + guid.toString();
-    std::shared_ptr<detail::AssetControlBlock<CookedAudioData>> cb;
+    std::shared_ptr<detail::AssetControlBlock<T>> cb;
     {
         std::lock_guard<std::mutex> lock(m_tableMutex);
-        if (const auto it = m_audios.find(key); it != m_audios.end()) {
-            return AudioHandle(it->second);
+        if (const auto it = table.find(key); it != table.end()) {
+            return AssetHandle<T>(it->second);
         }
-        if (m_audios.size() >= kMaxResidentAssets) {
-            collectGarbageLocked();
-            if (m_audios.size() >= kMaxResidentAssets) {
-                GE_LOG_ERROR("AssetSystem: audio cache limit reached");
-                return AudioHandle{};
-            }
+        if (!makeCpuRoomLocked(table.size()) && table.size() >= kMaxResidentAssets) {
+            GE_LOG_ERROR("AssetSystem: " << assetTypeToString(type) << " cache limit reached");
+            return AssetHandle<T>{};
         }
-        cb = std::make_shared<detail::AssetControlBlock<CookedAudioData>>();
+        cb = std::make_shared<detail::AssetControlBlock<T>>();
         cb->guid = guid;
         cb->cacheKey = key;
         cb->state.store(AssetState::Queued, std::memory_order_release);
-        m_audios[key] = cb;
+        table[key] = cb;
     }
 
-    AudioHandle handle(cb);
-    scheduleWorkerJob([this, cb, guid]() {
+    AssetHandle<T> handle(cb);
+    scheduleWorkerJob([this, cb, guid, type]() {
         cb->state.store(AssetState::LoadingCpu, std::memory_order_release);
         std::vector<std::uint8_t> bytes;
         std::filesystem::path watched;
         std::string logicalPath;
         std::string err;
         bool verified = false;
-        if (!readCookedBytesByGuid(guid, AssetType::Audio, bytes, &watched, &logicalPath, &err,
-                                   &verified)) {
+        if (!readCookedBytesByGuid(guid, type, bytes, &watched, &logicalPath, &err, &verified)) {
             failControlBlock(cb, err);
             return;
         }
-        auto audio = std::make_shared<CookedAudioData>();
-        if (!CookedAudioData::deserialize(bytes, *audio, &err, !verified)) {
-            failControlBlock(cb, "Cooked audio rejected: " + err);
+        auto data = std::make_shared<T>();
+        if (!T::deserialize(bytes, *data, &err, !verified)) {
+            failControlBlock(cb, std::string("Cooked ") + std::string(assetTypeToString(type)) +
+                                     " rejected: " + err);
             return;
         }
         Sha256Digest sha{};
         std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
         cb->logicalPath = logicalPath;
-        completeControlBlock(cb, std::move(audio), sha, watched);
+        completeControlBlock(cb, std::move(data), sha, watched);
     });
     return handle;
 }
 
-AudioHandle AssetSystem::requestAudioAsync(const std::string& path)
+template <typename T>
+AssetHandle<T> AssetSystem::requestCpuAssetByPath(CpuTable<T>& table, const std::string& path,
+                                                  AssetType type)
 {
     const std::string norm = AssetDatabase::normalizeLogicalPath(path);
     AssetGuid mappedGuid{};
@@ -626,7 +562,7 @@ AudioHandle AssetSystem::requestAudioAsync(const std::string& path)
         std::lock_guard<std::mutex> mlock(m_mountMutex);
         if (!m_cookCache.cacheRoot().empty()) {
             if (const CookCacheEntry* e = m_cookCache.findByLogicalPath(norm)) {
-                if (e->assetType == AssetType::Audio) {
+                if (e->assetType == type) {
                     mappedGuid = e->guid;
                 }
             }
@@ -634,7 +570,7 @@ AudioHandle AssetSystem::requestAudioAsync(const std::string& path)
         if (!mappedGuid.valid()) {
             for (auto it = m_paks.rbegin(); it != m_paks.rend(); ++it) {
                 if (const PakEntryInfo* info = (*it)->findByLogicalPath(norm)) {
-                    if (info->assetType == AssetType::Audio) {
+                    if (info->assetType == type) {
                         mappedGuid = info->guid;
                         break;
                     }
@@ -643,66 +579,60 @@ AudioHandle AssetSystem::requestAudioAsync(const std::string& path)
         }
     }
     if (mappedGuid.valid()) {
-        return requestAudioAsync(mappedGuid);
+        return requestCpuAssetByGuid(table, mappedGuid, type);
     }
 
     const std::string key = "path:" + norm;
-    std::shared_ptr<detail::AssetControlBlock<CookedAudioData>> cb;
+    std::shared_ptr<detail::AssetControlBlock<T>> cb;
     {
         std::lock_guard<std::mutex> lock(m_tableMutex);
-        if (const auto it = m_audios.find(key); it != m_audios.end()) {
-            return AudioHandle(it->second);
+        if (const auto it = table.find(key); it != table.end()) {
+            return AssetHandle<T>(it->second);
         }
-        if (m_audios.size() >= kMaxResidentAssets) {
-            collectGarbageLocked();
-            if (m_audios.size() >= kMaxResidentAssets) {
-                return AudioHandle{};
-            }
+        if (!makeCpuRoomLocked(table.size()) && table.size() >= kMaxResidentAssets) {
+            return AssetHandle<T>{};
         }
-        cb = std::make_shared<detail::AssetControlBlock<CookedAudioData>>();
+        cb = std::make_shared<detail::AssetControlBlock<T>>();
         cb->logicalPath = norm;
         cb->cacheKey = key;
         cb->state.store(AssetState::Queued, std::memory_order_release);
-        m_audios[key] = cb;
+        table[key] = cb;
     }
 
-    AudioHandle handle(cb);
-    scheduleWorkerJob([this, cb, path]() {
+    AssetHandle<T> handle(cb);
+    scheduleWorkerJob([this, cb, path, type]() {
         cb->state.store(AssetState::LoadingCpu, std::memory_order_release);
         std::vector<std::uint8_t> bytes;
         AssetGuid guid{};
         std::filesystem::path watched;
         std::string err;
         bool verified = false;
-        if (readCookedBytesByPath(path, AssetType::Audio, bytes, &guid, &watched, &err,
-                                  &verified)) {
-            auto audio = std::make_shared<CookedAudioData>();
-            if (!CookedAudioData::deserialize(bytes, *audio, &err, !verified)) {
-                failControlBlock(cb, "Cooked audio rejected: " + err);
-                return;
-            }
-            Sha256Digest sha{};
-            std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
-            cb->guid = audio->guid;
-            completeControlBlock(cb, std::move(audio), sha, watched);
+        if (!readCookedBytesByPath(path, type, bytes, &guid, &watched, &err, &verified)) {
+            failControlBlock(cb, err);
             return;
         }
-
-        std::filesystem::path resolved;
-        if (!AssetRoot::resolve(path, resolved) ||
-            !readFileBounded(resolved, kMaxCookedAssetBytes, bytes)) {
-            failControlBlock(cb, "Audio load failed: " + path);
+        auto data = std::make_shared<T>();
+        if (!T::deserialize(bytes, *data, &err, !verified)) {
+            failControlBlock(cb, std::string("Cooked ") + std::string(assetTypeToString(type)) +
+                                     " rejected: " + err);
             return;
         }
-        auto audio = std::make_shared<CookedAudioData>();
-        if (!decodeWavToCookedAudio(bytes, AssetGuid::fromPathDeterministic(path), path, false,
-                                    false, false, *audio, &err)) {
-            failControlBlock(cb, "WAV decode failed (" + err + "): " + path);
-            return;
-        }
-        completeControlBlock(cb, std::move(audio));
+        Sha256Digest sha{};
+        std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
+        cb->guid = data->guid;
+        completeControlBlock(cb, std::move(data), sha, watched);
     });
     return handle;
+}
+
+AudioHandle AssetSystem::requestAudioAsync(const AssetGuid& guid)
+{
+    return requestCpuAssetByGuid(m_audios, guid, AssetType::Audio);
+}
+
+AudioHandle AssetSystem::requestAudioAsync(const std::string& path)
+{
+    return requestCpuAssetByPath(m_audios, path, AssetType::Audio);
 }
 
 AudioHandle AssetSystem::loadAudio(const AssetGuid& guid)
@@ -717,6 +647,141 @@ AudioHandle AssetSystem::loadAudio(const std::string& path)
     AudioHandle h = requestAudioAsync(path);
     waitForAllAsyncLoads();
     return h;
+}
+
+PrefabHandle AssetSystem::requestPrefabAsync(const AssetGuid& guid)
+{
+    return requestCpuAssetByGuid(m_prefabs, guid, AssetType::Prefab);
+}
+
+PrefabHandle AssetSystem::requestPrefabAsync(const std::string& path)
+{
+    return requestCpuAssetByPath(m_prefabs, path, AssetType::Prefab);
+}
+
+PrefabHandle AssetSystem::loadPrefab(const AssetGuid& guid)
+{
+    PrefabHandle h = requestPrefabAsync(guid);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+PrefabHandle AssetSystem::loadPrefab(const std::string& path)
+{
+    PrefabHandle h = requestPrefabAsync(path);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+LevelHandle AssetSystem::requestLevelAsync(const AssetGuid& guid)
+{
+    return requestCpuAssetByGuid(m_levels, guid, AssetType::Level);
+}
+
+LevelHandle AssetSystem::requestLevelAsync(const std::string& path)
+{
+    return requestCpuAssetByPath(m_levels, path, AssetType::Level);
+}
+
+LevelHandle AssetSystem::loadLevel(const AssetGuid& guid)
+{
+    LevelHandle h = requestLevelAsync(guid);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+LevelHandle AssetSystem::loadLevel(const std::string& path)
+{
+    LevelHandle h = requestLevelAsync(path);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+ModelDataHandle AssetSystem::requestModelDataAsync(const AssetGuid& guid)
+{
+    return requestCpuAssetByGuid(m_modelData, guid, AssetType::Scene);
+}
+
+ModelDataHandle AssetSystem::requestModelDataAsync(const std::string& path)
+{
+    return requestCpuAssetByPath(m_modelData, path, AssetType::Scene);
+}
+
+ModelDataHandle AssetSystem::loadModelData(const AssetGuid& guid)
+{
+    ModelDataHandle h = requestModelDataAsync(guid);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+ModelDataHandle AssetSystem::loadModelData(const std::string& path)
+{
+    ModelDataHandle h = requestModelDataAsync(path);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+template <typename T>
+std::size_t AssetSystem::hotReloadCpuTable(CpuTable<T>& table)
+{
+    std::vector<std::shared_ptr<detail::AssetControlBlock<T>>> slots;
+    {
+        std::lock_guard<std::mutex> lock(m_tableMutex);
+        for (const auto& [k, cb] : table) {
+            (void)k;
+            if (cb->handleRefCount.load(std::memory_order_acquire) > 0u &&
+                cb->state.load(std::memory_order_acquire) == AssetState::Ready) {
+                slots.push_back(cb);
+            }
+        }
+    }
+    std::size_t reloaded = 0;
+    for (const auto& cb : slots) {
+        std::filesystem::path watched;
+        std::filesystem::file_time_type prevTime{};
+        Sha256Digest prevSha{};
+        {
+            std::lock_guard<std::mutex> rlock(cb->mutex);
+            watched = cb->watchedCookedPath;
+            prevTime = cb->watchedWriteTime;
+            prevSha = cb->lastPayloadSha256;
+        }
+        if (watched.empty()) {
+            continue;
+        }
+        (void)prevTime;
+        // Compare the payload digest in the 68-byte header first, so neither
+        // coarse mtime granularity nor an untouched file costs a full read.
+        {
+            std::ifstream hdrStream(watched, std::ios::binary);
+            std::array<std::uint8_t, kCookedBinaryHeaderSize> hdrBuf{};
+            hdrStream.read(reinterpret_cast<char*>(hdrBuf.data()), kCookedBinaryHeaderSize);
+            if (!hdrStream ||
+                hdrStream.gcount() != static_cast<std::streamsize>(kCookedBinaryHeaderSize)) {
+                continue;
+            }
+            Sha256Digest diskSha{};
+            std::memcpy(diskSha.bytes.data(), hdrBuf.data() + 36u, 32u);
+            if (diskSha == prevSha) {
+                continue;
+            }
+        }
+        std::vector<std::uint8_t> bytes;
+        if (!readFileBounded(watched, kMaxCookedAssetBytes, bytes)) {
+            continue;
+        }
+        CookedBinaryHeader hdr{};
+        std::span<const std::uint8_t> payload{};
+        if (!unpackCookedBinaryEnvelope(bytes, hdr, payload) || hdr.payloadSha256 == prevSha) {
+            continue; // unchanged, or a partially written file
+        }
+        auto data = std::make_shared<T>();
+        if (T::deserialize(bytes, *data)) {
+            completeControlBlock(cb, std::move(data), hdr.payloadSha256, watched);
+            ++reloaded;
+        }
+    }
+    return reloaded;
 }
 
 // ===========================================================================
@@ -976,11 +1041,8 @@ TextureHandle AssetSystem::requestTextureAsync(const std::string& path,
         m_textures[key] = cb;
     }
 
-    const bool supportsBC7 = m_device.capabilities().supportsBC7;
-    const bool supportsBC5 = m_device.capabilities().supportsBC5;
-
     TextureHandle handle(cb);
-    scheduleWorkerJob([this, cb, path, colorSpace, supportsBC7, supportsBC5]() {
+    scheduleWorkerJob([this, cb, path, colorSpace]() {
         cb->state.store(AssetState::LoadingCpu, std::memory_order_release);
 
         // 1. Check explicit `.getex` inside AssetRoot
@@ -1015,111 +1077,11 @@ TextureHandle AssetSystem::requestTextureAsync(const std::string& path,
             return;
         }
 
-        // 2. Fallback: loose AssetRoot file decoded on worker thread (TGA / KTX2 / PNG / JPG)
-        std::filesystem::path resolved;
-        if (!AssetRoot::resolve(path, resolved)) {
-            failControlBlock(cb, "Invalid or escaping texture path: " + path);
-            return;
-        }
-        std::vector<std::uint8_t> rawBytes;
-        if (!readFileBounded(resolved, kMaxTextureFileBytes, rawBytes)) {
-            failControlBlock(cb, "Failed reading texture file: " + path);
-            return;
-        }
-
-        const std::string ext = lowercaseExt(resolved);
-        if (ext == ".tga") {
-            auto tga = std::make_shared<TgaImage>();
-            std::string tgaErr;
-            if (!decodeTga(rawBytes.data(), rawBytes.size(), *tga, tgaErr)) {
-                failControlBlock(cb, "TGA rejected (" + tgaErr + "): " + path);
-                return;
-            }
-            cb->state.store(AssetState::PendingGpu, std::memory_order_release);
-            enqueueGpuFinalizer([this, cb, tga = std::move(tga), path, colorSpace]() {
-                try {
-                    const std::uint32_t mips = render::computeMipCount(tga->width, tga->height);
-                    rhi::TextureDesc desc{};
-                    desc.dimension = rhi::TextureDimension::Tex2D;
-                    desc.format = (colorSpace == render::TextureColorSpace::SrgbColor)
-                                      ? rhi::TextureFormat::SRGB8_ALPHA8
-                                      : rhi::TextureFormat::RGBA8_UNORM;
-                    desc.width = tga->width;
-                    desc.height = tga->height;
-                    desc.mipLevels = mips;
-                    desc.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDst;
-                    desc.debugName = path;
-                    auto tex = m_device.createTexture(desc, tga->pixels.data(), tga->pixels.size());
-                    if (mips > 1u) {
-                        tex->generateMipmaps();
-                    }
-                    completeControlBlock(cb, std::move(tex));
-                } catch (const std::exception& ex) {
-                    failControlBlock(cb, "TGA upload failed for " + path + ": " + ex.what());
-                }
-            });
-        } else if (ext == ".ktx2") {
-            auto decoded = std::make_shared<CookedTextureData>();
-            std::string ktxErr;
-            if (!decodeKtx2CpuOnly(rawBytes.data(), rawBytes.size(), colorSpace, supportsBC7,
-                                   supportsBC5, path, *decoded, &ktxErr)) {
-                failControlBlock(cb, "KTX2 rejected (" + ktxErr + "): " + path);
-                return;
-            }
-            cb->state.store(AssetState::PendingGpu, std::memory_order_release);
-            enqueueGpuFinalizer([this, cb, decoded = std::move(decoded)]() {
-                try {
-                    auto tex = createRuntimeTextureFromCooked(m_device, *decoded);
-                    if (!tex) {
-                        failControlBlock(cb, "KTX2 GPU upload failed");
-                        return;
-                    }
-                    completeControlBlock(cb, std::move(tex));
-                } catch (const std::exception& ex) {
-                    failControlBlock(cb, std::string("KTX2 upload exception: ") + ex.what());
-                }
-            });
-        } else {
-            int w = 0;
-            int h = 0;
-            int comp = 0;
-            stbi_uc* px = stbi_load_from_memory(rawBytes.data(), static_cast<int>(rawBytes.size()),
-                                                &w, &h, &comp, 4);
-            if (px == nullptr || w <= 0 || h <= 0) {
-                failControlBlock(cb, "Image decode failed: " + path);
-                return;
-            }
-            auto pixelVec = std::make_shared<std::vector<std::uint8_t>>(
-                px, px + static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4u);
-            stbi_image_free(px);
-            const auto uw = static_cast<std::uint32_t>(w);
-            const auto uh = static_cast<std::uint32_t>(h);
-
-            cb->state.store(AssetState::PendingGpu, std::memory_order_release);
-            enqueueGpuFinalizer(
-                [this, cb, pixelVec = std::move(pixelVec), uw, uh, path, colorSpace]() {
-                    try {
-                        const std::uint32_t mips = render::computeMipCount(uw, uh);
-                        rhi::TextureDesc desc{};
-                        desc.dimension = rhi::TextureDimension::Tex2D;
-                        desc.format = (colorSpace == render::TextureColorSpace::SrgbColor)
-                                          ? rhi::TextureFormat::SRGB8_ALPHA8
-                                          : rhi::TextureFormat::RGBA8_UNORM;
-                        desc.width = uw;
-                        desc.height = uh;
-                        desc.mipLevels = mips;
-                        desc.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDst;
-                        desc.debugName = path;
-                        auto tex = m_device.createTexture(desc, pixelVec->data(), pixelVec->size());
-                        if (mips > 1u) {
-                            tex->generateMipmaps();
-                        }
-                        completeControlBlock(cb, std::move(tex));
-                    } catch (const std::exception& ex) {
-                        failControlBlock(cb, "Image upload failed for " + path + ": " + ex.what());
-                    }
-                });
-        }
+        // D-12 / M4-07: no source fallback. PNG/JPEG/TGA/KTX2/HDR are decoded by
+        // gecook into `.getex`; the runtime links no image decoder.
+        (void)colorSpace;
+        failControlBlock(cb,
+                         "Texture is not cooked (" + err + "): " + path + "; cook it with gecook");
     });
     return handle;
 }
@@ -1486,27 +1448,12 @@ ShaderHandle AssetSystem::requestShaderAsync(const std::string& vertOrCookedPath
             return;
         }
 
-        // 2. Fallback: preprocess loose GLSL sources on worker thread, compile on main thread!
-        try {
-            auto preVert =
-                render::ShaderPreprocessor::preprocessAsset(vertOrCookedPath, permutations);
-            auto preFrag = render::ShaderPreprocessor::preprocessAsset(fragPath, permutations);
-            cb->state.store(AssetState::PendingGpu, std::memory_order_release);
-            enqueueGpuFinalizer([this, cb, vertOrCookedPath, fragPath, permutations,
-                                 vs = std::move(preVert.source), fs = std::move(preFrag.source)]() {
-                try {
-                    (void)vs;
-                    (void)fs;
-                    auto variant =
-                        m_shaderSystem.loadGraphics(vertOrCookedPath, fragPath, permutations);
-                    completeControlBlock(cb, std::move(variant));
-                } catch (const std::exception& ex) {
-                    failControlBlock(cb, std::string("Shader load failed: ") + ex.what());
-                }
-            });
-        } catch (const std::exception& ex) {
-            failControlBlock(cb, std::string("Shader preprocess failed: ") + ex.what());
-        }
+        // D-12 / M4-07: no source fallback. Shaders are cooked to `.geshader`
+        // (#include expansion and permutations happen in gecook).
+        (void)fragPath;
+        (void)permutations;
+        failControlBlock(cb, "Shader is not cooked (" + err + "): " + vertOrCookedPath +
+                                 "; cook it with gecook");
     });
     return handle;
 }
@@ -1626,8 +1573,7 @@ SceneAssetHandle AssetSystem::requestSceneAsync(const AssetGuid& guid)
     return handle;
 }
 
-SceneAssetHandle AssetSystem::requestSceneAsync(const std::string& path,
-                                                const render::GltfImportOptions& options)
+SceneAssetHandle AssetSystem::requestSceneAsync(const std::string& path)
 {
     const std::string norm = AssetDatabase::normalizeLogicalPath(path);
     AssetGuid mappedGuid{};
@@ -1673,7 +1619,7 @@ SceneAssetHandle AssetSystem::requestSceneAsync(const std::string& path,
     }
 
     SceneAssetHandle handle(cb);
-    scheduleWorkerJob([this, cb, path, options]() {
+    scheduleWorkerJob([this, cb, path]() {
         cb->state.store(AssetState::LoadingCpu, std::memory_order_release);
         std::vector<std::uint8_t> cookedBytes;
         AssetGuid guid{};
@@ -1706,17 +1652,9 @@ SceneAssetHandle AssetSystem::requestSceneAsync(const std::string& path,
             return;
         }
 
-        // Loose glTF fallback finalized on main thread
-        cb->state.store(AssetState::PendingGpu, std::memory_order_release);
-        enqueueGpuFinalizer([this, cb, path, options]() {
-            std::string gltfErr;
-            auto asset = render::GltfImporter::loadFromAsset(m_device, path, options, &gltfErr);
-            if (!asset) {
-                failControlBlock(cb, "glTF load failed (" + gltfErr + "): " + path);
-                return;
-            }
-            completeControlBlock(cb, std::move(asset));
-        });
+        // D-12 / M4-07: no glTF parsing at runtime; models are cooked to .gescene.
+        failControlBlock(cb,
+                         "Model is not cooked (" + err + "): " + path + "; cook it with gecook");
     });
     return handle;
 }
@@ -1792,10 +1730,9 @@ SceneAssetHandle AssetSystem::loadScene(const AssetGuid& guid)
     return h;
 }
 
-SceneAssetHandle AssetSystem::loadScene(const std::string& path,
-                                        const render::GltfImportOptions& options)
+SceneAssetHandle AssetSystem::loadScene(const std::string& path)
 {
-    SceneAssetHandle h = requestSceneAsync(path, options);
+    SceneAssetHandle h = requestSceneAsync(path);
     waitForAllAsyncLoads();
     return h;
 }
@@ -1879,6 +1816,13 @@ std::size_t AssetSystem::pollHotReload()
         }
     }
 
+    // 2. CPU-only cooked assets (headless & full)
+    reloaded += hotReloadCpuTable(m_audios);
+    reloaded += hotReloadCpuTable(m_prefabs);
+    reloaded += hotReloadCpuTable(m_levels);
+    reloaded += hotReloadCpuTable(m_modelData);
+
+#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     // Helper checking whether a watched cooked file changed on disk (either mtime or SHA-256)
     auto hasChangedCookedPayload =
         [](const std::filesystem::path& path, const std::filesystem::file_time_type& prevMtime,
@@ -1924,42 +1868,6 @@ std::size_t AssetSystem::pollHotReload()
         return outHdr.payloadSha256 != prevPayloadSha;
     };
 
-    // 2. Audio hot reload (headless & full)
-    {
-        std::vector<std::shared_ptr<detail::AssetControlBlock<CookedAudioData>>> audioSlots;
-        {
-            std::lock_guard<std::mutex> lock(m_tableMutex);
-            for (const auto& [k, cb] : m_audios) {
-                (void)k;
-                if (cb->handleRefCount.load(std::memory_order_acquire) > 0u &&
-                    cb->state.load(std::memory_order_acquire) == AssetState::Ready) {
-                    audioSlots.push_back(cb);
-                }
-            }
-        }
-        for (const auto& cb : audioSlots) {
-            std::filesystem::path watched;
-            std::filesystem::file_time_type prevTime{};
-            Sha256Digest prevSha{};
-            {
-                std::lock_guard<std::mutex> rlock(cb->mutex);
-                watched = cb->watchedCookedPath;
-                prevTime = cb->watchedWriteTime;
-                prevSha = cb->lastPayloadSha256;
-            }
-            std::vector<std::uint8_t> bytes;
-            CookedBinaryHeader hdr{};
-            if (hasChangedCookedPayload(watched, prevTime, prevSha, bytes, hdr)) {
-                auto newAudio = std::make_shared<CookedAudioData>();
-                if (CookedAudioData::deserialize(bytes, *newAudio)) {
-                    completeControlBlock(cb, std::move(newAudio), hdr.payloadSha256, watched);
-                    ++reloaded;
-                }
-            }
-        }
-    }
-
-#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     // 3. Texture hot reload + automatic propagation to live Materials!
     {
         std::vector<std::shared_ptr<detail::AssetControlBlock<rhi::ITexture>>> texSlots;
@@ -2178,6 +2086,32 @@ std::size_t AssetSystem::residentAudioCount() const noexcept
     std::lock_guard<std::mutex> lock(m_tableMutex);
     std::size_t live = 0;
     for (const auto& [k, cb] : m_audios) {
+        (void)k;
+        if (cb->state.load(std::memory_order_acquire) == AssetState::Ready) {
+            ++live;
+        }
+    }
+    return live;
+}
+
+std::size_t AssetSystem::residentPrefabCount() const noexcept
+{
+    std::lock_guard<std::mutex> lock(m_tableMutex);
+    std::size_t live = 0;
+    for (const auto& [k, cb] : m_prefabs) {
+        (void)k;
+        if (cb->state.load(std::memory_order_acquire) == AssetState::Ready) {
+            ++live;
+        }
+    }
+    return live;
+}
+
+std::size_t AssetSystem::residentLevelCount() const noexcept
+{
+    std::lock_guard<std::mutex> lock(m_tableMutex);
+    std::size_t live = 0;
+    for (const auto& [k, cb] : m_levels) {
         (void)k;
         if (cb->state.load(std::memory_order_acquire) == AssetState::Ready) {
             ++live;

@@ -5,7 +5,7 @@
 // string, or returns true with a buffer whose size matches its reported
 // dimensions. It must never crash, read out of bounds, or allocate based on an
 // unvalidated header value.
-#include "resources/tga_decoder.h"
+#include "importers/tga_decoder.h"
 
 #include <cstddef>
 #include <cstdint>

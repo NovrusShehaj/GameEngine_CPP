@@ -69,6 +69,13 @@ public:
     static bool verifyCookCache(const std::filesystem::path& cacheRoot, std::size_t& outVerified,
                                 std::vector<std::string>& outErrors);
 
+    // Describes one cooked asset in `cacheRoot` as JSON (M4-06): model scenes,
+    // prefabs and levels list their nodes/entities with decoded components,
+    // baked collision shapes and nav-mesh input; other types print a summary.
+    // `asset` is a logical source path or a GUID.
+    static bool describeCooked(const std::filesystem::path& cacheRoot, const std::string& asset,
+                               std::string& outJson, std::string* outError);
+
     // Individual deterministic asset cookers (pure source -> serialized GECK binary)
     static bool cookSingleAsset(const assets::AssetDatabase& db, const assets::AssetRecord& record,
                                 std::vector<std::uint8_t>& outCookedBytes,

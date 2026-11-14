@@ -14,7 +14,7 @@ ComponentTypeId allocateComponentTypeId()
     static ComponentTypeId s_next = 0;
     if (s_next >= kMaxComponentTypes) {
         throw std::runtime_error(
-            "ECS: component type limit exceeded (kMaxComponentTypes=32); "
+            "ECS: component type limit exceeded (kMaxComponentTypes=64); "
             "raise kMaxComponentTypes before registering another component type");
     }
     return s_next++;

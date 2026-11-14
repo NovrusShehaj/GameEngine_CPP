@@ -1,9 +1,12 @@
-# Fuzz targets for the asset parsers (M1-19).
+# fuzz/CMakeLists.txt (M1-19, M4-07)
 #
-# Built only when GAMEENGINE_BUILD_FUZZERS=ON with a sanitizer-capable toolchain
-# (Clang's libFuzzer). Each fuzzer feeds attacker-controlled bytes straight into
-# the decoder that the runtime uses, so the corpus exercises the real code path
-# rather than a test double.
+# libFuzzer targets for every loader that reads data the shipped runtime
+# receives (M4-07: "fuzzing of every cooked-format loader"), plus the
+# importer-side TGA decoder and the runtime engine-shader preprocessor.
+#
+# Built only with GAMEENGINE_BUILD_FUZZERS=ON and Clang. CTest runs each for a
+# short smoke budget; scripts/run_fuzz_campaign.py runs the 10 CPU-minute M4
+# exit-gate campaign and records the results.
 
 if(NOT GAMEENGINE_BUILD_FUZZERS)
     return()
@@ -15,53 +18,87 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         "Configure with -DCMAKE_CXX_COMPILER=clang++.")
 endif()
 
+# Every target in a fuzz build is compiled with -fsanitize=fuzzer-no-link,address,
+# undefined (cmake/ProjectOptions.cmake), so engine and vendor code report
+# coverage. The fuzzer executables additionally link libFuzzer's main.
 add_library(ge_fuzz_targets INTERFACE)
-target_compile_options(ge_fuzz_targets INTERFACE
-    -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer -g -O1)
+target_compile_options(ge_fuzz_targets INTERFACE -g -O1)
 target_link_options(ge_fuzz_targets INTERFACE -fsanitize=fuzzer,address,undefined)
 target_link_libraries(ge_fuzz_targets INTERFACE GameEngine::engine)
 
 set(FUZZ_CORPORA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/corpora")
-file(MAKE_DIRECTORY "${FUZZ_CORPORA_DIR}")
 
-add_executable(fuzz_tga fuzz_tga.cpp)
-target_link_libraries(fuzz_tga PRIVATE ge_fuzz_targets)
-gameengine_set_warnings(fuzz_tga)
-target_compile_options(fuzz_tga PRIVATE -fsanitize=fuzzer-no-link)
+# name -> GE_FUZZ_TARGET id in fuzz_cooked_formats.cpp
+set(GE_COOKED_FUZZERS
+    fuzz_cooked_mesh=1
+    fuzz_cooked_texture=2
+    fuzz_cooked_material=3
+    fuzz_cooked_shader=4
+    fuzz_cooked_audio=5
+    fuzz_cooked_scene=6
+    fuzz_cooked_prefab=7
+    fuzz_cooked_level=8
+    fuzz_cook_manifest=9
+    fuzz_component_stream=10)
 
-add_executable(fuzz_shader_source fuzz_shader_source.cpp)
-target_link_libraries(fuzz_shader_source PRIVATE ge_fuzz_targets)
-gameengine_set_warnings(fuzz_shader_source)
-target_compile_options(fuzz_shader_source PRIVATE -fsanitize=fuzzer-no-link)
-
-
-add_executable(fuzz_cooked_assets fuzz_cooked_assets.cpp)
-target_link_libraries(fuzz_cooked_assets PRIVATE ge_fuzz_targets)
-gameengine_set_warnings(fuzz_cooked_assets)
-target_compile_options(fuzz_cooked_assets PRIVATE -fsanitize=fuzzer-no-link)
+set(GE_ALL_FUZZERS fuzz_pak_archive fuzz_tga fuzz_shader_source)
+foreach(entry IN LISTS GE_COOKED_FUZZERS)
+    string(REPLACE "=" ";" parts "${entry}")
+    list(GET parts 0 name)
+    list(GET parts 1 id)
+    add_executable(${name} fuzz_cooked_formats.cpp)
+    target_compile_definitions(${name} PRIVATE GE_FUZZ_TARGET=${id})
+    target_link_libraries(${name} PRIVATE ge_fuzz_targets)
+    gameengine_set_warnings(${name})
+    list(APPEND GE_ALL_FUZZERS ${name})
+endforeach()
 
 add_executable(fuzz_pak_archive fuzz_pak_archive.cpp)
 target_link_libraries(fuzz_pak_archive PRIVATE ge_fuzz_targets)
 gameengine_set_warnings(fuzz_pak_archive)
-target_compile_options(fuzz_pak_archive PRIVATE -fsanitize=fuzzer-no-link)
-# Seed corpora: a valid TGA and a small shader are the interesting starting
-# points; the fuzzer mutates outward from there.
-if(NOT EXISTS "${FUZZ_CORPORA_DIR}/tga/valid_2x2.tga")
-    file(MAKE_DIRECTORY "${FUZZ_CORPORA_DIR}/tga")
-endif()
 
-foreach(fuzzer fuzz_tga fuzz_shader_source fuzz_cooked_assets fuzz_pak_archive)
+add_executable(fuzz_tga fuzz_tga.cpp)
+target_link_libraries(fuzz_tga PRIVATE ge_fuzz_targets GameEngine::importers)
+gameengine_set_warnings(fuzz_tga)
+
+add_executable(fuzz_shader_source fuzz_shader_source.cpp)
+target_link_libraries(fuzz_shader_source PRIVATE ge_fuzz_targets)
+gameengine_set_warnings(fuzz_shader_source)
+
+# Writes valid seed inputs for every cooked-format fuzzer (checked in under
+# fuzz/corpora; regenerate with `fuzz_seed_generator <corpora dir>`).
+add_executable(fuzz_seed_generator fuzz_seed_generator.cpp)
+target_link_libraries(fuzz_seed_generator PRIVATE GameEngine::engine)
+gameengine_set_warnings(fuzz_seed_generator)
+
+foreach(fuzzer IN LISTS GE_ALL_FUZZERS)
+    set(corpus "${FUZZ_CORPORA_DIR}/${fuzzer}")
+    if(NOT EXISTS "${corpus}")
+        message(WARNING "fuzz corpus missing: ${corpus}")
+    endif()
+    # Smoke run: read-only seeds (-runs over the corpus) plus 20 s of mutation
+    # into a scratch directory, so CTest never rewrites the checked-in corpus.
     add_test(NAME ${fuzzer}_smoke
-             COMMAND ${fuzzer} -max_total_time=5 -rss_limit_mb=2048)
+             COMMAND ${fuzzer} -max_total_time=20 -rss_limit_mb=2048 -timeout=10
+                     ${CMAKE_CURRENT_BINARY_DIR}/scratch_${fuzzer} ${corpus})
     set_tests_properties(${fuzzer}_smoke PROPERTIES
         LABELS "fuzz"
-        TIMEOUT 120)
+        TIMEOUT 180
+        FIXTURES_REQUIRED fuzz_scratch)
 endforeach()
-
-# Seed corpora are checked in so a fresh run starts from valid inputs; without
-# them the fuzzer rediscovers the header layout from scratch on every run.
-set(FUZZ_TGA_CORPUS "${CMAKE_CURRENT_SOURCE_DIR}/corpora/tga")
-set(FUZZ_SHADER_CORPUS "${CMAKE_CURRENT_SOURCE_DIR}/corpora/shader")
-if(NOT EXISTS "${FUZZ_TGA_CORPUS}")
-    message(WARNING "fuzz corpus missing: ${FUZZ_TGA_CORPUS}")
-endif()
+add_test(NAME fuzz_scratch_dirs
+         COMMAND ${CMAKE_COMMAND} -E make_directory
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_mesh
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_texture
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_material
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_shader
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_audio
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_scene
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_prefab
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_level
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cook_manifest
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_component_stream
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_pak_archive
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_tga
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_shader_source)
+set_tests_properties(fuzz_scratch_dirs PROPERTIES FIXTURES_SETUP fuzz_scratch LABELS "fuzz")

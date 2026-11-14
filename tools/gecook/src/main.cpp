@@ -25,6 +25,7 @@ void printUsage()
         "  --check            Check whether all assets are up to date (exits 2 if stale)\n"
         "  --verify           Verify SHA-256 and schema integrity of cooked binaries in --output\n"
         "  --no-write-meta    Do not write missing .meta sidecars into --source\n"
+        "  --describe <id>    Print the cooked asset <id> (path or GUID) in --output as JSON\n"
         "  --verbose          Print per-asset cook details\n"
         "  --help             Show this help message\n");
 }
@@ -34,6 +35,7 @@ void printUsage()
 int main(int argc, char** argv)
 {
     ge::cook::CookOptions opts{};
+    std::string describe;
 
     for (int i = 1; i < argc; ++i) {
         const char* arg = argv[i];
@@ -55,6 +57,8 @@ int main(int argc, char** argv)
             opts.checkOnly = true;
         } else if (std::strcmp(arg, "--verify") == 0) {
             opts.verifyOnly = true;
+        } else if (std::strcmp(arg, "--describe") == 0 && i + 1 < argc) {
+            describe = argv[++i];
         } else if (std::strcmp(arg, "--no-write-meta") == 0) {
             opts.writeMissingMetaSidecars = false;
         } else if (std::strcmp(arg, "--verbose") == 0 || std::strcmp(arg, "-v") == 0) {
@@ -64,6 +68,21 @@ int main(int argc, char** argv)
             printUsage();
             return 1;
         }
+    }
+
+    if (!describe.empty()) {
+        if (opts.outputCacheRoot.empty()) {
+            std::fprintf(stderr, "[gecook] --describe requires --output <dir>\n");
+            return 1;
+        }
+        std::string json;
+        std::string err;
+        if (!ge::cook::AssetCooker::describeCooked(opts.outputCacheRoot, describe, json, &err)) {
+            std::fprintf(stderr, "[gecook] ERROR: %s\n", err.c_str());
+            return 1;
+        }
+        std::fwrite(json.data(), 1, json.size(), stdout);
+        return 0;
     }
 
     if (opts.verifyOnly) {

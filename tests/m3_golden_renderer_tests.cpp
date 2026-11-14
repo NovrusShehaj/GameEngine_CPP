@@ -10,11 +10,12 @@
 //  6. Tools: DebugDraw 3D/2D + ImGui Frame Stats Overlay + PNG Screenshot capture
 //  7. Khronos Sponza glTF 2.0 Golden Render (when `assets/sponza/Sponza.gltf` present)
 #include "gl_context_support.h"
+#include "importers/gltf_importer.h"
 
 #include "core/Scene.h"
 #include "core/job_system.h"
+#include "importers/image_import.h"
 #include "render/imgui_layer.h"
-#include "render/ktx_loader.h"
 #include "render/scene_renderer.h"
 #include "render/screenshot.h"
 

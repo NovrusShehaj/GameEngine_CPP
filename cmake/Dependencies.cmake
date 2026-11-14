@@ -175,12 +175,14 @@ CPMAddPackage(
 # 4. Windowed UI Middleware (non-headless only)
 # ---------------------------------------------------------------------------
 if(NOT GAMEENGINE_HEADLESS)
-    # 4a. Dear ImGui v1.93.0 — MIT
+    # 4a. Dear ImGui v1.93.0, docking branch — MIT. The docking tag is the same
+    # release plus DockSpace/DockBuilder, which the editor shell needs (M4-05).
     CPMAddPackage(
         NAME imgui
         GITHUB_REPOSITORY ocornut/imgui
-        GIT_TAG v1.93.0
+        GIT_TAG v1.93.0-docking
         GIT_SHALLOW TRUE
         DOWNLOAD_ONLY YES
     )
+    set(GE_IMGUI_INCLUDE_DIR "${imgui_SOURCE_DIR}" CACHE INTERNAL "Dear ImGui headers for tools")
 endif()

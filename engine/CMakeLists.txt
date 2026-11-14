@@ -17,6 +17,16 @@ set(GE_CORE_SOURCES
     src/core/asset_path.cpp
     src/core/clock.cpp
     src/core/job_system.cpp
+    src/core/json.cpp
+)
+
+set(GE_SCENE_SOURCES
+    src/scene/reflection.cpp
+    src/scene/scene_document.cpp
+    src/scene/scene_serializer.cpp
+    src/scene/cooked_scene.cpp
+    src/scene/model_instantiation.cpp
+    src/scene/behaviours.cpp
 )
 
 set(GE_ECS_SOURCES
@@ -31,7 +41,6 @@ set(GE_ASSETS_SOURCES
     src/assets/cooked_formats.cpp
     src/assets/pak_archive.cpp
     src/assets/asset_system.cpp
-    src/resources/tga_decoder.cpp
 )
 
 set(GE_PLATFORM_SOURCES
@@ -48,8 +57,9 @@ set(GE_RENDER_SOURCES
     src/render/shader_system.cpp
     src/render/mesh.cpp
     src/render/material.cpp
-    src/render/ktx_loader.cpp
-    src/render/gltf_importer.cpp
+    src/render/texture_compression.cpp
+    src/render/model_asset.cpp
+    src/render/scene_asset_binder.cpp
     src/render/frame_graph.cpp
     src/render/clustered_lighting.cpp
     src/render/shadow_renderer.cpp
@@ -99,6 +109,7 @@ if(GAMEENGINE_HEADLESS)
     add_library(engine STATIC
         ${GE_CORE_SOURCES}
         ${GE_ECS_SOURCES}
+        ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
         src/rhi/mock_device.cpp
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
@@ -119,19 +130,12 @@ else()
         target_compile_options(ge_glad_obj PRIVATE -w)
     endif()
 
+    # Runtime vendor code only. Source-format parsers (fastgltf + simdjson +
+    # simdutf, Basis Universal + zstd, stb_image) live in tools/importers and
+    # are never linked into libengine (D-12, M4-07; enforced by the
+    # runtime_parser_isolation test). stb_image_write stays for screenshots.
     set(GE_VENDOR_SOURCES
-        src/third_party/stb_impl.cpp
-        "${GE_SIMDJSON_DIR}/simdjson.cpp"
-        "${GE_SIMDUTF_DIR}/simdutf.cpp"
-        "${fastgltf_SOURCE_DIR}/src/base64.cpp"
-        "${fastgltf_SOURCE_DIR}/src/crc32.cpp"
-        "${fastgltf_SOURCE_DIR}/src/exporter.cpp"
-        "${fastgltf_SOURCE_DIR}/src/io.cpp"
-        "${fastgltf_SOURCE_DIR}/src/parser.cpp"
-        "${fastgltf_SOURCE_DIR}/src/uri.cpp"
-        "${fastgltf_SOURCE_DIR}/src/validate.cpp"
-        "${basis_universal_SOURCE_DIR}/transcoder/basisu_transcoder.cpp"
-        "${basis_universal_SOURCE_DIR}/zstd/zstddeclib.c"
+        src/third_party/stb_write_impl.cpp
         "${imgui_SOURCE_DIR}/imgui.cpp"
         "${imgui_SOURCE_DIR}/imgui_draw.cpp"
         "${imgui_SOURCE_DIR}/imgui_tables.cpp"
@@ -157,11 +161,6 @@ else()
 
     target_include_directories(ge_vendor_objs SYSTEM PRIVATE
         "${GE_STB_INCLUDE_DIR}"
-        "${GE_SIMDJSON_DIR}"
-        "${GE_SIMDUTF_DIR}"
-        "${fastgltf_SOURCE_DIR}/include"
-        "${basis_universal_SOURCE_DIR}/transcoder"
-        "${basis_universal_SOURCE_DIR}/zstd"
         "${imgui_SOURCE_DIR}"
         "${imgui_SOURCE_DIR}/backends"
     )
@@ -182,16 +181,6 @@ else()
     target_compile_definitions(ge_vendor_objs PRIVATE
         GLFW_INCLUDE_NONE=1
         IMGUI_DISABLE_OBSOLETE_FUNCTIONS=1
-        FASTGLTF_USE_64BIT_FLOAT=0
-        BASISD_SUPPORT_KTX2=1
-        BASISD_SUPPORT_KTX2_ZSTD=1
-        SIMDUTF_FEATURE_BASE64=1
-        SIMDUTF_FEATURE_DETECT_ENCODING=0
-        SIMDUTF_FEATURE_ASCII=0
-        SIMDUTF_FEATURE_LATIN1=0
-        SIMDUTF_FEATURE_UTF8=0
-        SIMDUTF_FEATURE_UTF16=0
-        SIMDUTF_FEATURE_UTF32=0
     )
     if(NOT MSVC)
         target_compile_options(ge_vendor_objs PRIVATE -w)
@@ -200,6 +189,7 @@ else()
     add_library(engine STATIC
         ${GE_CORE_SOURCES}
         ${GE_ECS_SOURCES}
+        ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
         ${GE_PLATFORM_SOURCES}
         ${GE_RHI_SOURCES}
@@ -210,9 +200,6 @@ else()
     )
     target_compile_definitions(engine PUBLIC GE_HEADLESS=0)
     target_compile_definitions(engine PRIVATE
-        BASISD_SUPPORT_KTX2=1
-        BASISD_SUPPORT_KTX2_ZSTD=1
-        FASTGLTF_USE_64BIT_FLOAT=0
         IMGUI_DISABLE_OBSOLETE_FUNCTIONS=1
     )
 
@@ -221,10 +208,6 @@ else()
     )
     target_include_directories(engine SYSTEM PRIVATE
         "${GE_STB_INCLUDE_DIR}"
-        "${GE_SIMDJSON_DIR}"
-        "${GE_SIMDUTF_DIR}"
-        "${fastgltf_SOURCE_DIR}/include"
-        "${basis_universal_SOURCE_DIR}/transcoder"
         "${imgui_SOURCE_DIR}"
         "${imgui_SOURCE_DIR}/backends"
     )

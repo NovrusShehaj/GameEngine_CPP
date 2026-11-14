@@ -679,6 +679,10 @@ std::uint32_t AssetDatabase::schemaVersionForType(AssetType type) noexcept
         return kCookedAudioSchemaVersion;
     case AssetType::Scene:
         return kCookedSceneSchemaVersion;
+    case AssetType::Prefab:
+        return kCookedPrefabSchemaVersion;
+    case AssetType::Level:
+        return kCookedLevelSchemaVersion;
     case AssetType::Unknown:
     default:
         return 1;
@@ -763,6 +767,16 @@ bool AssetDatabase::scan(bool writeMissingMetaSidecars, std::string* outError)
             }
             if (meta.assetType == AssetType::Unknown) {
                 meta.assetType = inferAssetTypeFromPath(absPath);
+            }
+            // M4-04 migration: `.scene` documents were cooked as model scenes in
+            // M4-02/03 and are levels now. The GUID is kept, so references to
+            // the level stay valid; only the recorded type changes.
+            if (meta.assetType == AssetType::Scene &&
+                inferAssetTypeFromPath(absPath) == AssetType::Level) {
+                meta.assetType = AssetType::Level;
+                if (writeMissingMetaSidecars && !meta.saveToFile(metaPath, outError)) {
+                    return false;
+                }
             }
         } else {
             meta.metaVersion = AssetMeta::kCurrentMetaVersion;
@@ -923,10 +937,36 @@ void AssetDatabase::discoverImplicitDependencies(const AssetRecord& record,
             lineStart = lineEnd + 1;
         }
     } else if (record.meta.assetType == AssetType::Material ||
-               record.meta.assetType == AssetType::Scene) {
+               record.meta.assetType == AssetType::Scene ||
+               record.meta.assetType == AssetType::Prefab ||
+               record.meta.assetType == AssetType::Level) {
         const std::string text = readFileStringBounded(record.absoluteSourcePath);
         const std::string ext = toLowerAscii(record.absoluteSourcePath.extension().string());
-        if (ext == ".mat" || ext == ".material" || ext == ".scene") {
+        const bool jsonDocument = (record.meta.assetType == AssetType::Prefab ||
+                                   record.meta.assetType == AssetType::Level) &&
+                                  text.find_first_not_of(" \t\r\n") != std::string::npos &&
+                                  text[text.find_first_not_of(" \t\r\n")] == '{';
+        if (jsonDocument) {
+            // M4-04 JSON documents reference assets and prefabs by GUID string.
+            // Every canonical 36-character GUID literal that names a database
+            // record is a dependency, so editing a prefab recooks every level
+            // and prefab that instances it.
+            std::size_t pos = 0;
+            while ((pos = text.find('"', pos)) != std::string::npos) {
+                const std::size_t end = text.find('"', pos + 1);
+                if (end == std::string::npos) {
+                    break;
+                }
+                if (end - pos - 1 == 36u) {
+                    const AssetGuid g =
+                        AssetGuid::parse(std::string_view(text).substr(pos + 1, 36));
+                    if (g.valid() && g != record.guid && findByGuid(g) != nullptr) {
+                        outDeps.push_back(g);
+                    }
+                }
+                pos = end + 1;
+            }
+        } else if (ext == ".mat" || ext == ".material" || ext == ".scene") {
             std::size_t lineStart = 0;
             while (lineStart <= text.size()) {
                 const std::size_t lineEnd = text.find('\n', lineStart);
@@ -1010,6 +1050,22 @@ const AssetRecord* AssetDatabase::findByPath(std::string_view logicalPath) const
     return findByGuid(it->second);
 }
 
+void AssetDatabase::setArtifactSalt(AssetType type, std::string salt)
+{
+    if (salt.empty()) {
+        m_artifactSalts.erase(type);
+    } else {
+        m_artifactSalts[type] = std::move(salt);
+    }
+}
+
+const std::string& AssetDatabase::artifactSalt(AssetType type) const noexcept
+{
+    static const std::string kEmpty;
+    const auto it = m_artifactSalts.find(type);
+    return it != m_artifactSalts.end() ? it->second : kEmpty;
+}
+
 Sha256Digest AssetDatabase::computeArtifactKey(const AssetGuid& guid,
                                                std::uint32_t schemaVersion) const
 {
@@ -1040,6 +1096,11 @@ AssetDatabase::computeArtifactKeyInternal(const AssetGuid& guid, std::uint32_t s
     h.updateUint32LE(schemaVersion);
     h.updateDigest(rec->currentSourceSha256);
     h.updateDigest(rec->meta.importSettings.canonicalHash(rec->meta.assetType));
+    if (const auto salt = m_artifactSalts.find(rec->meta.assetType);
+        salt != m_artifactSalts.end()) {
+        h.update("salt:");
+        h.update(salt->second);
+    }
 
     // Also include external sidecar buffer hashes for .gltf files referencing .bin files
     if (toLowerAscii(rec->absoluteSourcePath.extension().string()) == ".gltf") {

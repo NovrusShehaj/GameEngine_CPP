@@ -175,3 +175,30 @@ TEST_CASE("reparenting dirties the moved subtree (M2-06)")
     const WorldPosition world = scene.worldPosition(b);
     CHECK(nearlyEqual(world.x, 3.0));
 }
+
+TEST_CASE("M4-05: double-precision world position composes parent rotation and scale (cached and "
+          "on-demand)")
+{
+    ge::ECSManager ecs;
+    ge::Scene scene(ecs);
+    const ge::Entity a = scene.createEntity("a");
+    const ge::Entity b = scene.createEntity("b");
+    const ge::Entity c = scene.createEntity("c");
+    scene.setParent(b, a);
+    scene.setParent(c, b);
+    scene.transform(a)->setPosition(ge::WorldPosition(1000000.0, 0.0, 0.0));
+    scene.transform(a)->setEulerAngles(glm::vec3(0.0f, glm::radians(90.0f), 0.0f));
+    scene.transform(a)->setScale(glm::vec3(2.0f));
+    scene.transform(b)->setPosition(ge::WorldPosition(1.0, 0.0, 0.0));
+    scene.transform(b)->setEulerAngles(glm::vec3(0.0f, glm::radians(90.0f), 0.0f));
+    scene.transform(c)->setPosition(ge::WorldPosition(1.0, 0.0, 0.0));
+
+    // Expected: a rotates +90 about Y and scales x2. b sits at a + R90*(2,0,0)
+    // = a + (0,0,-2). b adds another +90, so c = b + R180*(2,0,0) = b + (-2,0,0).
+    const ge::WorldPosition expected(1000000.0 - 2.0, 0.0, -2.0);
+    const ge::WorldPosition onDemand = scene.worldPosition(c); // stale: on-demand path
+    CHECK(glm::length(onDemand - expected) < 1e-5);
+    scene.updateTransforms();
+    const ge::WorldPosition cached = scene.worldPosition(c); // refreshed cache
+    CHECK(glm::length(cached - expected) < 1e-5);
+}

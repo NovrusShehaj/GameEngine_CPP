@@ -6,7 +6,7 @@
 //    view-space cluster AABBs in parallel
 #pragma once
 
-#include "render/gltf_importer.h"
+#include "render/model_asset.h"
 #include "render/shader_system.h"
 #include "rhi/rhi_device.h"
 

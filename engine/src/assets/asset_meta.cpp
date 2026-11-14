@@ -125,6 +125,10 @@ std::string_view assetTypeToString(AssetType type) noexcept
         return "Audio";
     case AssetType::Scene:
         return "Scene";
+    case AssetType::Prefab:
+        return "Prefab";
+    case AssetType::Level:
+        return "Level";
     case AssetType::Unknown:
     default:
         return "Unknown";
@@ -152,6 +156,12 @@ AssetType assetTypeFromString(std::string_view text) noexcept
     if (lower == "scene") {
         return AssetType::Scene;
     }
+    if (lower == "prefab") {
+        return AssetType::Prefab;
+    }
+    if (lower == "level") {
+        return AssetType::Level;
+    }
     return AssetType::Unknown;
 }
 
@@ -174,8 +184,16 @@ AssetType inferAssetTypeFromPath(const std::filesystem::path& path) noexcept
     if (ext == ".wav" || ext == ".ogg" || ext == ".flac") {
         return AssetType::Audio;
     }
-    if (ext == ".scene" || ext == ".gltf" || ext == ".glb") {
+    if (ext == ".gltf" || ext == ".glb") {
         return AssetType::Scene;
+    }
+    if (ext == ".prefab") {
+        return AssetType::Prefab;
+    }
+    // `.scene` is the M4-02 declarative level format (document format v1); it is
+    // upgraded and cooked as a level since M4-04.
+    if (ext == ".level" || ext == ".scene") {
+        return AssetType::Level;
     }
     return AssetType::Unknown;
 }
@@ -195,6 +213,10 @@ std::string_view cookedExtensionForType(AssetType type) noexcept
         return ".geaudio";
     case AssetType::Scene:
         return ".gescene";
+    case AssetType::Prefab:
+        return ".geprefab";
+    case AssetType::Level:
+        return ".gelevel";
     case AssetType::Unknown:
     default:
         return ".gebin";

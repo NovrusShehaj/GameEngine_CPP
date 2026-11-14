@@ -7,7 +7,7 @@
 #pragma once
 
 #include "core/Scene.h"
-#include "render/gltf_importer.h"
+#include "render/model_asset.h"
 
 #include <glm/glm.hpp>
 

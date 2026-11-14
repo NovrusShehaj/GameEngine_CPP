@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <sstream>
 #include <string>
 
@@ -45,6 +46,12 @@ public:
     static std::uint64_t warningCount();
     static std::uint64_t errorCount();
     static void resetCounters();
+
+    // Optional extra sink (the editor console, M4-05). Called for every line
+    // that passes the level filter, from whichever thread logged it, under an
+    // internal mutex. Pass an empty function to remove it.
+    using Listener = std::function<void(LogLevel level, const std::string& message)>;
+    static void setListener(Listener listener);
 };
 
 } // namespace ge

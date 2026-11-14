@@ -23,8 +23,12 @@ enum class AssetType : std::uint8_t {
     Material = 3,
     Shader = 4,
     Audio = 5,
-    Scene = 6,
+    Scene = 6,  // cooked glTF/GLB model hierarchy (.gescene)
+    Prefab = 7, // M4-04 prefab document (.prefab -> .geprefab)
+    Level = 8,  // M4-04 level document (.level / legacy .scene -> .gelevel)
 };
+
+inline constexpr AssetType kLastAssetType = AssetType::Level;
 
 std::string_view assetTypeToString(AssetType type) noexcept;
 AssetType assetTypeFromString(std::string_view text) noexcept;

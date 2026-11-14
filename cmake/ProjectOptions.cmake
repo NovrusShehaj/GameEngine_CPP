@@ -31,6 +31,19 @@ endfunction()
 # instrumented and linked with the runtime, so these cannot live in
 # gameengine_set_warnings(). Never exported to consumers.
 function(gameengine_configure_sanitizers)
+    # Fuzz builds (M4-07) instrument every project and vendor target for
+    # libFuzzer coverage, not just the harness: without this the engine code
+    # under test is invisible to the fuzzer and mutation is blind.
+    if(GAMEENGINE_BUILD_FUZZERS)
+        if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            message(FATAL_ERROR "GAMEENGINE_BUILD_FUZZERS requires Clang (libFuzzer).")
+        endif()
+        add_compile_options(-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer
+                            -fno-sanitize-recover=undefined)
+        add_link_options(-fsanitize=address,undefined)
+        return()
+    endif()
+
     if(NOT GAMEENGINE_ENABLE_SANITIZERS)
         return()
     endif()

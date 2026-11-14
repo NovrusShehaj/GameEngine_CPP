@@ -255,16 +255,84 @@ jobs:
             -DCMAKE_BUILD_TYPE=Debug \
             -DGAMEENGINE_BUILD_FUZZERS=ON \
             -DGAMEENGINE_HEADLESS=ON \
+            -DGAMEENGINE_BUILD_TOOLS=ON \
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++
 
-      - name: Run fuzzers (60 s each)
+      # M4-07: every cooked-format loader is fuzzed, not only the two M1 readers.
+      # The campaign runner runs each fuzzer for a fixed wall time, fails on a
+      # non-zero exit, a crash/leak/timeout artifact, or any sanitizer report.
+      - name: Run fuzz campaign (60 s per loader)
+        run: |
+          python3 scripts/run_fuzz_campaign.py \
+            --build build-fuzz --seconds 60 --jobs 4 \
+            --json fuzz-results.json
+
+      - name: Upload fuzz results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-results
+          path: fuzz-results.json
+
+  # ---------------------------------------------------------------------------
+  # Editor (M4-05) and level authoring (M4-06): the tools must build, and the
+  # editor must survive a scripted editing session with no display.
+  # ---------------------------------------------------------------------------
+  editor:
+    name: Editor build and headless automation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+
+      - name: Build engine and tools (including geeditor)
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGAMEENGINE_ENABLE_EDITOR=ON \
+            -DGAMEENGINE_WARNINGS_AS_ERRORS=ON
+          cmake --build build --parallel
+
+      # Drives the same EditorContext API the UI panels use: create entities,
+      # edit properties, save, reload from disk, author a prefab, play, undo.
+      - name: Headless editing session
         run: |
           set -e
-          for fuzzer in build-fuzz/fuzz/*; do
-            if [ -x "$fuzzer" ] && [ -f "$fuzzer" ]; then
-              echo "=== $fuzzer ==="
-              timeout 70 "$fuzzer" -max_total_time=60 -rss_limit_mb=2048 || \
-                { echo "::error::$fuzzer reported a failure"; exit 1; }
-            fi
-          done
+          project="$RUNNER_TEMP/editor_project"
+          mkdir -p "$project/src/scenes"
+          cat > "$RUNNER_TEMP/session.edscript" <<'SCRIPT'
+          new_level main
+          create Root
+          create Box parent=$last
+          set $last Transform.position [2.0, 0.0, 0.0]
+          create Lamp with=Light
+          set $last Light.intensity 2.5
+          save src/scenes/main.scene
+          assert_dirty 0
+          open src/scenes/main.scene
+          assert_dirty 0
+          create Turret
+          add $last MeshRenderer
+          make_prefab $last prefabs/turret.prefab
+          save src/scenes/main.scene
+          assert_dirty 0
+          play
+          tick 0.5
+          stop
+          undo 3
+          redo 3
+          SCRIPT
+          cd "$project"
+          "$GITHUB_WORKSPACE/build/tools/geeditor/geeditor" \
+            --project "$project" --headless --script "$RUNNER_TEMP/session.edscript"
+
+      # M4-06: the glTF ge_* custom-property contract the Blender add-on writes
+      # is cooked and asserted by the CPU suite.
+      - name: Level authoring tests
+        run: ctest --test-dir build --output-on-failure -L cpu -R engine_tests

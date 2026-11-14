@@ -7,7 +7,10 @@
 //    is never touched from background worker threads
 //  - Live hot reload from the cook cache (`pollHotReload`) with in-place shader &
 //    material/texture propagation and revision tracking
-//  - Layered mount resolution: Loose `CookCache` -> Mounted `.gepak` archives -> `AssetRoot`
+//  - Layered mount resolution: Loose `CookCache` -> Mounted `.gepak` archives -> explicit
+//    cooked files under `AssetRoot`
+//  - Cooked binaries only (D-12, M4-07): there is no fallback that parses source
+//    formats (glTF, PNG/JPEG/TGA/KTX2/HDR, WAV, GLSL); those are gecook's job.
 #pragma once
 
 #include "assets/asset_database.h"
@@ -18,11 +21,11 @@
 #include "rhi/rhi_device.h"
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
-#include "render/gltf_importer.h"
-#include "render/ktx_loader.h"
 #include "render/material.h"
 #include "render/mesh.h"
+#include "render/model_asset.h"
 #include "render/shader_system.h"
+#include "render/texture_compression.h"
 #endif
 
 #include <atomic>
@@ -227,6 +230,10 @@ private:
 };
 
 using AudioHandle = AssetHandle<CookedAudioData>;
+// CPU-only cooked assets (headless and full builds, M4-04/M4-06).
+using PrefabHandle = AssetHandle<CookedPrefabData>;
+using LevelHandle = AssetHandle<CookedLevelData>;
+using ModelDataHandle = AssetHandle<CookedSceneData>;
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
 using MeshHandle = AssetHandle<render::Mesh>;
@@ -297,6 +304,27 @@ public:
     AudioHandle loadAudio(const AssetGuid& guid);
     AudioHandle loadAudio(const std::string& path);
 
+    // -----------------------------------------------------------------------
+    // Prefabs, levels and model authoring data (headless and full, M4-04/M4-06)
+    // -----------------------------------------------------------------------
+    PrefabHandle requestPrefabAsync(const AssetGuid& guid);
+    PrefabHandle requestPrefabAsync(const std::string& path);
+    PrefabHandle loadPrefab(const AssetGuid& guid);
+    PrefabHandle loadPrefab(const std::string& path);
+
+    LevelHandle requestLevelAsync(const AssetGuid& guid);
+    LevelHandle requestLevelAsync(const std::string& path);
+    LevelHandle loadLevel(const AssetGuid& guid);
+    LevelHandle loadLevel(const std::string& path);
+
+    // The cooked model (glTF/GLB) as CPU data: node hierarchy, components from
+    // custom properties, baked collision/nav data. Servers use this instead of
+    // the GPU scene asset.
+    ModelDataHandle requestModelDataAsync(const AssetGuid& guid);
+    ModelDataHandle requestModelDataAsync(const std::string& path);
+    ModelDataHandle loadModelData(const AssetGuid& guid);
+    ModelDataHandle loadModelData(const std::string& path);
+
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     // -----------------------------------------------------------------------
     // Async Request API (CPU decode on JobSystem -> GPU upload on main thread)
@@ -319,8 +347,7 @@ public:
                                     const render::ShaderPermutationSet& permutations = {});
 
     SceneAssetHandle requestSceneAsync(const AssetGuid& guid);
-    SceneAssetHandle requestSceneAsync(const std::string& path,
-                                       const render::GltfImportOptions& options = {});
+    SceneAssetHandle requestSceneAsync(const std::string& path);
 
     // -----------------------------------------------------------------------
     // Synchronous Main-Thread Load API (returns Ready or Failed AssetHandle)
@@ -342,8 +369,7 @@ public:
                             const render::ShaderPermutationSet& permutations = {});
 
     SceneAssetHandle loadScene(const AssetGuid& guid);
-    SceneAssetHandle loadScene(const std::string& path,
-                               const render::GltfImportOptions& options = {});
+    SceneAssetHandle loadScene(const std::string& path);
 
     render::ShaderSystem& shaderSystem() noexcept
     {
@@ -355,6 +381,8 @@ public:
     // Diagnostics & Telemetry Counters
     // -----------------------------------------------------------------------
     std::size_t residentAudioCount() const noexcept;
+    std::size_t residentPrefabCount() const noexcept;
+    std::size_t residentLevelCount() const noexcept;
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     std::size_t residentMeshCount() const noexcept;
     std::size_t residentTextureCount() const noexcept;
@@ -384,6 +412,19 @@ private:
                                std::filesystem::path* outWatchedFile, std::string* outError,
                                bool* outAlreadyHashVerified = nullptr) const;
 
+    template <typename T>
+    using CpuTable = std::unordered_map<std::string, std::shared_ptr<detail::AssetControlBlock<T>>>;
+
+    // Generic CPU-only cooked asset loading (audio, prefabs, levels, model data).
+    template <typename T>
+    AssetHandle<T> requestCpuAssetByGuid(CpuTable<T>& table, const AssetGuid& guid, AssetType type);
+    template <typename T>
+    AssetHandle<T> requestCpuAssetByPath(CpuTable<T>& table, const std::string& path,
+                                         AssetType type);
+    template <typename T>
+    std::size_t hotReloadCpuTable(CpuTable<T>& table);
+    bool makeCpuRoomLocked(std::size_t currentSize);
+
     void scheduleWorkerJob(std::function<void()> cpuJob);
     void enqueueGpuFinalizer(std::function<void()> mainThreadGpuJob);
     std::size_t collectGarbageLocked();
@@ -407,8 +448,10 @@ private:
     std::vector<std::unique_ptr<PakArchive>> m_paks;
 
     mutable std::mutex m_tableMutex;
-    std::unordered_map<std::string, std::shared_ptr<detail::AssetControlBlock<CookedAudioData>>>
-        m_audios;
+    CpuTable<CookedAudioData> m_audios;
+    CpuTable<CookedPrefabData> m_prefabs;
+    CpuTable<CookedLevelData> m_levels;
+    CpuTable<CookedSceneData> m_modelData;
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     std::unordered_map<std::string, std::shared_ptr<detail::AssetControlBlock<render::Mesh>>>
         m_meshes;

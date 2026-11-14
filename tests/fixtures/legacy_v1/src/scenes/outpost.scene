@@ -1,0 +1,40 @@
+# Legacy M4-02 declarative scene (document format v1)
+name = OutpostLevel
+[light]
+type = directional
+color = 1.0, 0.95, 0.85
+intensity = 4.5
+direction = -0.4, -0.8, -0.3
+casts_shadows = true
+
+[light]
+type = spot
+color = 0.2, 0.4, 1.0
+intensity = 20
+range = 30
+inner_cone_deg = 15
+outer_cone_deg = 30
+
+[node]
+name = SunLight
+position = 0.0, 500.0, 0.0
+light_index = 0
+
+[node]
+name = DistantBeacon
+parent = SunLight
+position = 125432.875, -18.25, -98765.125
+euler_deg = 0.0, 45.0, 0.0
+scale = 2.0, 2.0, 2.0
+mesh = ../meshes/crate.obj
+materials = ../materials/crate.mat, ../materials/crate.mat
+audio = ../audio/hum.wav
+casts_shadows = false
+
+[node]
+name = Searchlight
+parent = DistantBeacon
+position = 0.0, 3.0, 0.0
+rotation = 0.9238795, 0.3826834, 0.0, 0.0
+light_index = 1
+visible = false

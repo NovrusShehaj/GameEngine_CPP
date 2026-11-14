@@ -13,7 +13,7 @@
 namespace ge
 {
 
-using Signature = std::bitset<32>;
+using Signature = std::bitset<64>;
 
 class System
 {

@@ -7,7 +7,12 @@
 //  - CookedMaterialData (.gemat) with PBR factors & texture/shader GUID links
 //  - CookedShaderData (.geshader) with #include-expanded permutation stages
 //  - CookedAudioData (.geaudio) with canonical 16-bit PCM & streaming metadata
-//  - CookedSceneData (.gescene) with double-precision hierarchy (D-13) & lights
+//  - CookedSceneData (.gescene) with double-precision hierarchy (D-13) & lights;
+//    schema 2 (M4-06) adds per-node components from glTF custom properties,
+//    prefab spawns, collider/nav flags, and baked collision/nav-mesh input data
+//  - CookedPrefabData (.geprefab) and CookedLevelData (.gelevel) (M4-04): flattened
+//    entity tables with reflected component records (prefab instances already
+//    expanded and overridden at cook time)
 #pragma once
 
 #include "assets/asset_guid.h"
@@ -15,13 +20,14 @@
 #include "assets/sha256.h"
 #include "core/Scene.h"
 #include "rhi/rhi_device.h"
+#include "scene/components.h"
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
-#include "render/gltf_importer.h"
-#include "render/ktx_loader.h"
 #include "render/material.h"
 #include "render/mesh.h"
+#include "render/model_asset.h"
 #include "render/shader_system.h"
+#include "render/texture_compression.h"
 #endif
 
 #include <glm/glm.hpp>
@@ -48,7 +54,12 @@ inline constexpr std::uint32_t kCookedTextureSchemaVersion = 1;
 inline constexpr std::uint32_t kCookedMaterialSchemaVersion = 1;
 inline constexpr std::uint32_t kCookedShaderSchemaVersion = 1;
 inline constexpr std::uint32_t kCookedAudioSchemaVersion = 1;
-inline constexpr std::uint32_t kCookedSceneSchemaVersion = 1;
+// Scene schema history: 1 = M4-02 (hierarchy, meshes, lights); 2 = M4-06
+// (authoring data). Readers accept both; writers produce the current version.
+inline constexpr std::uint32_t kCookedSceneSchemaVersion = 2;
+inline constexpr std::uint32_t kOldestReadableSceneSchemaVersion = 1;
+inline constexpr std::uint32_t kCookedPrefabSchemaVersion = 1;
+inline constexpr std::uint32_t kCookedLevelSchemaVersion = 1;
 
 struct CookedBinaryHeader {
     std::uint32_t magic = kCookedBinaryMagic;
@@ -249,16 +260,8 @@ struct CookedAudioData {
                             std::string* outError = nullptr, bool verifyPayloadHash = true);
 };
 
-// Parses a RIFF/WAVE byte buffer into canonical 16-bit signed PCM, stripping
-// non-audio metadata chunks (LIST, INFO, JUNK, fact) for deterministic output.
-bool decodeWavToCookedAudio(std::span<const std::uint8_t> wavBytes, const AssetGuid& guid,
-                            std::string name, bool stream, bool normalize, bool loop,
-                            CookedAudioData& outAudio, std::string* outError = nullptr);
-
-// Encodes a deterministic RIFF/WAVE byte buffer (useful for tests & authoring tools).
-std::vector<std::uint8_t> encodePcm16ToWav(std::uint32_t sampleRate, std::uint16_t channels,
-                                           std::span<const std::int16_t> pcmSamples,
-                                           std::string_view optionalListTag = {});
+// WAV decoding lives in the tools-only importers library since M4-07
+// (importers/wav_import.h); the runtime only reads cooked .geaudio.
 
 // ===========================================================================
 // 6. Cooked Scene (.gescene)
@@ -275,6 +278,66 @@ struct CookedSceneLight {
     bool castsShadows = false;
 };
 
+// One reflected component, encoded with scene::encodeComponentBinary.
+struct CookedComponentRecord {
+    std::string type;
+    std::uint32_t version = 1;
+    std::vector<std::uint8_t> properties;
+
+    bool operator==(const CookedComponentRecord&) const = default;
+};
+
+// Collision bake output (M4-06). Shape kinds match ge::ColliderShape. Points
+// and indices are in the space of the owning node/entity: a ConvexHull carries
+// the welded point cloud a hull builder consumes, a TriangleMesh carries welded
+// triangles. Building engine-specific shapes is the M5 physics hook's job.
+struct CookedCollisionShape {
+    std::uint8_t kind = 0;
+    glm::vec3 center{0.0f};
+    glm::vec3 halfExtents{0.5f};
+    float radius = 0.5f;
+    float halfHeight = 0.5f;
+    std::vector<glm::vec3> points;
+    std::vector<std::uint32_t> indices;
+    std::uint32_t layer = 0;
+    bool isStatic = true;
+    bool isTrigger = false;
+    std::int32_t sourceIndex = -1; // node (models) or entity table index (levels)
+
+    bool operator==(const CookedCollisionShape&) const = default;
+};
+
+// Navigation bake output (M4-06): Recast-style input geometry (welded triangle
+// soup with a per-triangle area id, 0 = not walkable) plus agent settings. The
+// M7 nav-mesh hook turns this into tiles; the M4 default hook emits it as-is.
+struct CookedNavSource {
+    float agentRadius = 0.4f;
+    float agentHeight = 1.8f;
+    float agentMaxClimb = 0.4f;
+    float agentMaxSlopeDegrees = 45.0f;
+    float cellSize = 0.2f;
+    float cellHeight = 0.1f;
+    std::vector<glm::vec3> vertices;
+    std::vector<std::uint32_t> indices;
+    std::vector<std::uint8_t> triangleAreas;
+
+    bool empty() const noexcept
+    {
+        return indices.empty();
+    }
+    bool operator==(const CookedNavSource&) const = default;
+};
+
+// Which bake hooks produced a cooked asset's collision/nav data.
+struct CookedBakeProvenance {
+    std::string collisionHook;
+    std::uint32_t collisionHookVersion = 0;
+    std::string navHook;
+    std::uint32_t navHookVersion = 0;
+
+    bool operator==(const CookedBakeProvenance&) const = default;
+};
+
 struct CookedSceneNode {
     std::string name;
     std::int32_t parentIndex = -1;
@@ -289,6 +352,14 @@ struct CookedSceneNode {
     AssetGuid audioGuid{};
     bool castsShadows = true;
     bool visible = true;
+
+    // Schema 2 (M4-06): authoring data from glTF node custom properties.
+    std::vector<CookedComponentRecord> components;
+    AssetGuid prefabGuid{};                // ge_prefab: instance spawned at this node
+    std::int32_t collisionShapeIndex = -1; // into CookedSceneData::collisionShapes
+    std::uint8_t navArea = 0;              // 0 none, 1 walkable, 2 obstacle
+    std::uint32_t navAreaId = 0;
+    bool editorOnly = false; // ge_hidden: authoring helper, not rendered
 };
 
 struct CookedSceneData {
@@ -303,8 +374,57 @@ struct CookedSceneData {
     std::vector<CookedSceneLight> lights;
     std::vector<CookedSceneNode> nodes;
 
+    // Schema 2 (M4-06)
+    std::vector<CookedCollisionShape> collisionShapes;
+    CookedNavSource navSource{};
+    CookedBakeProvenance bakeProvenance{};
+
+    // Schema version the data was read from (writers always emit the current one).
+    std::uint32_t sourceSchemaVersion = kCookedSceneSchemaVersion;
+
     std::vector<std::uint8_t> serialize() const;
     static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedSceneData& outData,
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
+};
+
+// ===========================================================================
+// 7. Cooked Prefab (.geprefab) and Level (.gelevel) entity tables (M4-04)
+// ===========================================================================
+
+inline constexpr std::uint32_t kMaxCookedEntities = 1u << 20u;
+inline constexpr std::uint32_t kMaxComponentsPerEntity = 64;
+
+struct CookedEntityRecord {
+    IdPath path;                                   // document-local SceneEntityId path
+    std::int32_t parentIndex = -1;                 // into the same table; parents precede children
+    AssetGuid prefabInstance{};                    // set on instance roots
+    std::vector<CookedComponentRecord> components; // sorted by type name
+
+    bool operator==(const CookedEntityRecord&) const = default;
+};
+
+struct CookedPrefabData {
+    AssetGuid guid{};
+    std::string name;
+    std::vector<CookedEntityRecord> entities; // entity 0 is the root
+    std::vector<AssetGuid> dependencies;      // referenced assets (preload hints)
+
+    std::vector<std::uint8_t> serialize() const;
+    static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedPrefabData& outData,
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
+};
+
+struct CookedLevelData {
+    AssetGuid guid{};
+    std::string name;
+    std::vector<CookedEntityRecord> entities;
+    std::vector<AssetGuid> dependencies;
+    std::vector<CookedCollisionShape> collisionShapes; // baked from level entities
+    CookedNavSource navSource{};
+    CookedBakeProvenance bakeProvenance{};
+
+    std::vector<std::uint8_t> serialize() const;
+    static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedLevelData& outData,
                             std::string* outError = nullptr, bool verifyPayloadHash = true);
 };
 

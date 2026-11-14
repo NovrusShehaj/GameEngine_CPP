@@ -196,6 +196,13 @@ public:
     // the recursive artifact keys of all dependencies.
     Sha256Digest computeArtifactKey(const AssetGuid& guid, std::uint32_t schemaVersion) const;
 
+    // Extra text folded into the artifact key of every asset of `type` (M4-04,
+    // M4-06). The cooker sets the component-registry and bake-hook signatures
+    // here, so changing a component definition or a baker recooks the assets
+    // that depend on it. Dependents inherit the change through the key chain.
+    void setArtifactSalt(AssetType type, std::string salt);
+    const std::string& artifactSalt(AssetType type) const noexcept;
+
     // Returns the list of assets requiring cooking in deterministic topological
     // order (dependencies before dependents).
     bool determineCookPlan(std::vector<AssetGuid>& outCookPlan, bool forceAll = false,
@@ -217,6 +224,7 @@ private:
     std::map<AssetGuid, AssetRecord> m_records;
     std::unordered_map<std::string, AssetGuid> m_pathIndex;
     AssetDependencyGraph m_graph;
+    std::map<AssetType, std::string> m_artifactSalts;
 };
 
 } // namespace ge::assets

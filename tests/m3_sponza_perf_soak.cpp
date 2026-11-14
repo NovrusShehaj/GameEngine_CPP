@@ -10,6 +10,7 @@
 #include "core/Scene.h"
 #include "core/job_system.h"
 #include "core/log.h"
+#include "importers/gltf_importer.h"
 #include "render/scene_renderer.h"
 #include "render/screenshot.h"
 #include "rhi/rhi_device.h"

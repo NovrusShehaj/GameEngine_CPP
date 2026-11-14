@@ -16,13 +16,13 @@ set(GE_CPU_TEST_SOURCES
     log_tests.cpp
     input_tests.cpp
     lifecycle_tests.cpp
+    m4_scene_serialization_tests.cpp
 )
 
 set(GE_RENDER_CPU_TEST_SOURCES
     ownership_tests.cpp
     render_smoke_tests.cpp
     asset_tests.cpp
-    asset_policy_tests.cpp
     gl_error_tests.cpp
     m3_cpu_renderer_tests.cpp
 )
@@ -35,12 +35,19 @@ if(TARGET GameEngine::gecook_lib)
         m4_asset_pipeline_tests.cpp
         m4_runtime_asset_system_tests.cpp
     )
+    if(NOT GAMEENGINE_HEADLESS)
+        list(APPEND GE_CPU_TEST_SOURCES asset_policy_tests.cpp m4_level_authoring_tests.cpp)
+    endif()
 endif()
 
 add_executable(engine_tests ${GE_CPU_TEST_SOURCES})
-target_link_libraries(engine_tests PRIVATE GameEngine::engine)
+target_link_libraries(engine_tests PRIVATE GameEngine::engine GameEngine::importers)
 if(TARGET GameEngine::gecook_lib)
     target_link_libraries(engine_tests PRIVATE GameEngine::gecook_lib)
+endif()
+if(TARGET GameEngine::geeditor_core)
+    target_sources(engine_tests PRIVATE m4_editor_tests.cpp)
+    target_link_libraries(engine_tests PRIVATE GameEngine::geeditor_core)
 endif()
 if(TARGET gecook)
     add_dependencies(engine_tests gecook)
@@ -66,12 +73,11 @@ if(NOT GAMEENGINE_HEADLESS)
         demo_render_tests.cpp
         m3_golden_renderer_tests.cpp
     )
-    target_link_libraries(gl_context_tests PRIVATE GameEngine::engine)
+    target_link_libraries(gl_context_tests PRIVATE GameEngine::engine GameEngine::importers)
     if(TARGET GameEngine::gecook_lib)
         target_link_libraries(gl_context_tests PRIVATE GameEngine::gecook_lib)
     endif()
     target_include_directories(gl_context_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_include_directories(gl_context_tests SYSTEM PRIVATE "${GE_STB_INCLUDE_DIR}")
     target_compile_definitions(gl_context_tests PRIVATE
         GE_SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
     )
@@ -87,7 +93,7 @@ if(NOT GAMEENGINE_HEADLESS)
     add_executable(m3_sponza_perf_soak
         m3_sponza_perf_soak.cpp
     )
-    target_link_libraries(m3_sponza_perf_soak PRIVATE GameEngine::engine)
+    target_link_libraries(m3_sponza_perf_soak PRIVATE GameEngine::engine GameEngine::importers)
     gameengine_set_warnings(m3_sponza_perf_soak)
 
     # Automated binary symbol check enforcing "no GL symbol referenced outside rhi/gl46"
@@ -98,6 +104,35 @@ if(NOT GAMEENGINE_HEADLESS)
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_gl_isolation.cmake)
         set_tests_properties(gl_symbol_isolation PROPERTIES LABELS "cpu" TIMEOUT 60)
     endif()
+endif()
+
+# M4-06: Blender -> glTF -> gecook round trip through the GameEngine add-on.
+# Needs Blender: either a Python with the `bpy` module (pip install bpy) or a
+# Blender executable. CI installs bpy; locally, point one of these at it.
+set(GE_BLENDER_PYTHON "" CACHE FILEPATH "Python interpreter that can import bpy")
+set(GE_BLENDER_EXECUTABLE "" CACHE FILEPATH "Blender executable")
+if(TARGET gecook AND (GE_BLENDER_PYTHON OR GE_BLENDER_EXECUTABLE))
+    set(_ge_blender_script ${CMAKE_CURRENT_SOURCE_DIR}/blender/blender_level_roundtrip.py)
+    set(_ge_blender_args --gecook $<TARGET_FILE:gecook> --work ${CMAKE_CURRENT_BINARY_DIR}/blender_roundtrip)
+    if(GE_BLENDER_PYTHON)
+        add_test(NAME blender_level_roundtrip
+                 COMMAND ${GE_BLENDER_PYTHON} ${_ge_blender_script} ${_ge_blender_args})
+    else()
+        add_test(NAME blender_level_roundtrip
+                 COMMAND ${GE_BLENDER_EXECUTABLE} -b --factory-startup -P ${_ge_blender_script}
+                         -- ${_ge_blender_args})
+    endif()
+    set_tests_properties(blender_level_roundtrip PROPERTIES LABELS "blender" TIMEOUT 300)
+endif()
+
+# M4-07 / D-12: no third-party source-format parser in the runtime library.
+if(UNIX AND NOT APPLE)
+    add_test(NAME runtime_parser_isolation
+             COMMAND ${CMAKE_COMMAND}
+                     -DENGINE_LIBRARY=$<TARGET_FILE:engine>
+                     -DENGINE_SOURCE_DIR=${CMAKE_SOURCE_DIR}/engine
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_runtime_parsers.cmake)
+    set_tests_properties(runtime_parser_isolation PROPERTIES LABELS "cpu" TIMEOUT 120)
 endif()
 
 # Out-of-tree add_subdirectory consumption (M1-16).

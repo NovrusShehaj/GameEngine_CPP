@@ -6,8 +6,6 @@
 //  - 2D Split-Sum BRDF integration LUT
 #include "render/ibl_generator.h"
 
-#include <stb_image.h>
-
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -335,31 +333,13 @@ IblEnvironment IblGenerator::generateProceduralSky(const glm::vec3& sunDirection
     return precomputeFromEnvCubemap(std::move(envCube));
 }
 
-IblEnvironment IblGenerator::generateFromHdrFile(const std::filesystem::path& hdrFilePath)
+IblEnvironment IblGenerator::generateFromEquirectangular(std::shared_ptr<rhi::ITexture> eqTex)
 {
-    int w = 0;
-    int h = 0;
-    int comp = 0;
-    float* pixels = stbi_loadf(hdrFilePath.string().c_str(), &w, &h, &comp, 4);
-    if (pixels == nullptr || w <= 0 || h <= 0) {
-        if (pixels != nullptr) {
-            stbi_image_free(pixels);
-        }
-        throw std::runtime_error("IblGenerator: failed to load HDR file: " + hdrFilePath.string());
+    // M4-07: the equirectangular radiance map arrives as a GPU texture (a cooked
+    // RGBA16F .getex at runtime); decoding .hdr files is the cooker's job (D-12).
+    if (!eqTex || eqTex->desc().dimension != rhi::TextureDimension::Tex2D) {
+        throw std::runtime_error("IblGenerator: equirectangular source must be a 2D texture");
     }
-
-    rhi::TextureDesc eqDesc;
-    eqDesc.dimension = rhi::TextureDimension::Tex2D;
-    eqDesc.format = rhi::TextureFormat::RGBA32F;
-    eqDesc.width = static_cast<std::uint32_t>(w);
-    eqDesc.height = static_cast<std::uint32_t>(h);
-    eqDesc.mipLevels = 1;
-    eqDesc.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDst;
-    eqDesc.debugName = "IBL:EquirectSource";
-    auto eqTex = m_device.createTexture(eqDesc, pixels,
-                                        static_cast<std::size_t>(w) * static_cast<std::size_t>(h) *
-                                            4u * sizeof(float));
-    stbi_image_free(pixels);
 
     constexpr std::uint32_t kEnvSize = 256;
     rhi::TextureDesc envDesc;

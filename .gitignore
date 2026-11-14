@@ -59,3 +59,7 @@ build*/
 # Dependency & external sample asset caches
 .cpmcache/
 assets/sponza/
+
+# Python bytecode (Blender add-on tooling)
+__pycache__/
+*.pyc
