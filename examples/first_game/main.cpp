@@ -51,7 +51,7 @@ class CoinRun final : public ge::Application
 {
 public:
     explicit CoinRun(const Options& options)
-        : Application(makeConfig()), m_options(options), m_scene(m_ecs)
+        : Application(makeConfig(options)), m_options(options), m_scene(m_ecs)
     {
         // Step 1: a renderer for the window's framebuffer.
         ge::render::SceneRendererConfig config;
@@ -142,12 +142,17 @@ protected:
     }
 
 private:
-    static Config makeConfig()
+    static Config makeConfig(const Options& options)
     {
         Config config;
         config.title = "Coin Run";
         config.width = 1280;
         config.height = 720;
+        // An autoplay run is automation: it needs no frame pacing, and with
+        // vsync on a compositor that throttles the window, 3000 fixed steps can
+        // take minutes and trip the test timeout. The editor's script runs make
+        // the same choice.
+        config.vsync = !options.autoplay;
         return config;
     }
 

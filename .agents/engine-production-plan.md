@@ -862,6 +862,7 @@ Branch: `m8-ship-quality`.
 7. **M8-S07 (denial of service):** one VM instruction can make C do O(length) work on a big string, unseen by an instruction count. A wall-clock deadline every 100 instructions, a 256 KiB single-allocation cap, and byte accounting now bound it.
 8. **M8-S08 (licence):** four libraries bundled into Linux packages (Brotli, bzip2, libpng, zlib) had no notice. Notices added; `audit_dependencies.py --package` now fails on any bundled library without one.
 9. **M8-S09 (release blocker):** the `shipping` preset could not configure at all (`install(RUNTIME_DEPENDENCY_SET)` argument order), so no package with bundled libraries had ever been built. Fixed; the package above is built from it.
+10. **The tutorial test was a flake on a throttled window.** `m8_first_game_tutorial` runs 3000 fixed steps, and the example left vsync on. On a compositor that throttles the window (this machine gave a 630×674 framebuffer instead of 1280×720) the run exceeded its 120 s timeout, having passed in 7 s earlier. Autoplay runs now disable vsync, which is the same rule the editor's script runs already used. It passes in 7 s again.
 
 **Exit gates: not met.** The gate is four claims and only part of one is satisfied:
 
