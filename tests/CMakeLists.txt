@@ -19,6 +19,7 @@ set(GE_CPU_TEST_SOURCES
     m4_scene_serialization_tests.cpp
     m5_physics_tests.cpp
     m5_character_tests.cpp
+    m5_input_tests.cpp
 )
 
 set(GE_RENDER_CPU_TEST_SOURCES

@@ -11,6 +11,7 @@ set(GE_CORE_SOURCES
     src/core/log.cpp
     src/core/events.cpp
     src/core/input.cpp
+    src/core/input_mapping.cpp
     src/core/Transform.cpp
     src/core/Camera.cpp
     src/core/Scene.cpp
