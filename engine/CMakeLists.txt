@@ -43,6 +43,14 @@ set(GE_ASSETS_SOURCES
     src/assets/asset_system.cpp
 )
 
+# M5-01: Jolt-backed physics. Compiled in both windowed and headless builds:
+# the dedicated server simulates the same world (D-10).
+set(GE_PHYSICS_SOURCES
+    src/physics/physics_layers.cpp
+    src/physics/physics_world.cpp
+    src/physics/character_controller.cpp
+)
+
 set(GE_PLATFORM_SOURCES
     src/core/window.cpp
     src/core/Application.cpp
@@ -111,6 +119,7 @@ if(GAMEENGINE_HEADLESS)
         ${GE_ECS_SOURCES}
         ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
+        ${GE_PHYSICS_SOURCES}
         src/rhi/mock_device.cpp
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
     )
@@ -191,6 +200,7 @@ else()
         ${GE_ECS_SOURCES}
         ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
+        ${GE_PHYSICS_SOURCES}
         ${GE_PLATFORM_SOURCES}
         ${GE_RHI_SOURCES}
         ${GE_RENDER_SOURCES}
@@ -227,6 +237,20 @@ elseif(GE_MESHOPTIMIZER_INCLUDE_DIR)
 endif()
 
 add_library(GameEngine::engine ALIAS engine)
+
+# Jolt is folded into libengine as object files, exactly like the other vendor
+# code (meshoptimizer, glad, ImGui). Linking it as a library, even PRIVATE,
+# would drag the `Jolt` target into the installed export set and break
+# `install(EXPORT GameEngineTargets)` for every consumer.
+if(TARGET Jolt)
+    target_sources(engine PRIVATE $<TARGET_OBJECTS:Jolt>)
+    # SYSTEM: Jolt's own headers use old-style casts and narrowing conversions
+    # that this project's -Werror would otherwise reject. The warning flags
+    # belong to our code, not to vendored middleware.
+    target_include_directories(engine SYSTEM PRIVATE
+        $<TARGET_PROPERTY:Jolt,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_compile_definitions(engine PRIVATE $<TARGET_PROPERTY:Jolt,INTERFACE_COMPILE_DEFINITIONS>)
+endif()
 
 target_include_directories(engine PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

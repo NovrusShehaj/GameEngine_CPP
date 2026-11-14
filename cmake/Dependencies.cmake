@@ -172,10 +172,125 @@ CPMAddPackage(
 )
 
 # ---------------------------------------------------------------------------
-# 4. Windowed UI Middleware (non-headless only)
+# 4. M5 Gameplay Runtime Middleware (D-07)
+#    Physics, animation and audio. Jolt, ozz and miniaudio are required by the
+#    headless dedicated server too (D-10): a server simulates physics and
+#    animation and plays no audio, but it must link the same gameplay code.
+# ---------------------------------------------------------------------------
+
+# 4a. Jolt Physics v5.6.0 — MIT.
+#
+# Only `Jolt/Jolt.cmake` is included, never `Build/CMakeLists.txt`. The latter
+# appends `-Werror`, `-fno-rtti` and `-fno-exceptions` to the *global*
+# CMAKE_CXX_FLAGS, which would then apply to every engine target. Jolt.cmake
+# defines the `Jolt` target and reads its options on its own.
+#
+# CROSS_PLATFORM_DETERMINISTIC is ON: M5-01 requires deterministic stepping in
+# headless builds, and this is the switch that makes Jolt's float maths
+# reproducible across compilers (it disables FMA contraction and selects the
+# deterministic SIMD paths).
+set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)
+set(JPH_USE_VK OFF CACHE BOOL "" FORCE)
+set(JPH_USE_MTL OFF CACHE BOOL "" FORCE)
+set(JPH_USE_CPU_COMPUTE ON CACHE BOOL "" FORCE)
+set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(OVERRIDE_CXX_FLAGS OFF CACHE BOOL "" FORCE)
+set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "" FORCE)
+set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
+set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+set(CROSS_PLATFORM_DETERMINISTIC ON CACHE BOOL "" FORCE)
+set(USE_STD_VECTOR ON CACHE BOOL "" FORCE)
+set(DISABLE_CUSTOM_ALLOCATOR ON CACHE BOOL "" FORCE)
+set(OBJECT_LAYER_BITS 32 CACHE STRING "" FORCE)
+set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE ON CACHE BOOL "" FORCE)
+set(PROFILER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
+
+CPMAddPackage(
+    NAME JoltPhysics
+    GITHUB_REPOSITORY jrouwe/JoltPhysics
+    GIT_TAG v5.6.0
+    GIT_SHALLOW TRUE
+    DOWNLOAD_ONLY YES
+)
+if(JoltPhysics_SOURCE_DIR)
+    set(GE_JOLT_SOURCE_DIR "${JoltPhysics_SOURCE_DIR}" CACHE INTERNAL "Jolt Physics source root")
+    set(PHYSICS_REPO_ROOT "${JoltPhysics_SOURCE_DIR}")
+    include("${JoltPhysics_SOURCE_DIR}/Jolt/Jolt.cmake")
+    # Jolt.cmake sets CMAKE_CXX_STANDARD 17 in the *including* scope, which
+    # would silently downgrade every target defined after this point. Restore
+    # the project's C++20 immediately.
+    set(CMAKE_CXX_STANDARD 20)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+    # Jolt is vendored: its own warnings must never fail this project's build.
+    if(TARGET Jolt)
+        if(NOT MSVC)
+            target_compile_options(Jolt PRIVATE -w)
+        endif()
+        set_target_properties(Jolt PROPERTIES
+            CXX_CLANG_TIDY ""
+            POSITION_INDEPENDENT_CODE ON)
+    endif()
+endif()
+
+# 4b. miniaudio 0.11.26 — MIT / Public Domain (single header, no CMake target).
+#     Compiled into a private OBJECT library so it never enters the export set.
+CPMAddPackage(
+    NAME miniaudio
+    GITHUB_REPOSITORY mackron/miniaudio
+    GIT_TAG 0.11.26
+    GIT_SHALLOW TRUE
+    DOWNLOAD_ONLY YES
+)
+if(miniaudio_SOURCE_DIR)
+    set(GE_MINIAUDIO_INCLUDE_DIR "${miniaudio_SOURCE_DIR}" CACHE INTERNAL "miniaudio headers")
+endif()
+
+# 4c. ozz-animation 0.17.0 — MIT. Runtime libraries only (ozz_base,
+#     ozz_geometry, ozz_animation); the offline FBX/glTF tooling and samples are
+#     off, since the cooker is the only thing that parses third-party formats
+#     (D-12).
+set(ozz_build_tools OFF CACHE BOOL "" FORCE)
+set(ozz_build_fbx OFF CACHE BOOL "" FORCE)
+set(ozz_build_gltf OFF CACHE BOOL "" FORCE)
+set(ozz_build_data OFF CACHE BOOL "" FORCE)
+set(ozz_build_samples OFF CACHE BOOL "" FORCE)
+set(ozz_build_howtos OFF CACHE BOOL "" FORCE)
+set(ozz_build_tests OFF CACHE BOOL "" FORCE)
+set(ozz_build_postfix OFF CACHE BOOL "" FORCE)
+CPMAddPackage(
+    NAME ozz-animation
+    GITHUB_REPOSITORY guillaumeblanc/ozz-animation
+    GIT_TAG 0.17.0
+    GIT_SHALLOW TRUE
+    DOWNLOAD_ONLY YES
+)
+if(ozz-animation_SOURCE_DIR)
+    set(GE_OZZ_SOURCE_DIR "${ozz-animation_SOURCE_DIR}" CACHE INTERNAL "ozz-animation source root")
+    # ozz's compiler_settings.cmake sets CMAKE_COMPILE_WARNING_AS_ERROR ON and
+    # CMAKE_CXX_STANDARD 17 in the including scope. Save and restore both so
+    # vendored middleware cannot change how this project compiles.
+    set(_ge_saved_cxx_standard "${CMAKE_CXX_STANDARD}")
+    set(_ge_saved_warning_as_error "${CMAKE_COMPILE_WARNING_AS_ERROR}")
+    add_subdirectory("${ozz-animation_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/_deps/ozz-build" EXCLUDE_FROM_ALL)
+    set(CMAKE_CXX_STANDARD "${_ge_saved_cxx_standard}")
+    set(CMAKE_COMPILE_WARNING_AS_ERROR "${_ge_saved_warning_as_error}")
+    foreach(ozz_target ozz_base ozz_geometry ozz_animation)
+        if(TARGET ${ozz_target})
+            if(NOT MSVC)
+                target_compile_options(${ozz_target} PRIVATE -w)
+            endif()
+            set_target_properties(${ozz_target} PROPERTIES CXX_CLANG_TIDY "")
+        endif()
+    endforeach()
+endif()
+
+# ---------------------------------------------------------------------------
+# 5. Windowed UI Middleware (non-headless only)
 # ---------------------------------------------------------------------------
 if(NOT GAMEENGINE_HEADLESS)
-    # 4a. Dear ImGui v1.93.0, docking branch — MIT. The docking tag is the same
+    # 5a. Dear ImGui v1.93.0, docking branch — MIT. The docking tag is the same
     # release plus DockSpace/DockBuilder, which the editor shell needs (M4-05).
     CPMAddPackage(
         NAME imgui
@@ -185,4 +300,34 @@ if(NOT GAMEENGINE_HEADLESS)
         DOWNLOAD_ONLY YES
     )
     set(GE_IMGUI_INCLUDE_DIR "${imgui_SOURCE_DIR}" CACHE INTERNAL "Dear ImGui headers for tools")
+
+    # 5b. RmlUi 6.3 — MIT. Game UI (M5-07): HUD, menus, settings screens.
+    #     Renders through the engine RHI via a custom RenderInterface, so the
+    #     GL2/GL3 sample backends are not built. FreeType is the font engine
+    #     (font rendering is an M5-07 requirement).
+    find_package(Freetype REQUIRED)
+    set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
+    set(RMLUI_FONT_ENGINE freetype CACHE STRING "" FORCE)
+    set(RMLUI_PRECOMPILED_HEADERS OFF CACHE BOOL "" FORCE)
+    set(RMLUI_COMPILER_OPTIONS OFF CACHE BOOL "" FORCE)
+    set(RMLUI_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
+    set(RMLUI_THIRDPARTY_CONTAINERS ON CACHE BOOL "" FORCE)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    CPMAddPackage(
+        NAME RmlUi
+        GITHUB_REPOSITORY mikke89/RmlUi
+        GIT_TAG 6.3
+        GIT_SHALLOW TRUE
+        DOWNLOAD_ONLY YES
+    )
+    if(RmlUi_SOURCE_DIR)
+        set(GE_RMLUI_SOURCE_DIR "${RmlUi_SOURCE_DIR}" CACHE INTERNAL "RmlUi source root")
+        add_subdirectory("${RmlUi_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/_deps/rmlui-build" EXCLUDE_FROM_ALL)
+        if(TARGET rmlui_core)
+            if(NOT MSVC)
+                target_compile_options(rmlui_core PRIVATE -w)
+            endif()
+            set_target_properties(rmlui_core PROPERTIES CXX_CLANG_TIDY "")
+        endif()
+    endif()
 endif()
