@@ -52,6 +52,17 @@ set(GE_ANIMATION_SOURCES
     src/animation/animation_player.cpp
 )
 
+# M5-08: gameplay framework. Compiled headless too: a dedicated server runs the
+# same game mode, weapons, damage and AI (D-10).
+set(GE_GAMEPLAY_SOURCES
+    src/gameplay/gameplay_types.cpp
+    src/gameplay/health.cpp
+    src/gameplay/weapons.cpp
+    src/gameplay/ai.cpp
+    src/gameplay/game_mode.cpp
+    src/gameplay/game_module.cpp
+)
+
 # M5-05: audio mixer. The backend is abstracted, so this compiles headless too.
 set(GE_AUDIO_SOURCES
     src/audio/audio.cpp
@@ -144,6 +155,7 @@ if(GAMEENGINE_HEADLESS)
         ${GE_PHYSICS_SOURCES}
         ${GE_ANIMATION_SOURCES}
         ${GE_AUDIO_SOURCES}
+        ${GE_GAMEPLAY_SOURCES}
         src/rhi/mock_device.cpp
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
     )
@@ -227,6 +239,7 @@ else()
         ${GE_PHYSICS_SOURCES}
         ${GE_ANIMATION_SOURCES}
         ${GE_AUDIO_SOURCES}
+        ${GE_GAMEPLAY_SOURCES}
         ${GE_PLATFORM_SOURCES}
         ${GE_RHI_SOURCES}
         ${GE_RENDER_SOURCES}
