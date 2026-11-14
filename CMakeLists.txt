@@ -75,6 +75,13 @@ install(TARGETS engine
 # Explicit supported-header list: installed headers must compile on their own
 # without third-party vendor headers or OpenGL headers.
 set(GAMEENGINE_PUBLIC_HEADERS
+    gameplay/gameplay_types.h
+    gameplay/health.h
+    gameplay/weapons.h
+    physics/physics_layers.h
+    physics/physics_world.h
+    physics/character_controller.h
+    audio/audio.h
     assets/sha256.h
     assets/asset_guid.h
     assets/asset_meta.h
@@ -142,6 +149,14 @@ write_basic_package_version_file(
     COMPATIBILITY SameMajorVersion
     ARCH_INDEPENDENT)
 
+# A static library exports its PRIVATE link dependencies as $<LINK_ONLY:...>,
+# so the package config must find every one of them for consumers. FreeType
+# is one when RmlUi's font engine is compiled into the engine (M5-07).
+if(TARGET Freetype::Freetype AND TARGET rmlui_core)
+    set(GE_PACKAGE_NEEDS_FREETYPE TRUE)
+else()
+    set(GE_PACKAGE_NEEDS_FREETYPE FALSE)
+endif()
 configure_package_config_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GameEngineConfig.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/GameEngineConfig.cmake"

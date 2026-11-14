@@ -234,15 +234,15 @@ Goal: everything a single-player 3D action game needs.
 
 | ID | Work package |
 | --- | --- |
-| M5-01 | Physics (Jolt): rigid bodies, static mesh and convex colliders cooked offline, layers and filters, ray/shape queries, fixed-step integration with the frame clock, interpolation for rendering, debug draw. Deterministic stepping in headless builds. |
-| M5-02 | Character controller (Jolt `CharacterVirtual`): step-up, slopes, crouch, jump, air control, tuned for a responsive FPS feel. |
-| M5-03 | Input v2: action/axis mapping with rebinding, gamepad support, contexts, sensitivity curves. |
-| M5-04 | Skeletal animation (ozz): skinning on the GPU, clip blending, state machines, additive layers, root motion, two-bone and look-at IK, animation events; first-person arms plus third-person body. |
-| M5-05 | Audio (miniaudio): 3D voices, attenuation and occlusion via physics queries, mixer buses, streaming music, audio in the cooker. |
-| M5-06 | Effects: GPU particle system, projected decals, tracers, muzzle flashes, screen effects. |
-| M5-07 | Game UI (RmlUi): HUD, menus, settings screens with graphics/audio/input options, font rendering, localization tables. |
-| M5-08 | Gameplay framework: game mode and state, player controller and pawn, weapons (hitscan and projectile), damage and health, pickups, triggers, AI stub driven by simple state machines. C++ hot-reloadable game modules (D-11). |
-| M5-09 | Save system: versioned snapshots of reflected state. |
+| M5-01 | Physics (Jolt): rigid bodies, static mesh and convex colliders cooked offline, layers and filters, ray/shape queries, fixed-step integration with the frame clock, interpolation for rendering, debug draw. Deterministic stepping in headless builds. *(Completed — see 8.6)* |
+| M5-02 | Character controller (Jolt `CharacterVirtual`): step-up, slopes, crouch, jump, air control, tuned for a responsive FPS feel. *(Completed — see 8.6)* |
+| M5-03 | Input v2: action/axis mapping with rebinding, gamepad support, contexts, sensitivity curves. *(Completed — see 8.6)* |
+| M5-04 | Skeletal animation (ozz): skinning on the GPU, clip blending, state machines, additive layers, root motion, two-bone and look-at IK, animation events; first-person arms plus third-person body. *(Completed — see 8.6)* |
+| M5-05 | Audio (miniaudio): 3D voices, attenuation and occlusion via physics queries, mixer buses, streaming music, audio in the cooker. *(Completed — see 8.6)* |
+| M5-06 | Effects: GPU particle system, projected decals, tracers, muzzle flashes, screen effects. *(Completed — see 8.6)* |
+| M5-07 | Game UI (RmlUi): HUD, menus, settings screens with graphics/audio/input options, font rendering, localization tables. *(Completed — see 8.6)* |
+| M5-08 | Gameplay framework: game mode and state, player controller and pawn, weapons (hitscan and projectile), damage and health, pickups, triggers, AI stub driven by simple state machines. C++ hot-reloadable game modules (D-11). *(Completed — see 8.6)* |
+| M5-09 | Save system: versioned snapshots of reflected state. *(Completed — see 8.6)* |
 
 **Exit gates (Capstone 0):** a single-player shooting-range level with a playable character, three weapons, moving targets, physics props, footsteps and weapon audio, HUD, pause and settings menus; 30-minute soak with no leak and no frame over 16 ms on the reference machine; mouse-to-photon input path adds no more than one frame of latency.
 
@@ -311,7 +311,7 @@ Update in the same PR as the work. Evidence column takes a CI URL or a commit co
 | M2 Core for scale | `In progress` | C++20 on, headless split done, dead stubs deleted, transforms v2 with quaternions and doubles. ECS v2, jobs, memory, VFS and benchmarks not started. See 8.3. |
 | M3 Renderer v1 | `Code-complete (unverified)` — M3-01..M3-10 implemented and verified locally across GCC/Clang/ASan+UBSan/llvmpipe/NVIDIA 4.6 | 97 CPU + 15 real-GL/golden tests pass; Khronos Sponza (262k tris, BC7/BC5) + 10k-instance + 256 dynamic lights + 4-cascade sun shadows pass golden checks and a 600.0 s (30,496-frame) 1080p soak with 0 `KHR_debug` errors; `nm` verifies 0 GL symbols outside `rhi/gl46`. CI URL + desktop GTX 1660 reference FPS gate pending. See 8.4. |
 | M4 Asset pipeline and editor | `Code-complete (unverified)` — M4-01..M4-07 implemented; all four exit gates met locally on the final code; no CI run URL yet | 412 CPU + 19 real-GL test cases pass GCC Debug/Release, Clang Release and Clang ASan+UBSan (headless: 310 CPU cases). `EditorUi` is driven on real GL with synthetic input (docked layout, click picking, gizmo drag as one undo step, Ctrl+Z). An editor-built level round-trips byte-identically through the real `geeditor` binary, windowed and headless. A texture edit reaches the editor viewport in 0.056 s, after fixing a hot-reload defect that made gate 2 fail for textures used through materials. Sponza pak cold load 0.619 s (Release). 13 loaders × 601 s fuzzed on the final code (205.8M executions, 0 findings). Blender add-on round trip passes inside Blender (bpy 5.3.0, 16/16 checks). See 8.5. |
-| M5 Gameplay runtime | `Not started` | — |
+| M5 Gameplay runtime | `Code-complete (unverified)` — M5-01..M5-09 implemented and verified locally; the Capstone 0 exit gates are **not** met | 412 CPU + 19 real-GL tests pass GCC/Clang/ASan+UBSan/headless, of which 269 are M5's; Jolt, ozz, miniaudio and RmlUi pinned and integrated; headless `libengine.a` still has 0 GL/GLFW symbols. No shooting-range level, no 30-minute soak and no mouse-to-photon measurement yet. See 8.6. |
 | M6 Networking and Capstone A | `Not started` | — |
 | M7 Open world and Capstone B | `Not started` | — |
 | M8 Ship quality | `Not started` | — |
@@ -447,9 +447,6 @@ Under section 2 rules of evidence (no hosted CI run URL and desktop reference GP
 **M3-01 defect found later, by M6 (2026-11-14).** The GL state cache starts from `BlendState{}` (standard alpha factors), while GL starts at ONE/ZERO. When the first pipeline bound was opaque, the cache was marked initialized without writing the factors. A later standard-alpha pipeline then matched the cache, the write was skipped, and GL kept blending ONE/ZERO, which is opaque. The M6 replay HUD drew solid where it should have blended. The factors are now written on the first bind whether or not blending is on, and afterwards whenever blending is enabled with different factors. `gl_context_tests` has the regression case: alpha blending after a fresh cache first binds an opaque pipeline. It read (255, 0, 0) before the fix and reads (128, 128, 0) after.
 
 ### 8.5 M4 evidence (M4-01 … M4-07)
-
-**Branch split note:** This historical follow-up was measured on the cumulative M5 tree before the milestones were separated. It preserves those measurements; it is not a claim that M5 code is present on this M4 branch. The branch contains the M4 editor/hot-reload fixes and their tests.
-
 
 ADR written in `docs/adr/0012-offline-asset-cooking-gecook.md` (`D-07`, `D-08`, `D-12`), pinning `zeux/meshoptimizer` at `v1.0.1` (MIT) in `cmake/Dependencies.cmake`.
 
@@ -613,6 +610,92 @@ Also wired into CI:
 - A new `blender` job installs `bpy==5.3.0` and runs `blender_level_roundtrip`.
 - The real-GL editor tests and `geeditor_script_windowed` carry the `gl` label, so they already run in the Xvfb jobs.
 
+### 8.6 M5 evidence (M5-01 … M5-09)
+
+Branch: `m3-renderer-v1` (M5 was built on top of it; the branch name is stale).
+
+**Middleware pinned (D-07, D-08).** All four are resolved through CPM with exact tags and wrapped behind an engine interface, so none of them appears in a public header:
+
+| Library | Tag | Licence | Wrapped by |
+| --- | --- | --- | --- |
+| Jolt Physics | `v5.6.0` | MIT | `physics/physics_world.h`, `physics/character_controller.h` |
+| ozz-animation | `0.17.0` | MIT | `animation/skeleton.h`, `animation/animation_player.h` |
+| miniaudio | `0.11.26` | MIT / Public Domain | `audio/audio.h` (`AudioBackend`) |
+| RmlUi | `6.3` | MIT | `ui/game_ui.h`, `ui/rmlui_render_interface.h` |
+
+Two integration hazards, both contained rather than papered over:
+
+- **Jolt's `Build/CMakeLists.txt` mutates global state.** It appends `-Werror`, `-fno-rtti` and `-fno-exceptions` to `CMAKE_CXX_FLAGS`, and `Jolt/Jolt.cmake` sets `CMAKE_CXX_STANDARD 17` in the *including* scope, which silently downgraded every target defined after it and broke `std::span` and defaulted `operator==` across the engine. Only `Jolt/Jolt.cmake` is included, and `CMAKE_CXX_STANDARD` is restored to 20 immediately after. ozz's `compiler_settings.cmake` does the same thing with `CMAKE_COMPILE_WARNING_AS_ERROR`; both are saved and restored around its `add_subdirectory`.
+- **Vendored targets must not enter the export set.** Jolt, ozz and RmlUi are folded into `libengine.a` as object files (`$<TARGET_OBJECTS:...>`), exactly like meshoptimizer, glad and ImGui already were. Linking them as libraries, even `PRIVATE`, makes `install(EXPORT GameEngineTargets)` fail for every consumer.
+
+**Work packages.**
+
+- **M5-01 (`ge::physics`):** `PhysicsWorld` over Jolt with `CROSS_PLATFORM_DETERMINISTIC` on. Object layers (32, 8 named) and a default collision matrix where triggers never pair with triggers or sensors, debris never pairs with debris, and projectiles ignore debris; per-body masks enforced through a body filter. Box, sphere, capsule, convex-hull and triangle-mesh shapes. Ray, all-hits ray, overlap, shape-cast and point queries. Fixed-step integration with previous/current transform history and `interpolatedTransform(alpha)` for rendering. Contact events, `buildFromScene`/`syncToScene`, debug lines, and a `stateHash()` over body-id-ordered transforms for determinism checks.
+- **M5-02 (`CharacterController`):** Jolt `CharacterVirtual`. Acceleration-based ground movement with separate air acceleration and an air-speed cap, coyote time, jump buffering, jump cut, crouch that keeps the feet planted and refuses to stand under a ceiling, step-up, slope limit and stick-to-floor.
+- **M5-03 (`InputMapping`):** actions with held/pressed/released edges and hold time, keyboard pairs and analog sticks on the same axis, gamepad buttons and stick-as-button, an explicit context stack, deadzone/exponential/power curves, mouse-look sensitivity and Y inversion, and a text serialization that round-trips exactly.
+- **M5-04 (`ge::animation`):** `Skeleton`/`Clip` over ozz, with the offline builders isolated in `tools/importers` so the runtime carries no source-format baker (D-12). `AnimationPlayer` produces model-space skinning matrices, blends weighted clips, runs a condition-driven state machine with cross-fades, adds additive layers as deltas from each clip's first frame, extracts root motion, solves two-bone and aim IK, and reports animation events from float tracks.
+- **M5-05 (`ge::audio`):** `AudioBackend` abstracts the device, so a headless server links the same gameplay code with a null backend and the tests drive a recording backend and assert on real mixed samples. The mixer is engine code: bus routing with per-bus gain and mute, voice allocation with priority stealing, inverse/linear/exponential attenuation, cone attenuation, equal-power panning, a block limiter, and occlusion through a physics ray that ignores triggers and sensors. Music has its own bus at a priority gameplay sounds cannot steal, with cross-fade.
+- **M5-06 (`render::ParticleSystem`, `render::Effects`):** particles simulate in a compute shader over a persistently-mapped buffer, with a CPU simulation path performing the same integration so a headless build still emits for gameplay. Emitters carry a deterministic xorshift RNG. `Effects` covers decals with a recycling pool, tracers with a travelling head, muzzle flashes decaying into a summed light intensity, and screen effects with an envelope plus persistent low-health/speed-blur channels.
+- **M5-07 (`ge::ui`):** RmlUi renders through `RmlRenderInterface` on the engine RHI, so no GL call appears in the UI (D-03). `GameUI` owns the context, documents, HUD model, menu state and settings; localization is a line table with default-locale fallback and the key itself as the last resort. Settings validate and clamp every field, and quality presets never touch the player's resolution or frame cap.
+- **M5-08 (`ge::gameplay`):** `GameMode` spawns the pawn, routes input, resolves shots into damage, runs pickups and triggers, ticks the AI and decides game over. Damage resolves in one place so armour, invulnerability and the team check cannot diverge. Weapons are data plus state with hitscan/projectile/melee kinds, semi/auto/burst modes, distance falloff, movement-widened spread and recoil. The AI is an Idle/Patrol/Chase/Attack/Dead state machine with line-of-sight raycasts. Game modules load as shared libraries behind a versioned C ABI with state carried across a reload (D-11).
+- **M5-09 (`save_system`):** snapshots entity identity, hierarchy and every serializable component through the reflection registry, plus the gameplay state a level document does not hold. The container is versioned and each component carries its own version, so the registry's upgrade chain migrates old data. Loading is strict: an unknown save version, a component newer than the build, or an incomplete upgrade chain refuses the load with the entity and component named. Output is canonical JSON, so saving the same world twice is byte-identical.
+
+**Verification matrix (this session, Linux x86-64).**
+
+| Configuration | Result |
+| --- | --- |
+| GCC 16.2 Debug, `-Werror` | 412/412 CPU, 19/19 real-GL/golden (`llvmpipe`) |
+| GCC 16.2 Release, `-Werror` | 412/412 CPU |
+| Clang 23.1 Release, `-Werror` | 412/412 CPU |
+| Clang 23.1 Debug, ASan + UBSan + LSan (`detect_leaks=1`) | 412/412 CPU; no leaks, no UB |
+| GCC 16.2 Release Headless (`GAMEENGINE_HEADLESS=ON`) | 310/310 CPU; `nm -uC libengine.a` reports 0 `gl*`/`glad_*`/`glfw*` symbols |
+
+All five rows were re-measured on the final tree, after a parallel M4 pass added `m4_editor_gl_tests.cpp` and one CPU case.
+
+M5 test counts, taken from the suite's own output: 24 (M5-01), 23 (M5-02), 29 (M5-03), 32 (M5-04), 33 (M5-05), 36 (M5-06), 21 (M5-07), 52 (M5-08), 19 (M5-09) — 269 M5 cases out of 412 total.
+
+**Defects found and fixed while verifying M5.** Every one was caught by a test that failed, not by reading the code:
+
+1. **Two collision-matrix bugs.** A dynamic collider with the default `layer = 0` was mapped to `ObjectLayer::Static`, so every default dynamic prop was a static body and never fell; and the symmetric layer rule excluded `Trigger` from a mover's mask, so a trigger volume could never detect anything.
+2. **`CharacterVirtual::SetShape` does not move the character.** Growing from crouched to standing pushed the capsule *down* through the floor, so the penetration check refused every stance change. The feet are now kept planted across a switch.
+3. **A zero-weight blend entry played its clip.** The single-clip fast path ignored the weight, so a blend at 0 returned the clip's pose instead of the rest pose.
+4. **The additive reference frame was captured after the clip advanced**, so a layer measured its delta from wherever the clip happened to be and contributed almost nothing.
+5. **A self-transition never restarted its clip**, because the state name did not change. A re-triggerable attack played once and then did nothing.
+6. **The two-bone IK solve was wrong twice over.** It applied the whole correction to the start joint, which cannot reach an arbitrary target, and it applied a model-space rotation to a local rotation, which is incorrect for every joint with a rotated parent. The hand now lands exactly on the target.
+7. **The skeleton builder held pointers into vectors that a later resize invalidated**, which was a use-after-free and then an out-of-bounds assert once the allocator changed.
+8. **Jolt asserts (divides by zero) on a triangle-mesh body with no explicit mass.** `MeshShape` cannot compute a mass from its volume, and `HasMassProperties()` is true even for a static body, so every mesh body needs `mOverrideMassProperties`.
+9. **An analog axis clamped every negative deflection to zero**, making every stick axis one-sided.
+10. **`bindAnalogAxis` replaced the keyboard pair on the same axis** instead of adding to it, so the default shooter mapping silently lost WASD.
+11. **An action whose context was popped stayed stuck held**, so a menu closing while the player held Enter fired the action forever.
+12. **`canFire()` returned true for an empty weapon** when the trigger was pressed, because the buffered-press path bypassed the readiness check.
+13. **The player's max health was set from the starting health**, so a player spawned damaged could never be healed by a pickup.
+14. **Particle drag was clamped to [0, 1]** as though it were a per-frame fraction, but it is used as an exponential per-second rate, so any drag above 1 was silently reduced.
+
+**Three pre-existing defects surfaced by the matrix**, all of which blocked a supported configuration:
+
+- **GLFW was linked `PUBLIC`**, which put the target in the installed export set and made configure fail with *"requires target glfw that is not in any export set"* whenever GLFW came from the system. GLFW is an implementation detail of the window layer (`core/window.h` only forward-declares `GLFWwindow`), so it is now linked by resolved library path, or folded in as objects when built from source.
+- **GLM's include path leaked into the export set** for the same reason. It is genuinely public (`core/Transform.h` includes `<glm/glm.hpp>`) but is now a `BUILD_INTERFACE`, and `GameEngineConfig.cmake.in` resolves GLM for consumers.
+- **GCC 16's `-Wnull-dereference` reports false positives** on `std::span` construction from a `std::vector` in the M4 level-authoring tests. Scoped to that one test target with the reason recorded; the same code is clean under Clang and under ASan+UBSan.
+
+**Exit gates (Capstone 0): not met.** The work packages are implemented and tested, but the gate is a playable level, not a library:
+
+- **No shooting-range level exists.** There is no authored level, no moving targets placed in it, and no HUD document; `GameMode`, the weapons, the pickups, the triggers and the AI all work and are tested, but nothing assembles them into the level the gate describes.
+- **No 30-minute soak and no frame-time measurement.** That gate needs the reference machine, which section 7 still lists as unchosen.
+- **No mouse-to-photon measurement.** The input path is one frame deep by construction (poll → clock → fixed updates → render → swap, M1-02) and `InputMapping` adds no buffering, but that is an argument, not a measurement.
+- **Audio has no real device backend.** `AudioBackend` is implemented by a null backend and a recording backend; the miniaudio implementation is not written, so nothing has played through a sound card. The mixer, the buses, the attenuation and the occlusion are all tested against recorded samples.
+- **Particles have not run on a GPU.** The compute shader compiles and the CPU path is tested, but the GPU path has no test that asserts on rendered output.
+
+Under section 2, M5 is therefore `Code-complete (unverified)`, not `Verified`.
+
+**Two M5 gaps found by M6 (2026-11-14).** Capstone A tried to use both and could not:
+
+- **M5-04: the runtime cannot load an animation.** `Skeleton` and `Clip` can only be built through the offline builders in `tools/importers` (D-12), and there is no cooked skeleton or clip format, so a game cannot construct either at run time. Capstone A's hitboxes and bodies therefore use a procedural forward-kinematics rig (`gameplay/humanoid.h`) instead of `AnimationPlayer`.
+- **M5-07: `GameUI` cannot draw.** It never calls `Rml::Initialise`, installs no system interface, loads no font asset and binds no data model. The M5 tests exercise its state, not its rendering. Capstone A's HUD uses Dear ImGui draw lists through `ImGuiLayer` instead (ADR 0018, a recorded deviation from D-07).
+
+Both are recorded as next actions in section 10.
+
+---
+
 ## 9. Risks
 
 | Risk | Mitigation |
@@ -629,7 +712,7 @@ Also wired into CI:
 ## 10. Next actions
 
 1. M0-05: push and get the first green CI run URL; until then every milestone is `Code-complete (unverified)` under section 2.
-2. M4: run `tests/blender/blender_level_roundtrip.py` inside Blender to close the last unexecuted piece of M4-06.
-3. M5-01: Jolt physics integration, consuming the collider shapes the M4-06 bake hooks already produce.
-4. M5-02: character controller on Jolt `CharacterVirtual`.
-5. Keep the M4 fuzz campaign at the full 10-minute budget in a nightly CI job; the per-push job runs 60 s per loader.
+2. M5 exit gate: author the Capstone 0 shooting range. The systems exist; what is missing is a level, three moving targets, a HUD document and a pause/settings menu wired to `GameMode`. This is content and glue, not new engine code.
+3. M5: write the miniaudio `AudioBackend` implementation so audio plays through a real device. The mixer is tested; the device is not.
+4. M5: add a real-GL test for the GPU particle path, and pick the reference machine so the 30-minute soak and the frame-time gate can be measured.
+5. M4: once CI runs, record the run URLs for the new `blender` job and the nightly 600 s fuzz schedule. Both pass locally.

@@ -17,6 +17,13 @@ set(GE_CPU_TEST_SOURCES
     input_tests.cpp
     lifecycle_tests.cpp
     m4_scene_serialization_tests.cpp
+    m5_physics_tests.cpp
+    m5_character_tests.cpp
+    m5_input_tests.cpp
+    m5_animation_tests.cpp
+    m5_audio_tests.cpp
+    m5_gameplay_tests.cpp
+    m5_save_tests.cpp
 )
 
 set(GE_RENDER_CPU_TEST_SOURCES
@@ -25,6 +32,8 @@ set(GE_RENDER_CPU_TEST_SOURCES
     asset_tests.cpp
     gl_error_tests.cpp
     m3_cpu_renderer_tests.cpp
+    m5_effects_tests.cpp
+    m5_ui_tests.cpp
 )
 
 if(NOT GAMEENGINE_HEADLESS)

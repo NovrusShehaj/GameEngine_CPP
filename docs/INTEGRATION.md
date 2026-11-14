@@ -33,10 +33,10 @@ target_link_libraries(mygame PRIVATE GameEngine::engine)
 
 Configure the consumer with `-DCMAKE_PREFIX_PATH=/path/to/prefix`. The runtime's
 third-party code (`glad`, `stb_image_write`, `MikkTSpace`, `meshoptimizer`,
-`Dear ImGui`) is compiled as
+`Dear ImGui`, and the M5 middleware: Jolt, ozz-animation, RmlUi) is compiled as
 private object libraries into `libengine.a` and never appears in public headers.
 The installed `GameEngineConfig.cmake` finds the system libraries the static
-library still links against: OpenGL, GLFW and glm.
+library still links against: OpenGL, GLFW, glm and FreeType (RmlUi's font engine).
 
 Source-format parsers (`fastgltf`, `stb_image`, Basis Universal, zstd, the TGA and
 WAV readers) are not in `libengine.a` at all (`D-12`). They live in the tools'

@@ -118,7 +118,7 @@ python3 scripts/fetch_sponza.py
 ## Repository layout
 
 ```
-engine/include/<module>/                         public headers (installed); modules: assets, core, ecs, render, rhi, scene
+engine/include/<module>/                         public headers (installed); modules: animation, assets, audio, core, ecs, gameplay, physics, render, rhi, scene, ui
 engine/src/<module>/                             implementation (`rhi/gl46` sole GL boundary)
 tools/importers                                  source-format parsers, linked by tools only (`D-12`)
 tools/gecook                                     offline asset cooker library & CLI (`M4-02`, `M4-06`)
