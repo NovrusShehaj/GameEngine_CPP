@@ -46,6 +46,12 @@ set(GE_ASSETS_SOURCES
 
 # M5-01: Jolt-backed physics. Compiled in both windowed and headless builds:
 # the dedicated server simulates the same world (D-10).
+# M5-04: ozz-backed skeletal animation runtime.
+set(GE_ANIMATION_SOURCES
+    src/animation/skeleton.cpp
+    src/animation/animation_player.cpp
+)
+
 set(GE_PHYSICS_SOURCES
     src/physics/physics_layers.cpp
     src/physics/physics_world.cpp
@@ -121,6 +127,7 @@ if(GAMEENGINE_HEADLESS)
         ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
         ${GE_PHYSICS_SOURCES}
+        ${GE_ANIMATION_SOURCES}
         src/rhi/mock_device.cpp
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
     )
@@ -202,6 +209,7 @@ else()
         ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
         ${GE_PHYSICS_SOURCES}
+        ${GE_ANIMATION_SOURCES}
         ${GE_PLATFORM_SOURCES}
         ${GE_RHI_SOURCES}
         ${GE_RENDER_SOURCES}
@@ -243,6 +251,18 @@ add_library(GameEngine::engine ALIAS engine)
 # code (meshoptimizer, glad, ImGui). Linking it as a library, even PRIVATE,
 # would drag the `Jolt` target into the installed export set and break
 # `install(EXPORT GameEngineTargets)` for every consumer.
+# ozz is folded in the same way as Jolt: as object files, so the vendored
+# targets never enter the installed export set.
+foreach(_ozz_target ozz_base ozz_geometry ozz_animation)
+    if(TARGET ${_ozz_target})
+        target_sources(engine PRIVATE $<TARGET_OBJECTS:${_ozz_target}>)
+        target_include_directories(engine SYSTEM PRIVATE
+            $<TARGET_PROPERTY:${_ozz_target},INTERFACE_INCLUDE_DIRECTORIES>)
+        target_compile_definitions(engine PRIVATE
+            $<TARGET_PROPERTY:${_ozz_target},INTERFACE_COMPILE_DEFINITIONS>)
+    endif()
+endforeach()
+
 if(TARGET Jolt)
     target_sources(engine PRIVATE $<TARGET_OBJECTS:Jolt>)
     # SYSTEM: Jolt's own headers use old-style casts and narrowing conversions

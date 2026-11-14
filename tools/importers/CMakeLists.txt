@@ -79,8 +79,17 @@ if(NOT GAMEENGINE_HEADLESS)
         src/gltf_importer.cpp)
 endif()
 
+# M5-04: the ozz offline builders live here, not in libengine. They are the
+# only code that turns source animation data into a runtime skeleton/clip, so
+# they belong on the tools side of the D-12 boundary alongside the glTF and
+# image importers. The tests link this library, which is how the animation
+# suite can build its fixtures.
+set(GE_ANIMATION_BUILDER_SOURCES
+    "${CMAKE_SOURCE_DIR}/engine/src/animation/animation_builders.cpp")
+
 add_library(ge_importers STATIC
     ${GE_IMPORTER_SOURCES}
+    ${GE_ANIMATION_BUILDER_SOURCES}
     $<TARGET_OBJECTS:ge_importer_vendor_objs>
 )
 add_library(GameEngine::importers ALIAS ge_importers)
@@ -93,6 +102,13 @@ target_include_directories(ge_importers SYSTEM PUBLIC
 )
 target_compile_definitions(ge_importers PUBLIC ${GE_IMPORTER_DEFINITIONS})
 target_link_libraries(ge_importers PUBLIC GameEngine::engine)
+if(TARGET ozz_animation_offline)
+    target_link_libraries(ge_importers PRIVATE ozz_animation_offline)
+    target_include_directories(ge_importers SYSTEM PRIVATE
+        $<TARGET_PROPERTY:ozz_animation_offline,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_compile_definitions(ge_importers PRIVATE
+        $<TARGET_PROPERTY:ozz_animation_offline,INTERFACE_COMPILE_DEFINITIONS>)
+endif()
 set_target_properties(ge_importers PROPERTIES
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED ON

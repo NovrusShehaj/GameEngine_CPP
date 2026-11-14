@@ -20,6 +20,7 @@ set(GE_CPU_TEST_SOURCES
     m5_physics_tests.cpp
     m5_character_tests.cpp
     m5_input_tests.cpp
+    m5_animation_tests.cpp
 )
 
 set(GE_RENDER_CPU_TEST_SOURCES
