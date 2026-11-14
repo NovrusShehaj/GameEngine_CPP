@@ -61,6 +61,7 @@ set(GE_GAMEPLAY_SOURCES
     src/gameplay/ai.cpp
     src/gameplay/game_mode.cpp
     src/gameplay/game_module.cpp
+    src/gameplay/save_system.cpp
 )
 
 # M5-05: audio mixer. The backend is abstracted, so this compiles headless too.

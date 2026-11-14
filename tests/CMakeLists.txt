@@ -23,6 +23,7 @@ set(GE_CPU_TEST_SOURCES
     m5_animation_tests.cpp
     m5_audio_tests.cpp
     m5_gameplay_tests.cpp
+    m5_save_tests.cpp
 )
 
 set(GE_RENDER_CPU_TEST_SOURCES
