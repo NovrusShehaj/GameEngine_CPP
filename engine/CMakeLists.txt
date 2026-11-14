@@ -90,6 +90,8 @@ set(GE_RENDER_SOURCES
     src/render/debug_draw.cpp
     src/render/screenshot.cpp
     src/render/imgui_layer.cpp
+    src/render/particles.cpp
+    src/render/effects.cpp
 )
 
 # Meshoptimizer private OBJECT library (used in both headless and full builds)
