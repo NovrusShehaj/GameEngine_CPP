@@ -95,10 +95,16 @@ set(GAMEENGINE_PUBLIC_HEADERS
     gameplay/gameplay_types.h
     gameplay/health.h
     gameplay/weapons.h
+    gameplay/mission.h
+    gameplay/open_world_save.h
     physics/physics_layers.h
     physics/physics_world.h
     physics/character_controller.h
+    physics/vehicle.h
     audio/audio.h
+    audio/vehicle_audio.h
+    ai/navmesh.h
+    ai/behaviour_tree.h
     assets/sha256.h
     assets/asset_guid.h
     assets/asset_meta.h
@@ -132,6 +138,16 @@ set(GAMEENGINE_PUBLIC_HEADERS
     scene/cooked_scene.h
     scene/model_instantiation.h
     scene/behaviours.h
+    world/world_partition.h
+    world/origin.h
+    world/terrain.h
+    world/terrain_tool.h
+    world/environment.h
+    world/hlod.h
+    world/foliage.h
+    world/population.h
+    world/world_map.h
+    world/streaming_telemetry.h
     rhi/rhi_types.h
     rhi/rhi_resources.h
     rhi/rhi_command_list.h
@@ -151,7 +167,11 @@ set(GAMEENGINE_PUBLIC_HEADERS
     render/scene_renderer.h
     render/debug_draw.h
     render/screenshot.h
-    render/imgui_layer.h)
+    render/imgui_layer.h
+    render/gpu_driven.h
+    render/streaming.h
+    render/terrain_renderer.h
+    render/environment_renderer.h)
 
 foreach(header IN LISTS GAMEENGINE_PUBLIC_HEADERS)
     get_filename_component(header_dir "${header}" DIRECTORY)

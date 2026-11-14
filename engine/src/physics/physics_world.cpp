@@ -37,6 +37,7 @@
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
@@ -240,6 +241,28 @@ JPH::ShapeRefC buildShape(const ShapeDesc& desc, std::string& outError)
         }
         return result.Get();
     }
+    case ShapeDesc::Kind::HeightField: {
+        if (desc.heightSampleCount < 2 ||
+            desc.heightSamples.size() !=
+                static_cast<std::size_t>(desc.heightSampleCount) * desc.heightSampleCount) {
+            outError = "heightfield needs sampleCount >= 2 and sampleCount^2 heights";
+            return nullptr;
+        }
+        JPH::HeightFieldShapeSettings settings(
+            desc.heightSamples.data(), JPH::Vec3::sZero(),
+            JPH::Vec3(desc.heightSampleSpacing, 1.0f, desc.heightSampleSpacing),
+            desc.heightSampleCount);
+        // 16 bits keeps a 1 km height range within ~1.5 cm, which is below the
+        // character step and the physics contact tolerance.
+        settings.mBitsPerSample = 16;
+        settings.mBlockSize = 2;
+        const JPH::ShapeSettings::ShapeResult result = settings.Create();
+        if (result.HasError()) {
+            outError = std::string("heightfield build failed: ") + result.GetError().c_str();
+            return nullptr;
+        }
+        return result.Get();
+    }
     }
     outError = "unknown shape kind";
     return nullptr;
@@ -335,7 +358,8 @@ private:
 class QueryBodyFilter final : public JPH::BodyFilter
 {
 public:
-    QueryBodyFilter(const QueryFilter& filter, const std::unordered_map<std::uint32_t, bool>* sensorTable)
+    QueryBodyFilter(const QueryFilter& filter,
+                    const std::unordered_map<std::uint32_t, bool>* sensorTable)
         : m_filter(filter), m_sensorTable(sensorTable)
     {
     }
@@ -464,8 +488,7 @@ private:
 // ---------------------------------------------------------------------------
 // Implementation state
 // ---------------------------------------------------------------------------
-struct PhysicsWorldImpl
-{
+struct PhysicsWorldImpl {
     explicit PhysicsWorldImpl(const PhysicsWorldConfig& config)
         : tempAllocator(config.tempAllocatorBytes),
           jobSystem(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers,
@@ -492,6 +515,10 @@ struct PhysicsWorldImpl
         glm::dvec3 currPosition{0.0};
         glm::quat currRotation{1.0f, 0.0f, 0.0f, 0.0f};
         bool hasHistory = false;
+        // M7-03: heightfield metadata for in-place sculpt updates.
+        bool isHeightField = false;
+        std::uint32_t heightSampleCount = 0;
+        float heightSampleSpacing = 1.0f;
     };
     std::unordered_map<std::uint32_t, BodyRecord> bodies;
     // Entity index -> body id, for syncToScene and hit resolution.
@@ -554,6 +581,17 @@ ShapeDesc ShapeDesc::triangleMesh(std::vector<glm::vec3> points, std::vector<std
     return desc;
 }
 
+ShapeDesc ShapeDesc::heightField(std::vector<float> samples, std::uint32_t sampleCount,
+                                 float sampleSpacing)
+{
+    ShapeDesc desc;
+    desc.kind = Kind::HeightField;
+    desc.heightSamples = std::move(samples);
+    desc.heightSampleCount = sampleCount;
+    desc.heightSampleSpacing = sampleSpacing;
+    return desc;
+}
+
 // ---------------------------------------------------------------------------
 // PhysicsWorld
 // ---------------------------------------------------------------------------
@@ -566,8 +604,7 @@ PhysicsWorld::PhysicsWorld(const PhysicsWorldConfig& config) : m_config(config)
     }
     m_config.maxBodies = std::max<std::uint32_t>(m_config.maxBodies, 1u);
     m_config.maxBodyPairs = std::max<std::uint32_t>(m_config.maxBodyPairs, 1u);
-    m_config.maxContactConstraints =
-        std::max<std::uint32_t>(m_config.maxContactConstraints, 1u);
+    m_config.maxContactConstraints = std::max<std::uint32_t>(m_config.maxContactConstraints, 1u);
     m_config.collisionSteps = std::max(m_config.collisionSteps, 1);
 
     m_impl = std::make_unique<PhysicsWorldImpl>(m_config);
@@ -644,19 +681,25 @@ std::uint32_t PhysicsWorld::createBody(const BodyDesc& desc)
     settings.mAngularVelocity = toJolt(desc.angularVelocity);
 
     // MeshShape and TriangleShape cannot compute a mass from their volume, and
-    // Jolt asserts (divides by zero) rather than returning an error. Any body
-    // built from one needs an explicit mass, so supply one from the shape's
-    // bounding box and the configured density. Static bodies never use it, but
+    // Jolt asserts (divides by zero) rather than returning an error. HeightField
+    // has the same property (its shape has no closed volume). Any body built
+    // from one needs an explicit mass. Static bodies never use it, but
     // HasMassProperties() is still true for them, so the override must be set
-    // for every mesh body regardless of motion type.
-    if (desc.shape.kind == ShapeDesc::Kind::TriangleMesh) {
+    // for every such body regardless of motion type.
+    if (desc.shape.kind == ShapeDesc::Kind::TriangleMesh ||
+        desc.shape.kind == ShapeDesc::Kind::HeightField) {
         const JPH::AABox bounds = shape->GetLocalBounds();
         const JPH::Vec3 extent = bounds.GetExtent();
         // 1000 kg/m^3 (water) is a sane default for level geometry.
-        const float volume = std::max(extent.GetX() * extent.GetY() * extent.GetZ() * 8.0f, 1.0e-4f);
+        const float volume =
+            std::max(extent.GetX() * extent.GetY() * extent.GetZ() * 8.0f, 1.0e-4f);
         const float mass = std::max(volume * 1000.0f, 1.0f);
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
         settings.mMassPropertiesOverride.mMass = mass;
+    }
+    if (desc.mass > 0.0f) {
+        settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+        settings.mMassPropertiesOverride.mMass = desc.mass;
     }
     // Kinematic and static bodies never sleep in Jolt's sense; only dynamics
     // get the flag.
@@ -752,7 +795,7 @@ void PhysicsWorld::setBodyEntity(std::uint32_t bodyId, Entity entity)
     if (entity.isValid()) {
         m_impl->entityToBody[entity.index()] = bodyId;
         m_impl->system.GetBodyInterface().SetUserData(JPH::BodyID(bodyId),
-                                                     static_cast<JPH::uint64>(entity.index()));
+                                                      static_cast<JPH::uint64>(entity.index()));
     }
 }
 
@@ -853,6 +896,122 @@ void PhysicsWorld::setBodyTransform(std::uint32_t bodyId, const glm::dvec3& posi
     record.hasHistory = true;
 }
 
+std::size_t PhysicsWorld::shiftOrigin(const glm::dvec3& delta)
+{
+    if (!m_impl || delta == glm::dvec3(0.0)) {
+        return 0;
+    }
+    JPH::BodyInterface& bodyInterface = m_impl->system.GetBodyInterface();
+    std::size_t moved = 0;
+    for (auto& [id, record] : m_impl->bodies) {
+        const JPH::BodyID bodyId(id);
+        if (!bodyInterface.IsAdded(bodyId)) {
+            continue;
+        }
+        const JPH::RVec3 position = bodyInterface.GetPosition(bodyId);
+        const JPH::Quat rotation = bodyInterface.GetRotation(bodyId);
+        const glm::dvec3 shifted =
+            glm::dvec3(position.GetX(), position.GetY(), position.GetZ()) - delta;
+        // DontActivate: a rebase must not wake every sleeping prop in the
+        // world. A body that was active stays active.
+        bodyInterface.SetPositionAndRotation(bodyId, toJolt(shifted), rotation,
+                                             JPH::EActivation::DontActivate);
+        record.prevPosition = shifted;
+        record.currPosition = shifted;
+        record.hasHistory = true;
+        ++moved;
+    }
+    // Broadphase and contacts are stale after a global teleport; the next step
+    // rebuilds them. Queries between the rebase and the step see the new
+    // positions through the bodies themselves.
+    return moved;
+}
+
+std::uint32_t PhysicsWorld::createHeightFieldBody(const glm::dvec3& origin,
+                                                  std::vector<float> heights,
+                                                  std::uint32_t sampleCount, float sampleSpacing,
+                                                  Entity entity, ObjectLayer layer)
+{
+    if (!m_impl) {
+        m_lastError = "physics world is not initialised";
+        return 0;
+    }
+    if (sampleCount < 2 || heights.size() != static_cast<std::size_t>(sampleCount) * sampleCount) {
+        m_lastError = "heightfield requires sampleCount >= 2 and sampleCount^2 heights";
+        return 0;
+    }
+    if (!(sampleSpacing > 0.0f) || !isFinite(origin)) {
+        m_lastError = "heightfield has an invalid spacing or origin";
+        return 0;
+    }
+    BodyDesc desc;
+    desc.shape = ShapeDesc::heightField(std::move(heights), sampleCount, sampleSpacing);
+    desc.motion = MotionType::Static;
+    desc.layer = layer;
+    desc.position = origin;
+    desc.entity = entity;
+    const std::uint32_t bodyId = createBody(desc);
+    if (bodyId == 0) {
+        return 0;
+    }
+    auto it = m_impl->bodies.find(bodyId);
+    if (it != m_impl->bodies.end()) {
+        it->second.isHeightField = true;
+        it->second.heightSampleCount = sampleCount;
+        it->second.heightSampleSpacing = sampleSpacing;
+    }
+    return bodyId;
+}
+
+bool PhysicsWorld::updateHeightFieldBody(std::uint32_t bodyId, std::vector<float> heights)
+{
+    if (!m_impl || !isValidBody(bodyId)) {
+        m_lastError = "heightfield body is not valid";
+        return false;
+    }
+    auto it = m_impl->bodies.find(bodyId);
+    if (it == m_impl->bodies.end() || !it->second.isHeightField) {
+        m_lastError = "body is not a heightfield";
+        return false;
+    }
+    if (heights.size() !=
+        static_cast<std::size_t>(it->second.heightSampleCount) * it->second.heightSampleCount) {
+        m_lastError = "heightfield update has the wrong sample count";
+        return false;
+    }
+    std::string shapeError;
+    const ShapeDesc shape = ShapeDesc::heightField(std::move(heights), it->second.heightSampleCount,
+                                                   it->second.heightSampleSpacing);
+    JPH::ShapeRefC joltShape = buildShape(shape, shapeError);
+    if (!joltShape) {
+        m_lastError = shapeError;
+        return false;
+    }
+    m_impl->system.GetBodyInterface().SetShape(JPH::BodyID(bodyId), joltShape, false,
+                                               JPH::EActivation::Activate);
+    // A sculpt can push geometry into a sleeping prop. Wake every dynamic body
+    // so the solver moves it out of the new surface rather than leaving it
+    // embedded until something else touches it.
+    for (const auto& [id, record] : m_impl->bodies) {
+        (void)record;
+        const JPH::BodyID otherId(id);
+        if (otherId != JPH::BodyID(bodyId) &&
+            m_impl->system.GetBodyInterface().GetMotionType(otherId) == JPH::EMotionType::Dynamic) {
+            m_impl->system.GetBodyInterface().ActivateBody(otherId);
+        }
+    }
+    return true;
+}
+
+bool PhysicsWorld::isHeightFieldBody(std::uint32_t bodyId) const noexcept
+{
+    if (!m_impl) {
+        return false;
+    }
+    const auto it = m_impl->bodies.find(bodyId);
+    return it != m_impl->bodies.end() && it->second.isHeightField;
+}
+
 void PhysicsWorld::setBodyLinearVelocity(std::uint32_t bodyId, const glm::vec3& velocity)
 {
     if (!m_impl || !isValidBody(bodyId)) {
@@ -926,8 +1085,8 @@ bool PhysicsWorld::interpolatedTransform(std::uint32_t bodyId, float alpha,
         outTransform.rotation = record.currRotation;
         return true;
     }
-    outTransform.position = glm::mix(record.prevPosition, record.currPosition,
-                                     static_cast<double>(t));
+    outTransform.position =
+        glm::mix(record.prevPosition, record.currPosition, static_cast<double>(t));
     outTransform.rotation = glm::slerp(record.prevRotation, record.currRotation, t);
     return true;
 }
@@ -949,9 +1108,9 @@ bool PhysicsWorld::step()
         (void)id;
     }
 
-    const JPH::EPhysicsUpdateError error = m_impl->system.Update(
-        static_cast<float>(m_config.fixedStep), m_config.collisionSteps, &m_impl->tempAllocator,
-        &m_impl->jobSystem);
+    const JPH::EPhysicsUpdateError error =
+        m_impl->system.Update(static_cast<float>(m_config.fixedStep), m_config.collisionSteps,
+                              &m_impl->tempAllocator, &m_impl->jobSystem);
 
     if (error != JPH::EPhysicsUpdateError::None) {
         m_lastError = "Jolt reported a physics update error";
@@ -1093,8 +1252,7 @@ RayHit PhysicsWorld::rayCast(const glm::dvec3& origin, const glm::vec3& directio
     hit = makeRayHit(*m_impl, result.mBodyID, result.mFraction, origin, dir, distance);
 
     // Resolve the real surface normal now that the sub-shape is known.
-    const JPH::BodyLockInterfaceNoLock& lockInterface =
-        m_impl->system.GetBodyLockInterfaceNoLock();
+    const JPH::BodyLockInterfaceNoLock& lockInterface = m_impl->system.GetBodyLockInterfaceNoLock();
     JPH::BodyLockRead lock(lockInterface, result.mBodyID);
     if (lock.Succeeded()) {
         const JPH::Body& body = lock.GetBody();
@@ -1134,9 +1292,8 @@ std::vector<RayHit> PhysicsWorld::rayCastAll(const glm::dvec3& origin, const glm
         hits.push_back(
             makeRayHit(*m_impl, result.mBodyID, result.mFraction, origin, dir, distance));
     }
-    std::sort(hits.begin(), hits.end(), [](const RayHit& a, const RayHit& b) {
-        return a.fraction < b.fraction;
-    });
+    std::sort(hits.begin(), hits.end(),
+              [](const RayHit& a, const RayHit& b) { return a.fraction < b.fraction; });
     return hits;
 }
 
@@ -1161,8 +1318,8 @@ std::vector<OverlapHit> PhysicsWorld::overlapShape(const ShapeDesc& shape,
     const QueryObjectLayerFilter layerFilter(filter.layers);
     const QueryBodyFilter bodyFilter(filter, &m_impl->sensorTable);
 
-    const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(
-        toJolt(rotation), toJolt(position));
+    const JPH::RMat44 transform =
+        JPH::RMat44::sRotationTranslation(toJolt(rotation), toJolt(position));
     m_impl->system.GetNarrowPhaseQuery().CollideShape(joltShape, JPH::Vec3::sReplicate(1.0f),
                                                       transform, settings, toJolt(position),
                                                       collector, {}, layerFilter, bodyFilter);
@@ -1255,8 +1412,8 @@ bool PhysicsWorld::overlapsAny(const ShapeDesc& shape, const glm::dvec3& positio
     OverlapCollector collector(1);
     const QueryObjectLayerFilter layerFilter(filter.layers);
     const QueryBodyFilter bodyFilter(filter, &m_impl->sensorTable);
-    const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(toJolt(rotation),
-                                                                   toJolt(position));
+    const JPH::RMat44 transform =
+        JPH::RMat44::sRotationTranslation(toJolt(rotation), toJolt(position));
     m_impl->system.GetNarrowPhaseQuery().CollideShape(joltShape, JPH::Vec3::sReplicate(1.0f),
                                                       transform, settings, toJolt(position),
                                                       collector, {}, layerFilter, bodyFilter);
@@ -1272,7 +1429,7 @@ bool PhysicsWorld::pointInside(const glm::dvec3& point, const QueryFilter& filte
     const QueryObjectLayerFilter layerFilter(filter.layers);
     const QueryBodyFilter bodyFilter(filter, &m_impl->sensorTable);
     m_impl->system.GetNarrowPhaseQuery().CollidePoint(toJolt(point), collector, {}, layerFilter,
-                                                     bodyFilter);
+                                                      bodyFilter);
     return !collector.hits().empty();
 }
 
@@ -1320,9 +1477,8 @@ ObjectLayer layerFromCollider(const ColliderComponent& collider)
     if (collider.layer == 0) {
         return ObjectLayer::Dynamic;
     }
-    return collider.layer < kNamedObjectLayers
-               ? static_cast<ObjectLayer>(collider.layer)
-               : ObjectLayer::Dynamic;
+    return collider.layer < kNamedObjectLayers ? static_cast<ObjectLayer>(collider.layer)
+                                               : ObjectLayer::Dynamic;
 }
 } // namespace
 
@@ -1414,15 +1570,14 @@ std::size_t PhysicsWorld::syncToScene(Scene& scene, float alpha)
 namespace
 {
 void appendBoxLines(std::vector<PhysicsWorld::DebugLine>& out, const glm::dvec3& center,
-                    const glm::quat& rotation, const glm::vec3& halfExtents,
-                    const glm::vec4& color)
+                    const glm::quat& rotation, const glm::vec3& halfExtents, const glm::vec4& color)
 {
     // 8 corners in local space, then 12 edges.
     const glm::vec3 he = glm::abs(halfExtents);
     glm::vec3 corners[8];
     for (int i = 0; i < 8; ++i) {
-        corners[i] = glm::vec3((i & 1) ? he.x : -he.x, (i & 2) ? he.y : -he.y,
-                               (i & 4) ? he.z : -he.z);
+        corners[i] =
+            glm::vec3((i & 1) ? he.x : -he.x, (i & 2) ? he.y : -he.y, (i & 4) ? he.z : -he.z);
     }
     static constexpr int kEdges[12][2] = {{0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7},
                                           {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};

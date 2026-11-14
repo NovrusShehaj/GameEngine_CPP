@@ -195,6 +195,10 @@ public:
     // Teleport. Resets velocity unless `keepVelocity`.
     void teleport(const glm::dvec3& feetPosition, bool keepVelocity = false);
 
+    // M7-02 origin rebasing: subtracts `delta` from the capsule position and
+    // refreshes its contacts. Velocity, stance and look angles are preserved.
+    void shiftOrigin(const glm::dvec3& delta);
+
     // --- Deterministic networking (M6-04) -------------------------------
     // The state the next update() will consume.
     CharacterMotion captureMotion() const;

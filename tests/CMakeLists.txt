@@ -24,6 +24,15 @@ set(GE_CPU_TEST_SOURCES
     m5_audio_tests.cpp
     m5_gameplay_tests.cpp
     m5_save_tests.cpp
+    m7_world_partition_tests.cpp
+    m7_terrain_tests.cpp
+    m7_environment_tests.cpp
+    m7_hlod_foliage_tests.cpp
+    m7_vehicle_tests.cpp
+    m7_navigation_tests.cpp
+    m7_population_tests.cpp
+    m7_open_world_tests.cpp
+    m7_telemetry_tests.cpp
 )
 
 set(GE_RENDER_CPU_TEST_SOURCES
@@ -34,6 +43,7 @@ set(GE_RENDER_CPU_TEST_SOURCES
     m3_cpu_renderer_tests.cpp
     m5_effects_tests.cpp
     m5_ui_tests.cpp
+    m7_gpu_driven_tests.cpp
 )
 
 if(NOT GAMEENGINE_HEADLESS)
@@ -212,6 +222,14 @@ add_test(NAME consumer_subdirectory
                  -DCPM_SOURCE_CACHE=${CPM_SOURCE_CACHE}
                  -DGAMEENGINE_HEADLESS=${GAMEENGINE_HEADLESS})
 set_tests_properties(consumer_subdirectory PROPERTIES LABELS "cpu" TIMEOUT 240)
+
+# M7-11: the headless capture harness is a CI gate, not a manual tool.
+if(TARGET m7_capture)
+    add_test(NAME m7_capture_smoke
+             COMMAND m7_capture --mode both --seconds 0.5 --warmup 0.5
+                     --output ${CMAKE_CURRENT_BINARY_DIR}/m7_capture_smoke --strict)
+    set_tests_properties(m7_capture_smoke PROPERTIES LABELS "cpu" TIMEOUT 300)
+endif()
 
 # M6: Capstone A networking and match tests. They load the real cooked map,
 # so they need the content gecook produces (GAMEENGINE_BUILD_TOOLS).

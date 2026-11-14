@@ -78,6 +78,17 @@ public:
                              std::size_t indexByteOffset = 0, std::int32_t baseVertex = 0,
                              std::uint32_t firstInstance = 0) = 0;
 
+    // M7-05 multi-draw indirect. `stride` is 0 for tightly packed
+    // DrawIndexedIndirectCommand records. The buffers must outlive the command
+    // list submission; the caller owns synchronization.
+    virtual void drawIndexedIndirect(const IBuffer* indirectBuffer, std::size_t byteOffset,
+                                     std::uint32_t drawCount, std::uint32_t stride = 0) = 0;
+    // GL 4.6 multi-draw indirect count: the draw count is read from
+    // `countBuffer`, enabling a compute pass to compact it on the GPU.
+    virtual void drawIndexedIndirectCount(const IBuffer* indirectBuffer, std::size_t byteOffset,
+                                          const IBuffer* countBuffer, std::size_t countByteOffset,
+                                          std::uint32_t maxDrawCount, std::uint32_t stride = 0) = 0;
+
     virtual void dispatchCompute(std::uint32_t groupsX, std::uint32_t groupsY,
                                  std::uint32_t groupsZ) = 0;
     virtual void memoryBarrier(MemoryBarrierFlags flags) = 0;
