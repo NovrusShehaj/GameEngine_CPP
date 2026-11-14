@@ -52,6 +52,11 @@ set(GE_ANIMATION_SOURCES
     src/animation/animation_player.cpp
 )
 
+# M5-05: audio mixer. The backend is abstracted, so this compiles headless too.
+set(GE_AUDIO_SOURCES
+    src/audio/audio.cpp
+)
+
 set(GE_PHYSICS_SOURCES
     src/physics/physics_layers.cpp
     src/physics/physics_world.cpp
@@ -128,6 +133,7 @@ if(GAMEENGINE_HEADLESS)
         ${GE_ASSETS_SOURCES}
         ${GE_PHYSICS_SOURCES}
         ${GE_ANIMATION_SOURCES}
+        ${GE_AUDIO_SOURCES}
         src/rhi/mock_device.cpp
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
     )
@@ -210,6 +216,7 @@ else()
         ${GE_ASSETS_SOURCES}
         ${GE_PHYSICS_SOURCES}
         ${GE_ANIMATION_SOURCES}
+        ${GE_AUDIO_SOURCES}
         ${GE_PLATFORM_SOURCES}
         ${GE_RHI_SOURCES}
         ${GE_RENDER_SOURCES}
