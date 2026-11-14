@@ -218,13 +218,13 @@ Goal: content can be made, saved, and iterated without recompiling.
 
 | ID | Work package |
 | --- | --- |
-| M4-01 | Asset database: stable GUIDs, `.meta` sidecars, dependency graph, content-hashed cook cache. *(Completed — see 8.5)* |
-| M4-02 | `gecook` (D-12): cooks meshes (meshoptimizer), textures, materials, shaders, audio, scenes into versioned binaries; incremental; deterministic output. *(Completed — see 8.5)* |
-| M4-03 | Runtime asset system: handle-based, reference-counted, async loading on the job system with main-thread GPU finalization, hot reload from the cook cache, pak archives. Replaces `AssetManager`. *(Completed — see 8.5)* |
-| M4-04 | Scene and prefab serialization with nested prefabs and overrides; format versioning with upgrade tests. *(Completed — see 8.5)* |
-| M4-05 | `geeditor`: docked ImGui shell, viewport with picking and transform gizmos, hierarchy, reflected inspector, asset browser, undo/redo command stack, play-in-editor. *(Completed — see 8.5)* |
-| M4-06 | Level authoring path: Blender → glTF with custom properties for entities, plus editor placement; collision and nav-mesh bake hooks (consumed in M5/M7). *(Completed — see 8.5)* |
-| M4-07 | Fuzzing of every cooked-format loader; the cooker is the only code that parses third-party formats. *(Completed — see 8.5)* |
+| M4-01 | Asset database: stable GUIDs, `.meta` sidecars, dependency graph, content-hashed cook cache. *(Code-complete (unverified) — verified locally, no CI run yet; see 8.5)* |
+| M4-02 | `gecook` (D-12): cooks meshes (meshoptimizer), textures, materials, shaders, audio, scenes into versioned binaries; incremental; deterministic output. *(Code-complete (unverified) — verified locally, no CI run yet; see 8.5)* |
+| M4-03 | Runtime asset system: handle-based, reference-counted, async loading on the job system with main-thread GPU finalization, hot reload from the cook cache, pak archives. Replaces `AssetManager`. *(Code-complete (unverified) — verified locally, no CI run yet; see 8.5)* |
+| M4-04 | Scene and prefab serialization with nested prefabs and overrides; format versioning with upgrade tests. *(Code-complete (unverified) — verified locally, no CI run yet; see 8.5)* |
+| M4-05 | `geeditor`: docked ImGui shell, viewport with picking and transform gizmos, hierarchy, reflected inspector, asset browser, undo/redo command stack, play-in-editor. *(Code-complete (unverified) — verified locally, no CI run yet; see 8.5)* |
+| M4-06 | Level authoring path: Blender → glTF with custom properties for entities, plus editor placement; collision and nav-mesh bake hooks (consumed in M5/M7). *(Code-complete (unverified) — verified locally, no CI run yet; see 8.5)* |
+| M4-07 | Fuzzing of every cooked-format loader; the cooker is the only code that parses third-party formats. *(Code-complete (unverified) — verified locally, no CI run yet; see 8.5)* |
 
 **Exit gates:** a level built entirely in the editor round-trips save/load bit-identically; a texture edit appears in the running game in under 2 s; a cold load of the M3 Sponza level from pak takes under 3 s; loaders survive 10 CPU-minutes of fuzzing each with no crash or sanitizer report.
 
@@ -310,8 +310,8 @@ Update in the same PR as the work. Evidence column takes a CI URL or a commit co
 | M1 Verified foundation | `Code-complete (unverified)` — 13/13 defects fixed with failing-first tests; 6/7 gates met locally | 93 CPU + 9 real-GL tests pass GCC Debug, Clang Release, Clang ASan+UBSan, and headless. Gate 1 (Windows MSVC) and CI URLs still outstanding. See 8.2. |
 | M2 Core for scale | `In progress` | C++20 on, headless split done, dead stubs deleted, transforms v2 with quaternions and doubles. ECS v2, jobs, memory, VFS and benchmarks not started. See 8.3. |
 | M3 Renderer v1 | `Code-complete (unverified)` — M3-01..M3-10 implemented and verified locally across GCC/Clang/ASan+UBSan/llvmpipe/NVIDIA 4.6 | 97 CPU + 15 real-GL/golden tests pass; Khronos Sponza (262k tris, BC7/BC5) + 10k-instance + 256 dynamic lights + 4-cascade sun shadows pass golden checks and a 600.0 s (30,496-frame) 1080p soak with 0 `KHR_debug` errors; `nm` verifies 0 GL symbols outside `rhi/gl46`. CI URL + desktop GTX 1660 reference FPS gate pending. See 8.4. |
-| M4 Asset pipeline and editor | `Code-complete (unverified)` — M4-01..M4-07 implemented and verified locally; exit gates 1, 2 and 4 met, gate 3 met in Release with 5× margin | 142 CPU + 17 real-GL tests pass GCC/Clang/ASan+UBSan/headless; `geeditor` builds and runs windowed (1600x900, GL 4.6) and executes a full scripted editing session headless; 13 cooked-format loaders fuzzed 601 s each (27.4M executions, 0 findings); `runtime_parser_isolation` and `gl_symbol_isolation` pass. Blender add-on executed only as syntax + contract, not in Blender itself. See 8.5. |
-| M5 Gameplay runtime | `Code-complete (unverified)` — M5-01..M5-09 implemented and verified locally; the Capstone 0 exit gates are **not** met | 411 CPU + 17 real-GL tests pass GCC/Clang/ASan+UBSan/headless; Jolt, ozz, miniaudio and RmlUi pinned and integrated; headless `libengine.a` still has 0 GL/GLFW symbols. No shooting-range level, no 30-minute soak and no mouse-to-photon measurement yet. See 8.6. |
+| M4 Asset pipeline and editor | `Code-complete (unverified)` — M4-01..M4-07 implemented; all four exit gates met locally on the final code; no CI run URL yet | 412 CPU + 19 real-GL test cases pass GCC Debug/Release, Clang Release and Clang ASan+UBSan (headless: 310 CPU cases). `EditorUi` is driven on real GL with synthetic input (docked layout, click picking, gizmo drag as one undo step, Ctrl+Z). An editor-built level round-trips byte-identically through the real `geeditor` binary, windowed and headless. A texture edit reaches the editor viewport in 0.056 s, after fixing a hot-reload defect that made gate 2 fail for textures used through materials. Sponza pak cold load 0.619 s (Release). 13 loaders × 601 s fuzzed on the final code (205.8M executions, 0 findings). Blender add-on round trip passes inside Blender (bpy 5.3.0, 16/16 checks). See 8.5. |
+| M5 Gameplay runtime | `Code-complete (unverified)` — M5-01..M5-09 implemented and verified locally; the Capstone 0 exit gates are **not** met | 412 CPU + 19 real-GL tests pass GCC/Clang/ASan+UBSan/headless, of which 269 are M5's; Jolt, ozz, miniaudio and RmlUi pinned and integrated; headless `libengine.a` still has 0 GL/GLFW symbols. No shooting-range level, no 30-minute soak and no mouse-to-photon measurement yet. See 8.6. |
 | M6 Networking and Capstone A | `Not started` | — |
 | M7 Open world and Capstone B | `Not started` | — |
 | M8 Ship quality | `Not started` | — |
@@ -497,60 +497,77 @@ Files: `tools/geeditor/{app,include,src}`, `tests/m4_editor_tests.cpp`.
 
 - `geeditor_core` is the testable model: document, selection, undo/redo stack with drag merging, picking, gizmo math, fly/orbit camera, asset browser, source watcher with auto-cook, play-in-editor and the script console. No UI dependency, so it runs on the CPU in CI.
 - `geeditor_ui` is the docked Dear ImGui shell over it: viewport with picking and gizmos, hierarchy, reflected inspector with prefab override markers and revert, asset browser, console and status bar.
-- `app/main.cpp` (written this session) is the application entry point: `--project`, `--cache`, `--script`, `--headless`. It builds on `Application` so it gets the tested context/device/job lifecycle rather than duplicating it.
+- `app/main.cpp` is the application entry point: `--project`, `--cache`, `--open`, `--script`, `--frames`, `--headless`. It builds on `Application` so it gets the tested context/device/job lifecycle rather than duplicating it. Both modes cook the project at startup, and script runs disable vsync, so automation cannot block on a compositor.
+- `tests/m4_editor_gl_tests.cpp` drives the real `EditorUi` on a GL 4.6 context with synthetic Dear ImGui input:
+  - All five panels are docked in the default layout (Hierarchy left, Inspector right, Assets below the Viewport).
+  - A left click picks the crate; a click on empty space clears the selection.
+  - Dragging the X arrow moves the crate +0.348 along X only, as one undo step.
+  - Ctrl+Z restores the exact position.
+  - The texture gate is measured through the editor's own source watcher and auto-cook.
+- `geeditor_script_windowed` (gl label) and `geeditor_script_headless` (cpu label) run `tests/fixtures/editor_project/build_arena.gescript` through the real binary. The script builds a prefab and a level from nothing (place, rename, nested override, duplicate, delete, undo), saves, reopens, re-saves, and asserts the files are identical. Both modes produce the same bytes: `arena.level` sha256 `123e2911…`.
 
 #### M4-06 — Level authoring
 
 Files: `tools/blender/**`, `tools/importers/**`, `tools/gecook/{include/gecook/bake_hooks.h,src/bake_hooks.cpp}`, `docs/LEVEL_AUTHORING.md`, `tests/m4_level_authoring_tests.cpp`, `tests/blender/blender_level_roundtrip.py`.
 
 - Blender add-on with a typed property panel and an exporter; every property it writes is a plain `ge_*` object custom property, so hand-typed values work identically and Blender is not needed at build or run time.
+- Executed inside Blender: `blender_level_roundtrip` (CTest label `blender`, `bpy` 5.3.0 on Python 3.13) builds a level in Blender and exports it with the add-on. It then cooks it and checks 16 properties via `gecook --describe`: colliders, layers, trigger, nav areas and slope rejection, prefab resolution, Y-up conversion, hand-typed extras, and a punctual light. All 16 pass. CI's new `blender` job runs the same test.
 - `gecook` reads those extras: components are validated against the registry, colliders are fitted or welded, nav triangles are marked walkable/obstacle/ignored, and `ge_prefab` becomes an instance.
 - Collision and nav baking are pluggable hooks with provenance recording, so replacing a hook recooks only the affected assets.
 - **Authoring parsers moved out of the runtime:** `gltf_importer`, `tga_decoder`, `stb_image` and the WAV/importer code live under `tools/importers`; `tests/check_runtime_parsers.cmake` fails the build if `libengine.a` references any of them. This is D-12 enforced by a test, not by convention.
 
 #### M4-07 — Loader fuzzing
 
-13 libFuzzer targets, one per cooked-format loader plus the pak, manifest, component-stream, TGA and shader-source readers. `scripts/run_fuzz_campaign.py` runs each for a fixed wall time, copies the checked-in corpus so the repo is never rewritten, and fails on a non-zero exit, a crash/leak/timeout artifact, or any sanitizer report. CI runs 60 s per loader; the exit gate was run at the full budget:
+13 libFuzzer targets, one per cooked-format loader plus the pak, manifest, component-stream, TGA and shader-source readers. `scripts/run_fuzz_campaign.py` runs each for a fixed wall time, copies the checked-in corpus so the repo is never rewritten, and fails on a non-zero exit, a crash/leak/timeout artifact, or any sanitizer report. CI runs 60 s per loader on every push and, from this session, the full 600 s per loader on a nightly schedule.
+
+The exit-gate run was repeated on the final code. The source is commit `83cbf22` (which includes M5) plus this session's working tree. Every loader source was hashed at launch. The only file that changed during the run was `asset_system.cpp`, by a whitespace-only `clang-format` pass, which was verified.
 
 ```
-campaign: 13 fuzzers x 600s, 7 at a time
-  PASS fuzz_cooked_scene:      156,452 runs, cov 9684, 601.2s
-  PASS fuzz_cooked_prefab:     311,460 runs, cov 7222, 601.3s
-  PASS fuzz_cooked_shader:     287,899 runs, cov 2289, 601.4s
-  PASS fuzz_cooked_mesh:       468,338 runs, cov 1581, 601.4s
-  PASS fuzz_cooked_material:   633,655 runs, cov  570, 601.5s
-  PASS fuzz_cooked_audio:    1,050,573 runs, cov  457, 601.5s
-  PASS fuzz_cooked_texture:    755,955 runs, cov  809, 601.6s
-  PASS fuzz_cooked_level:      422,260 runs, cov 7545, 601.3s
-  PASS fuzz_component_stream: 1,272,477 runs, cov 8215, 601.2s
-  PASS fuzz_cook_manifest:   1,787,346 runs, cov 1100, 601.3s
-  PASS fuzz_pak_archive:       822,105 runs, cov  935, 601.2s
-  PASS fuzz_shader_source:     391,475 runs, cov  844, 601.3s
-  PASS fuzz_tga:            19,048,817 runs, cov  172, 601.5s
+campaign: 13 fuzzers x 600s, 4 at a time (Clang 23.1.3, -fsanitize=fuzzer,address,undefined, detect_leaks=1)
+  PASS fuzz_cooked_mesh:        9,722,461 runs, cov  538, corpus 257, 601.4s
+  PASS fuzz_cooked_texture:    13,612,366 runs, cov  258, corpus 119, 601.3s
+  PASS fuzz_cooked_material:   19,641,058 runs, cov  222, corpus  86, 601.3s
+  PASS fuzz_cooked_shader:      2,081,956 runs, cov  680, corpus 105, 601.3s
+  PASS fuzz_cooked_audio:      17,342,684 runs, cov  162, corpus  68, 601.3s
+  PASS fuzz_cooked_scene:       1,748,101 runs, cov 3216, corpus 641, 601.1s
+  PASS fuzz_cooked_prefab:      7,712,181 runs, cov 2117, corpus 349, 601.2s
+  PASS fuzz_cooked_level:       6,346,136 runs, cov 2285, corpus 444, 601.2s
+  PASS fuzz_cook_manifest:      3,729,951 runs, cov  440, corpus 454, 601.4s
+  PASS fuzz_component_stream:   3,157,494 runs, cov 1956, corpus 288, 601.2s
+  PASS fuzz_pak_archive:       16,107,627 runs, cov  300, corpus 114, 601.3s
+  PASS fuzz_tga:              102,833,283 runs, cov   34, corpus  22, 601.8s
+  PASS fuzz_shader_source:      1,800,604 runs, cov  286, corpus  86, 601.2s
 all fuzzers clean
 ```
 
-Total: 27,408,812 executions, 6,017 s of fuzzing (10 CPU-minutes per loader), zero crashes, leaks or sanitizer reports.
+Total: 205,835,902 executions, 10 CPU-minutes per loader, zero crashes, leaks, timeouts or sanitizer reports. An earlier full campaign on pre-M5 code was also clean (27.4M executions under a different instrumentation build). It no longer counts as evidence, because the loaders changed after it ran.
 
-#### M4 verification matrix (this session, Linux x86-64)
+#### M4 verification matrix (final code, Linux x86-64, Mesa 26.2.5 Intel UHD 620)
 
 | Configuration | Result |
 | --- | --- |
-| GCC 16.2 Debug, `-Werror` | 142/142 CPU, 17/17 real-GL, `gl_symbol_isolation`, `runtime_parser_isolation`, `consumer_subdirectory` |
-| GCC 16.2 Release, `-Werror`, editor on | Builds clean; Sponza `.gepak` cold load **0.605 s** (gate `< 3 s`) |
-| `geeditor` windowed | Opens 1600x900 on GL 4.6 (Mesa 26.2.5), runs 25 s without error |
-| `geeditor --headless --script` | Full session: create, reparent, edit properties, save, reload from disk, `assert_dirty 0`, author a prefab, play/tick/stop, undo x3, redo x3 |
-| Fuzz campaign | 13 loaders × 601 s, 27.4M executions, all clean |
-| Blender add-on | Python syntax valid; `ge_*` property names match the cooker contract that the passing glTF test exercises. **Not executed inside Blender** — Blender and `bpy` are unavailable in this environment. |
+| GCC 16.2 Debug, `-Werror` | 8/8 CTests: 412 CPU cases, 19 real-GL cases, `gl_symbol_isolation`, `runtime_parser_isolation`, `blender_level_roundtrip`, `geeditor_script_windowed`, `geeditor_script_headless`, `consumer_subdirectory` |
+| GCC 16.2 Release, `-Werror` | 7/7 CTests (no Blender interpreter configured in that tree); Sponza `.gepak` cold load **0.619 s** |
+| Clang 23.1 Release, `-Werror` | Builds clean; 5/5 CPU-label CTests |
+| Clang 23.1 ASan + UBSan + LSan | 7/7 CTests with CI's `ASAN_OPTIONS`/`LSAN_OPTIONS`/`UBSAN_OPTIONS`; GL suite 215 s (limit 360 s) |
+| Headless (`GAMEENGINE_HEADLESS=ON`) | Builds clean; 3/3 CTests, 310 CPU cases including all ten `m4-05` editor-core cases |
+| Install + `find_package` consumer | Installs (60 files); `tests/install_consumer` configures, builds and runs (`installed package consumer: ok`) after the FreeType fix below |
+| clang-format | Clean on every changed file |
+| clang-tidy (`.clang-tidy` set, warnings as errors) | Clean on `editor_ui.cpp`, `main.cpp`, `asset_system.cpp`, `m4_editor_gl_tests.cpp`, `m4_editor_tests.cpp` |
+| Fuzz campaign | 13 loaders × 601 s on the final code, 205.8M executions, all clean |
 
 #### M4 exit gates
 
-1. A level built entirely in the editor round-trips save/load bit-identically: **met** (`m4-05 exit gate`, plus the headless session above and a 2,000-entity determinism case).
-2. A texture edit appears in the running game in under 2 s: **met** (asserted in the real-GL hot-reload test, which passed; the plan's earlier note measured < 20 ms).
-3. A cold load of the M3 Sponza level from pak takes under 3 s: **met** — 0.605 s Release, 2.971 s Debug, both on `llvmpipe`. The Debug figure passes with little margin, which is expected: it is unoptimised parsing, and Release is the configuration that ships.
-4. Loaders survive 10 CPU-minutes of fuzzing each with no crash or sanitizer report: **met** — 13/13 loaders at 601 s each, 27.4M executions, clean.
+1. **A level built entirely in the editor round-trips save/load bit-identically: met.**
+   - Evidence: the `m4-05 exit gate` CPU case (nested prefab overrides, model placement, duplicate/delete/undo, reparent), the 2,000-entity determinism case, and `geeditor_script_windowed` / `geeditor_script_headless` through the real binary.
+2. **A texture edit appears in the running game in under 2 s: met, on the second attempt.**
+   - The earlier record of "met" was wrong. Its test held an explicit `TextureHandle`, which hid defect 6 below. A game holds only materials, so before the fix a texture edit never reached the screen at all.
+   - Measured now, end to end, in the editor viewport: file write → source watcher → in-process cook → `pollHotReload` → next rendered frame. That takes **0.056 s** (dev-debug), 0.055 s (Release) and 0.081 s (ASan).
+   - A runtime-level regression test covers the material-only case.
+3. **A cold load of the M3 Sponza level from pak takes under 3 s: met.** 0.619 s in Release and 2.632 s in Debug on Intel UHD 620 / Mesa 26.2.5.
+4. **Loaders survive 10 CPU-minutes of fuzzing each with no crash or sanitizer report: met.** 13/13 loaders × 601 s on the final code, clean.
 
-Under section 2, M4 is `Code-complete (unverified)`: every gate passed locally, but there is still no hosted CI run URL, and the Blender add-on has not been run inside Blender.
+Under section 2, M4 stays `Code-complete (unverified)`: every gate passes locally on the final code, but no hosted CI run URL exists yet.
 
 #### Defects found and fixed while verifying M4
 
@@ -562,7 +579,34 @@ Finishing M4-04..M4-07 surfaced five defects that the existing green tests did n
 4. **Clang found two editor defects GCC missed:** `GizmoSnap` mixed `float` and `double` members (forcing lossy conversions at each use) — now all `double`, matching the double-precision gizmo math; and `EditorUi::m_jobs` was stored but never used. Both fixed rather than suppressed.
 5. **`docs/LEVEL_AUTHORING.md` was referenced by the Blender add-on but did not exist.** Written.
 
-Also wired into CI this session: an `editor` job that builds with `GAMEENGINE_ENABLE_EDITOR=ON` and runs a scripted headless editing session, and the fuzz job now runs `scripts/run_fuzz_campaign.py` over all 13 loaders instead of the two M1 readers.
+The final verification pass (this session) found six more defects and one unexplained hang. Each fix has a test that failed before it, except where noted:
+
+6. **A texture used only through a material never hot-reloaded (M4-03 `AssetSystem`).**
+   - Cause: material hydration loaded its textures through `TextureHandle`s that lived only inside the GPU-finalizer lambda. Once the material completed, each texture's ref count fell to zero, and `pollHotReload` skips zero-ref entries. The recooked material payload names the texture by GUID only, so its digest did not change either.
+   - Fix: a material's control block now owns its texture handles (`AssetControlBlock::dependencies`) on every hydration path, including material hot reload. Garbage collection purges materials before textures, so one pass frees both.
+   - Tests: `M4-03: a texture reached only through a live material hot-reloads into it` (6 checks fail without the fix), and the editor-viewport gate above.
+7. **The windowed editor could not show any asset.**
+   - `EditorUi` never pointed the `AssetSystem` at the editor's cook cache.
+   - The windowed startup never cooked; only `--headless` did.
+   - Fixed both. `geeditor_script_windowed` now fails if the viewport cannot load an asset it placed. Built with the original `main.cpp`, it fails ("the editor viewport could not load an asset it placed"); with the fix, it passes.
+8. **A windowed script run once timed out (240 s); the cause is unconfirmed.**
+   - It did not reproduce afterwards, even with the original `main.cpp`, in 1.3 s runs. There is therefore no failing test for it.
+   - The suspected cause is a vsync swap blocking while the compositor was not presenting the window.
+   - As a precaution, automation runs (`--script`, `--frames`) now disable vsync. Interactive sessions keep it.
+9. **The installed package was unusable (introduced with M5-07).**
+   - `GameEngineTargets.cmake` links `$<LINK_ONLY:Freetype::Freetype>`, because a static library exports its `PRIVATE` dependencies. `GameEngineConfig.cmake` never found FreeType, so `find_package(GameEngine)` failed for every consumer, and so would CI's install job. A comment in `engine/CMakeLists.txt` claimed the opposite.
+   - Fix: `find_dependency(Freetype)` whenever RmlUi's FreeType engine is compiled in, plus a corrected comment.
+   - Test: `tests/install_consumer` fails to configure before the fix and runs after.
+10. **CI's clang-tidy job would fail on every test file.** `testfw::RequirementFailed` deliberately does not derive from `std::exception`, so that a test's `catch (const std::exception&)` cannot swallow a failed `REQUIRE`. `bugprone-std-exception-baseclass` flags every `REQUIRE`: 122 errors in `m4_editor_tests.cpp` alone. `tests/.clang-tidy` now disables that one check, with the reason recorded.
+11. **LeakSanitizer failed the windowed editor on Wayland.** GLFW's libdecor GTK decoration plugin leaks its fontconfig cache. All 191 leak stacks were fontconfig and none were in engine code. Suppressed as `leak:libfontconfig` in `cmake/lsan.supp`, next to the existing window-server entries.
+12. **The editor's selection box drew 6 of its 12 edges.** Found in review, rewritten. It is a visual overlay, and no automated test checks it.
+
+
+Also wired into CI:
+- An `editor` job builds with `GAMEENGINE_ENABLE_EDITOR=ON`, runs a scripted headless editing session, and now also runs `geeditor_script_headless`, the byte-identical round trip.
+- The fuzz job runs `scripts/run_fuzz_campaign.py` over all 13 loaders: 60 s each per push and 600 s each nightly (new `schedule` trigger).
+- A new `blender` job installs `bpy==5.3.0` and runs `blender_level_roundtrip`.
+- The real-GL editor tests and `geeditor_script_windowed` carry the `gl` label, so they already run in the Xvfb jobs.
 
 ### 8.6 M5 evidence (M5-01 … M5-09)
 
@@ -598,13 +642,15 @@ Two integration hazards, both contained rather than papered over:
 
 | Configuration | Result |
 | --- | --- |
-| GCC 16.2 Debug, `-Werror` | 411/411 CPU, 17/17 real-GL/golden (`llvmpipe`) |
-| GCC 16.2 Release, `-Werror` | 411/411 CPU |
-| Clang 23.1 Release, `-Werror` | 411/411 CPU |
-| Clang 23.1 Debug, ASan + UBSan + LSan (`detect_leaks=1`) | 411/411 CPU; no leaks, no UB |
-| GCC 16.2 Release Headless (`GAMEENGINE_HEADLESS=ON`) | 310/310 CPU; `nm -uC libengine.a` still reports 0 `gl*`/`glad_*`/`glfw*` symbols |
+| GCC 16.2 Debug, `-Werror` | 412/412 CPU, 19/19 real-GL/golden (`llvmpipe`) |
+| GCC 16.2 Release, `-Werror` | 412/412 CPU |
+| Clang 23.1 Release, `-Werror` | 412/412 CPU |
+| Clang 23.1 Debug, ASan + UBSan + LSan (`detect_leaks=1`) | 412/412 CPU; no leaks, no UB |
+| GCC 16.2 Release Headless (`GAMEENGINE_HEADLESS=ON`) | 310/310 CPU; `nm -uC libengine.a` reports 0 `gl*`/`glad_*`/`glfw*` symbols |
 
-M5 test counts, taken from the suite's own output: 24 (M5-01), 23 (M5-02), 29 (M5-03), 32 (M5-04), 33 (M5-05), 36 (M5-06), 21 (M5-07), 52 (M5-08), 19 (M5-09) — 269 M5 cases out of 411 total.
+All five rows were re-measured on the final tree, after a parallel M4 pass added `m4_editor_gl_tests.cpp` and one CPU case.
+
+M5 test counts, taken from the suite's own output: 24 (M5-01), 23 (M5-02), 29 (M5-03), 32 (M5-04), 33 (M5-05), 36 (M5-06), 21 (M5-07), 52 (M5-08), 19 (M5-09) — 269 M5 cases out of 412 total.
 
 **Defects found and fixed while verifying M5.** Every one was caught by a test that failed, not by reading the code:
 
@@ -660,5 +706,4 @@ Under section 2, M5 is therefore `Code-complete (unverified)`, not `Verified`.
 2. M5 exit gate: author the Capstone 0 shooting range. The systems exist; what is missing is a level, three moving targets, a HUD document and a pause/settings menu wired to `GameMode`. This is content and glue, not new engine code.
 3. M5: write the miniaudio `AudioBackend` implementation so audio plays through a real device. The mixer is tested; the device is not.
 4. M5: add a real-GL test for the GPU particle path, and pick the reference machine so the 30-minute soak and the frame-time gate can be measured.
-5. M4: run `tests/blender/blender_level_roundtrip.py` inside Blender to close the last unexecuted piece of M4-06.
-6. Keep the M4 fuzz campaign at the full 10-minute budget in a nightly CI job; the per-push job runs 60 s per loader.
+5. M4: once CI runs, record the run URLs for the new `blender` job and the nightly 600 s fuzz schedule. Both pass locally.
