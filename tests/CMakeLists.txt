@@ -6,6 +6,8 @@
 
 set(GE_CPU_TEST_SOURCES
     test_main.cpp
+    m8_shipping_tests.cpp
+    m8_lua_tests.cpp
     frame_clock_tests.cpp
     ecs_tests.cpp
     ecs_storage_tests.cpp
@@ -253,4 +255,69 @@ if(TARGET gefps AND TARGET capstone_content)
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_capstone_client.py
                      --bin $<TARGET_FILE_DIR:gefps>)
     set_tests_properties(capstone_client_smoke PROPERTIES LABELS "gl;network" TIMEOUT 300)
+endif()
+
+# M8-02: the in-process crash pipeline, end to end on the real (stripped)
+# geserver: report -> intake -> symbols by build ID from the symbol server.
+# The crash handler stands down under sanitizers, so the test does too.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET geserver AND NOT GAMEENGINE_ENABLE_SANITIZERS)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_crash_reporting COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/m8_crash_pipeline_test.py --binary $<TARGET_FILE:geserver>)
+    set_tests_properties(m8_crash_reporting PROPERTIES LABELS "shipping" TIMEOUT 300)
+endif()
+
+# M8-01: the SDK API surface may only grow within a minor version. The
+# baseline is recorded from a windowed GCC build without LTO (LTO objects
+# carry IR, not symbols); scripts/api_surface.py documents the procedure.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT GAMEENGINE_HEADLESS AND NOT GAMEENGINE_ENABLE_LTO)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_api_surface COMMAND ${Python3_EXECUTABLE}
+        ${PROJECT_SOURCE_DIR}/scripts/api_surface.py check --library $<TARGET_FILE:engine>
+        --baseline ${PROJECT_SOURCE_DIR}/docs/api/surface-${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.txt)
+    set_tests_properties(m8_api_surface PROPERTIES LABELS "cpu;shipping" TIMEOUT 120)
+endif()
+
+# M8-05: the "make your first game" tutorial builds and plays to the end.
+if(NOT GAMEENGINE_HEADLESS)
+    add_subdirectory("${PROJECT_SOURCE_DIR}/examples/first_game"
+                     "${CMAKE_BINARY_DIR}/examples/first_game")
+    gameengine_set_warnings(first_game)
+    add_test(NAME m8_first_game_tutorial COMMAND first_game --autoplay --frames 3000)
+    set_tests_properties(m8_first_game_tutorial PROPERTIES LABELS "gl" TIMEOUT 120)
+endif()
+
+# M8-04: every string the Capstone A client translates has a Spanish entry.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME m8_localization_coverage COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/m8_localization_coverage_test.py)
+set_tests_properties(m8_localization_coverage PROPERTIES LABELS "cpu" TIMEOUT 60)
+
+# M8-07: sandboxed Lua mods in a real bots-only geserver match.
+if(TARGET geserver AND TARGET capstone_content)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_server_mods COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/m8_server_mods_test.py --server $<TARGET_FILE:geserver>)
+    set_tests_properties(m8_server_mods PROPERTIES LABELS "network;shipping" TIMEOUT 400)
+endif()
+
+# M8 diagnostics use real ELF executables, split symbols and an OS core dump.
+# Explicit opt-in because container ptrace policies can prohibit capture.
+option(GAMEENGINE_TEST_CRASH_PIPELINE "Exercise native debugger/core symbolication" OFF)
+if(GAMEENGINE_TEST_CRASH_PIPELINE)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "Crash pipeline integration test currently supports Linux")
+    endif()
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_crash_pipeline COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/m8_tools_tests.py)
+    set_tests_properties(m8_crash_pipeline PROPERTIES LABELS "shipping" TIMEOUT 240)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_optimization_pipeline COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/m8_optimization_test.py
+        --compiler ${CMAKE_CXX_COMPILER} --c-compiler ${CMAKE_C_COMPILER}
+        --kind ${CMAKE_CXX_COMPILER_ID})
+    set_tests_properties(m8_optimization_pipeline PROPERTIES LABELS "shipping" TIMEOUT 240)
 endif()

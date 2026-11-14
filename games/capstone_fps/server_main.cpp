@@ -7,7 +7,9 @@
 // through the cooked content pak, demo recording and graceful shutdown on
 // SIGINT/SIGTERM or the "shutdown" command.
 #include "common/content.h"
+#include "common/crash_reporting.h"
 #include "net/session.h"
+#include "server_mods.h"
 
 #include <atomic>
 #include <chrono>
@@ -149,7 +151,10 @@ void usage()
            "  --spectator-delay S    delay spectators' view and kill feed by S seconds\n"
            "  --kbps N               per-client downstream budget (default 60)\n"
            "  --record PREFIX        write PREFIX.<n>.gedemo per map\n"
-           "  --exit-after-match     exit when the first match finishes (CI)\n\n"
+           "  --exit-after-match     exit when the first match finishes (CI)\n"
+           "  --mod FILE.lua         load a sandboxed Lua mod (repeatable; docs/MODDING.md)\n"
+        << capstone::kCrashUsage
+        << "\n"
            "Environment: GE_SERVER_KEY (Ed25519 seed, 64 hex; generated if unset),\n"
            "             GE_RCON_KEY (enables RCON).\n"
            "Console: status | players | nextmap | map PATH | kick ID | shutdown\n";
@@ -160,6 +165,7 @@ void usage()
 int main(int argc, char** argv)
 {
     try {
+        capstone::installCrashReporting(argc, argv, "geserver");
         ge::net::ServerConfig config;
         std::filesystem::path contentPath = capstone::defaultContentPath(argv[0]);
         std::filesystem::path accountsPath;
@@ -171,6 +177,7 @@ int main(int argc, char** argv)
         double buySeconds = 6.0;
         bool exitAfterMatch = false;
         std::vector<std::string> maps;
+        std::vector<std::filesystem::path> mods;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             const auto value = [&]() -> std::string {
@@ -214,6 +221,8 @@ int main(int argc, char** argv)
                 config.downstreamKbps = std::stod(value());
             } else if (arg == "--record") {
                 config.recordingPrefix = value();
+            } else if (arg == "--mod") {
+                mods.emplace_back(value());
             } else {
                 throw std::invalid_argument("unknown option " + arg + " (see --help)");
             }
@@ -242,11 +251,25 @@ int main(int argc, char** argv)
         }
         capstone::Content content(contentPath);
         config.loadMap = content.loader();
+        if (!config.recordingPrefix.empty() && !mods.empty()) {
+            // Mods only observe, so a recording stays exact; say so in the log.
+            std::cout << "mods observe only: recordings are unaffected\n";
+        }
 
         ge::net::DedicatedServer server(
             ge::net::makeEnetTransport(bind, static_cast<std::uint16_t>(port)), config);
         std::signal(SIGINT, onSignal);
         std::signal(SIGTERM, onSignal);
+        capstone::ServerMods serverMods(server, [](const std::string& line) {
+            std::cout << line << '\n' << std::flush;
+        });
+        for (const auto& mod : mods) {
+            std::string error;
+            if (!serverMods.load(mod, &error)) {
+                throw std::runtime_error("cannot load mod: " + error);
+            }
+            std::cout << "mod loaded: " << mod.filename().string() << '\n' << std::flush;
+        }
         ConsoleReader console;
 
         const auto start = std::chrono::steady_clock::now();

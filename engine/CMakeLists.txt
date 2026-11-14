@@ -8,6 +8,12 @@
 #    permitted to include OpenGL headers or reference `gl*` symbols.
 
 set(GE_CORE_SOURCES
+    src/diagnostics/performance.cpp
+    src/diagnostics/crash_handler.cpp
+    src/core/version.cpp
+    src/scripting/lua_sandbox.cpp
+    src/ui/shipping_settings.cpp
+    src/core/atomic_file.cpp
     src/core/log.cpp
     src/core/events.cpp
     src/core/input.cpp
@@ -123,6 +129,36 @@ if(GE_RECAST_SOURCE_DIR)
     endif()
 endif()
 
+# M8-07: Lua 5.4 for sandboxed mods. Only the core and the libraries the
+# sandbox exposes (base, string, table, math, utf8) are compiled; io, os,
+# package, debug and coroutine are not built at all. Compiled as C++ so script
+# errors unwind with exceptions through the engine's C++ frames.
+if(GE_LUA_SOURCE_DIR)
+    set(_ge_lua_files lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes
+        lparser lstate lstring ltable ltm lundump lvm lzio lauxlib lbaselib lstrlib ltablib
+        lmathlib lutf8lib)
+    set(GE_LUA_SOURCES "")
+    foreach(_f IN LISTS _ge_lua_files)
+        list(APPEND GE_LUA_SOURCES "${GE_LUA_SOURCE_DIR}/${_f}.c")
+    endforeach()
+    set_source_files_properties(${GE_LUA_SOURCES} PROPERTIES LANGUAGE CXX)
+    add_library(ge_lua_objs OBJECT ${GE_LUA_SOURCES})
+    target_include_directories(ge_lua_objs SYSTEM PRIVATE "${GE_LUA_SOURCE_DIR}")
+    set_target_properties(ge_lua_objs PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        LINKER_LANGUAGE CXX
+        C_CLANG_TIDY ""
+        CXX_CLANG_TIDY "")
+    if(MSVC)
+        target_compile_options(ge_lua_objs PRIVATE /w /TP)
+    else()
+        target_compile_options(ge_lua_objs PRIVATE -w)
+    endif()
+endif()
+
 set(GE_PLATFORM_SOURCES
     src/core/window.cpp
     src/core/Application.cpp
@@ -214,6 +250,7 @@ if(GAMEENGINE_HEADLESS)
         src/rhi/mock_device.cpp
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
         $<$<BOOL:${GE_RECAST_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_recast_objs>>
+        $<$<BOOL:${GE_LUA_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_lua_objs>>
     )
     target_compile_definitions(engine PUBLIC GE_HEADLESS=1)
 else()
@@ -306,6 +343,7 @@ else()
         $<TARGET_OBJECTS:ge_vendor_objs>
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
         $<$<BOOL:${GE_RECAST_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_recast_objs>>
+        $<$<BOOL:${GE_LUA_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_lua_objs>>
     )
     target_compile_definitions(engine PUBLIC GE_HEADLESS=0)
     target_compile_definitions(engine PRIVATE
@@ -332,6 +370,9 @@ if(GE_RECAST_SOURCE_DIR)
     target_include_directories(engine SYSTEM PRIVATE
         "${GE_RECAST_SOURCE_DIR}/Recast/Include"
         "${GE_RECAST_SOURCE_DIR}/Detour/Include")
+endif()
+if(GE_LUA_SOURCE_DIR)
+    target_include_directories(engine SYSTEM PRIVATE "${GE_LUA_SOURCE_DIR}")
 endif()
 
 if(GE_MESHOPTIMIZER_SOURCE_DIR)
@@ -386,8 +427,15 @@ if(TARGET Jolt)
     target_compile_definitions(engine PRIVATE $<TARGET_PROPERTY:Jolt,INTERFACE_COMPILE_DEFINITIONS>)
 endif()
 
+# M8-01: core/version.h is generated from the project version.
+set(GE_GENERATED_INCLUDE_DIR "${PROJECT_BINARY_DIR}/generated/include")
+configure_file("${PROJECT_SOURCE_DIR}/cmake/templates/version.h.in"
+    "${GE_GENERATED_INCLUDE_DIR}/core/version.h" @ONLY)
+set(GE_GENERATED_INCLUDE_DIR "${GE_GENERATED_INCLUDE_DIR}" PARENT_SCOPE)
+
 target_include_directories(engine PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${GE_GENERATED_INCLUDE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
@@ -396,6 +444,7 @@ set_target_properties(engine PROPERTIES
     CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF
     POSITION_INDEPENDENT_CODE ON)
+target_compile_features(engine PUBLIC cxx_std_20)
 
 gameengine_set_warnings(engine)
 
@@ -435,7 +484,8 @@ if(NOT GAMEENGINE_HEADLESS)
                 get_target_property(_ge_glfw_location ${_ge_glfw_target} IMPORTED_LOCATION)
             endif()
             if(_ge_glfw_location)
-                target_link_libraries(engine PRIVATE "${_ge_glfw_location}")
+                target_link_libraries(engine PRIVATE
+                    $<BUILD_INTERFACE:${_ge_glfw_location}> $<INSTALL_INTERFACE:glfw>)
             else()
                 target_link_libraries(engine PRIVATE glfw3)
             endif()
@@ -494,7 +544,7 @@ if(NOT WIN32)
         HAS_GETADDRINFO=1 HAS_GETNAMEINFO=1 HAS_INET_PTON=1 HAS_INET_NTOP=1
         HAS_MSGHDR_FLAGS=1 HAS_SOCKLEN_T=1)
 else()
-    target_link_libraries(engine PRIVATE winmm ws2_32)
+    target_link_libraries(engine PRIVATE winmm ws2_32 dbghelp)
 endif()
 set_target_properties(ge_enet_objs PROPERTIES POSITION_INDEPENDENT_CODE ON
     C_CLANG_TIDY "" CXX_CLANG_TIDY "")

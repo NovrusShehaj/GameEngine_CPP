@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(GameEngine VERSION 0.3.0 LANGUAGES C CXX)
+project(GameEngine VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,6 +36,7 @@ endif()
 # ---------------------------------------------------------------------------
 # Warnings, sanitizers, and pinned dependencies (M1-17, D-07, D-08)
 # ---------------------------------------------------------------------------
+include(cmake/Shipping.cmake)
 include(cmake/ProjectOptions.cmake)
 gameengine_configure_sanitizers()
 gameengine_configure_standard()
@@ -45,6 +46,9 @@ include(cmake/Dependencies.cmake)
 # Subdirectories
 # ---------------------------------------------------------------------------
 include(GNUInstallDirs)
+if(UNIX AND NOT APPLE)
+    set(CMAKE_INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+endif()
 
 add_subdirectory(engine)
 if(GAMEENGINE_BUILD_TOOLS OR GAMEENGINE_BUILD_TESTS OR GAMEENGINE_BUILD_FUZZERS)
@@ -77,101 +81,120 @@ install(TARGETS engine
 # Explicit supported-header list: installed headers must compile on their own
 # without third-party vendor headers or OpenGL headers.
 set(GAMEENGINE_PUBLIC_HEADERS
-    net/transport.h
-    net/security.h
-    net/protocol.h
-    net/simulation.h
-    net/replication.h
-    net/fps_replication.h
-    net/lag_compensation.h
-    net/session.h
-    net/client_bot.h
-    net/demo.h
-    gameplay/competitive_match.h
-    gameplay/fps_bot.h
-    gameplay/fps_map.h
-    gameplay/fps_pawn.h
-    gameplay/humanoid.h
-    gameplay/gameplay_types.h
-    gameplay/health.h
-    gameplay/weapons.h
-    gameplay/mission.h
-    gameplay/open_world_save.h
-    physics/physics_layers.h
-    physics/physics_world.h
-    physics/character_controller.h
-    physics/vehicle.h
-    audio/audio.h
-    audio/vehicle_audio.h
-    ai/navmesh.h
     ai/behaviour_tree.h
-    assets/sha256.h
+    ai/navmesh.h
+    animation/animation_player.h
+    animation/skeleton.h
+    assets/asset_database.h
     assets/asset_guid.h
     assets/asset_meta.h
-    assets/asset_database.h
+    assets/asset_system.h
     assets/cooked_formats.h
     assets/pak_archive.h
-    assets/asset_system.h
-    core/application.h
-    core/json.h
+    assets/sha256.h
+    audio/audio.h
+    audio/vehicle_audio.h
     core/Camera.h
+    core/Scene.h
+    core/Transform.h
+    core/application.h
+    core/asset_path.h
+    core/atomic_file.h
     core/clock.h
     core/events.h
     core/frame_clock.h
     core/input.h
+    core/input_mapping.h
     core/job_system.h
+    core/json.h
     core/log.h
-    core/Scene.h
-    core/Transform.h
     core/window.h
-    core/asset_path.h
+    diagnostics/crash_handler.h
+    diagnostics/performance.h
     ecs/Component.h
-    ecs/component_pool.h
     ecs/ECSManager.h
     ecs/ECSManager.inl
     ecs/Entity.h
     ecs/System.h
+    ecs/component_pool.h
+    gameplay/ai.h
+    gameplay/competitive_match.h
+    gameplay/fps_bot.h
+    gameplay/fps_map.h
+    gameplay/fps_pawn.h
+    gameplay/game_mode.h
+    gameplay/game_module.h
+    gameplay/gameplay_types.h
+    gameplay/health.h
+    gameplay/humanoid.h
+    gameplay/mission.h
+    gameplay/open_world_save.h
+    gameplay/save_system.h
+    gameplay/weapons.h
+    net/client_bot.h
+    net/demo.h
+    net/fps_replication.h
+    net/lag_compensation.h
+    net/protocol.h
+    net/replication.h
+    net/security.h
+    net/session.h
+    net/simulation.h
+    net/transport.h
+    physics/character_controller.h
+    physics/physics_layers.h
+    physics/physics_world.h
+    physics/vehicle.h
+    render/clustered_lighting.h
+    render/debug_draw.h
+    render/environment_renderer.h
+    render/frame_graph.h
+    render/gpu_driven.h
+    render/ibl_generator.h
+    render/imgui_layer.h
+    render/material.h
+    render/mesh.h
+    render/model_asset.h
+    render/post_processor.h
+    render/render_world.h
+    render/scene_asset_binder.h
+    render/scene_renderer.h
+    render/screenshot.h
+    render/shader_system.h
+    render/shadow_renderer.h
+    render/streaming.h
+    render/terrain_renderer.h
+    render/texture_compression.h
+    rhi/rhi_command_list.h
+    rhi/rhi_device.h
+    rhi/rhi_resources.h
+    rhi/rhi_types.h
+    scene/behaviours.h
     scene/components.h
+    scene/cooked_scene.h
+    scene/model_instantiation.h
     scene/reflection.h
     scene/scene_document.h
     scene/scene_serializer.h
-    scene/cooked_scene.h
-    scene/model_instantiation.h
-    scene/behaviours.h
-    world/world_partition.h
+    scripting/lua_sandbox.h
+    ui/game_ui.h
+    ui/localization.h
+    ui/rmlui_render_interface.h
+    ui/shipping_settings.h
+    world/environment.h
+    world/foliage.h
+    world/hlod.h
     world/origin.h
+    world/population.h
+    world/streaming_telemetry.h
     world/terrain.h
     world/terrain_tool.h
-    world/environment.h
-    world/hlod.h
-    world/foliage.h
-    world/population.h
     world/world_map.h
-    world/streaming_telemetry.h
-    rhi/rhi_types.h
-    rhi/rhi_resources.h
-    rhi/rhi_command_list.h
-    rhi/rhi_device.h
-    render/shader_system.h
-    render/mesh.h
-    render/material.h
-    render/texture_compression.h
-    render/model_asset.h
-    render/scene_asset_binder.h
-    render/frame_graph.h
-    render/clustered_lighting.h
-    render/shadow_renderer.h
-    render/ibl_generator.h
-    render/post_processor.h
-    render/render_world.h
-    render/scene_renderer.h
-    render/debug_draw.h
-    render/screenshot.h
-    render/imgui_layer.h
-    render/gpu_driven.h
-    render/streaming.h
-    render/terrain_renderer.h
-    render/environment_renderer.h)
+    world/world_partition.h)
+
+# The generated version header is public too (M8-01).
+install(FILES "${GE_GENERATED_INCLUDE_DIR}/core/version.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/core" COMPONENT Development)
 
 foreach(header IN LISTS GAMEENGINE_PUBLIC_HEADERS)
     get_filename_component(header_dir "${header}" DIRECTORY)
@@ -183,8 +206,7 @@ endforeach()
 write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/GameEngineConfigVersion.cmake"
     VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMajorVersion
-    ARCH_INDEPENDENT)
+    COMPATIBILITY SameMinorVersion)
 
 # A static library exports its PRIVATE link dependencies as $<LINK_ONLY:...>,
 # so the package config must find every one of them for consumers. FreeType
@@ -209,3 +231,7 @@ install(FILES
         "${CMAKE_CURRENT_BINARY_DIR}/GameEngineConfig.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/GameEngineConfigVersion.cmake"
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GameEngine)
+
+include(cmake/Packaging.cmake)
+include(cmake/Documentation.cmake)
+install(DIRECTORY examples/first_game DESTINATION ${CMAKE_INSTALL_DATADIR}/GameEngine/examples)

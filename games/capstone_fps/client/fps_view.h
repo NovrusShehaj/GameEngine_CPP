@@ -11,6 +11,7 @@
 #include "gameplay/humanoid.h"
 #include "render/render_world.h"
 #include "render/scene_renderer.h"
+#include "ui/shipping_settings.h"
 
 #include <map>
 #include <memory>
@@ -34,7 +35,7 @@ class PhysicsWorld;
 namespace capstone
 {
 
-enum class Quality { Competitive, High };
+using Quality = ge::ui::ShippingQuality;
 
 struct PawnView {
     std::uint32_t id = 0;
@@ -79,6 +80,10 @@ public:
     const ge::physics::PhysicsWorld* physics() const noexcept
     {
         return m_physics.get();
+    }
+    void setReduceFlashes(bool value) noexcept
+    {
+        m_reduceFlashes = value;
     }
     void resize(std::uint32_t width, std::uint32_t height);
     // Render the 3D scene at a fixed resolution (into an offscreen target that
@@ -138,6 +143,7 @@ private:
     std::map<std::uint32_t, std::uint32_t> m_lastShots;
     double m_lastLocalShot = -1.0;
     double m_time = 0.0;
+    bool m_reduceFlashes = false;
     std::uint32_t m_width;
     std::uint32_t m_height;
     std::uint32_t m_renderWidth = 0; // 0: render at the window size

@@ -27,7 +27,7 @@ target_include_directories(ge_capstone_common INTERFACE "${CMAKE_CURRENT_SOURCE_
 target_link_libraries(ge_capstone_common INTERFACE GameEngine::engine)
 
 set(_ge_capstone_programs geserver geclients gedemo)
-add_executable(geserver server_main.cpp)
+add_executable(geserver server_main.cpp server_mods.cpp)
 add_executable(geclients bot_main.cpp)
 add_executable(gedemo demo_main.cpp)
 
@@ -51,7 +51,9 @@ foreach(_program IN LISTS _ge_capstone_programs)
     endif()
 endforeach()
 
-install(TARGETS ${_ge_capstone_programs} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY mods/ DESTINATION ${CMAKE_INSTALL_DATADIR}/GameEngine/mods)
+install(TARGETS ${_ge_capstone_programs} RUNTIME_DEPENDENCY_SET GameEngineRuntime
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(TARGET capstone_content)
     install(FILES "${GE_CAPSTONE_PAK}" DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()

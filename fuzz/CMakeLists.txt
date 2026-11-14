@@ -119,3 +119,25 @@ add_test(NAME fuzz_network_protocol_smoke COMMAND fuzz_network_protocol
     "${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_network_protocol"
     "${FUZZ_CORPORA_DIR}/fuzz_network_protocol")
 set_tests_properties(fuzz_network_protocol_smoke PROPERTIES LABELS "fuzz;network" TIMEOUT 120)
+
+# M8-06: native Detour tile boundary and M5/M7 save readers.
+add_executable(fuzz_shipping_loaders fuzz_shipping_loaders.cpp)
+target_link_libraries(fuzz_shipping_loaders PRIVATE ge_fuzz_targets)
+gameengine_set_warnings(fuzz_shipping_loaders)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_shipping_loaders")
+add_test(NAME fuzz_shipping_loaders_smoke COMMAND fuzz_shipping_loaders
+    -max_total_time=20 -rss_limit_mb=2048 -timeout=10
+    "${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_shipping_loaders"
+    "${FUZZ_CORPORA_DIR}/fuzz_shipping_loaders")
+set_tests_properties(fuzz_shipping_loaders_smoke PROPERTIES LABELS "fuzz" TIMEOUT 120)
+
+# M8-07: arbitrary text as a sandboxed Lua mod.
+add_executable(fuzz_lua_sandbox fuzz_lua_sandbox.cpp)
+target_link_libraries(fuzz_lua_sandbox PRIVATE ge_fuzz_targets)
+gameengine_set_warnings(fuzz_lua_sandbox)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_lua_sandbox")
+add_test(NAME fuzz_lua_sandbox_smoke COMMAND fuzz_lua_sandbox
+    -max_total_time=20 -rss_limit_mb=2048 -timeout=10
+    "${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_lua_sandbox"
+    "${FUZZ_CORPORA_DIR}/fuzz_lua_sandbox")
+set_tests_properties(fuzz_lua_sandbox_smoke PROPERTIES LABELS "fuzz" TIMEOUT 120)

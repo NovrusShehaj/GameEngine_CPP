@@ -26,4 +26,4 @@ add_executable(gecook src/main.cpp)
 target_link_libraries(gecook PRIVATE GameEngine::gecook_lib)
 gameengine_set_warnings(gecook)
 
-install(TARGETS gecook RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS gecook RUNTIME_DEPENDENCY_SET GameEngineRuntime RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

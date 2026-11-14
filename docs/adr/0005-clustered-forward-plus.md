@@ -6,7 +6,7 @@
 
 ## Context
 
-Competitive FPS targets benefit from hardware MSAA and straightforward alpha-blended transparency, while large architectural scenes require hundreds of dynamic point and spot lights without $O(\text{pixels} \times \text{lights})$ shading cost or G-buffer bandwidth bloat.
+Competitive FPS targets benefit from hardware MSAA and straightforward alpha-blended transparency, while large architectural scenes require hundreds of dynamic point and spot lights without O(pixels × lights) shading cost or G-buffer bandwidth bloat.
 
 ## Decision
 

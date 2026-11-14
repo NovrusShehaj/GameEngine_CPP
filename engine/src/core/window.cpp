@@ -301,6 +301,13 @@ bool Window::shouldClose() const
     return m_window != nullptr && glfwWindowShouldClose(m_window) != 0;
 }
 
+void Window::setTitle(const std::string& title)
+{
+    if (m_window != nullptr) {
+        glfwSetWindowTitle(m_window, title.c_str());
+    }
+}
+
 void Window::requestClose()
 {
     if (m_window != nullptr) {

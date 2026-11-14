@@ -358,3 +358,16 @@ TEST_CASE("m5-07 UI actions start clear and are independent")
     CHECK(actions.resumeRequested);
     CHECK(!actions.quitRequested);
 }
+
+TEST_CASE("M8-06 localization rejects oversized input without partial mutation")
+{
+    ge::ui::Localization table;
+    table.set("en", "menu.play", "Play");
+    std::string error;
+    CHECK(!table.parse("locale en\nmenu.play = Broken\ninvalid line\n", &error));
+    CHECK(table.get("menu.play") == "Play");
+    CHECK(!table.parse(std::string(1024 * 1024 + 1, 'x'), &error));
+    CHECK(table.get("menu.play") == "Play");
+    CHECK(!table.parse("locale en\nkey = " + std::string(16385, 'x'), &error));
+    CHECK(!table.has("en", "key"));
+}

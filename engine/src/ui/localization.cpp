@@ -112,6 +112,19 @@ std::size_t Localization::entryCount(std::string_view locale) const
 
 bool Localization::parse(std::string_view text, std::string* outError)
 {
+    constexpr std::size_t maxBytes = std::size_t{1024} * 1024;
+    if (text.size() > maxBytes) {
+        if (outError) {
+            *outError = "localization exceeds 1 MiB limit";
+        }
+        return false;
+    }
+    auto staged = m_tables;
+    std::size_t totalEntries = 0;
+    for (const auto& [locale, entries] : staged) {
+        (void)locale;
+        totalEntries += entries.size();
+    }
     std::istringstream in{std::string(text)};
     std::string line;
     std::string currentLocale = m_defaultLocale;
@@ -119,6 +132,12 @@ bool Localization::parse(std::string_view text, std::string* outError)
 
     while (std::getline(in, line)) {
         ++lineNumber;
+        if (line.size() > 16384) {
+            if (outError) {
+                *outError = "localization line exceeds 16 KiB limit";
+            }
+            return false;
+        }
         const std::string_view trimmed = trim(line);
         if (trimmed.empty() || trimmed.front() == '#') {
             continue;
@@ -148,8 +167,22 @@ bool Localization::parse(std::string_view text, std::string* outError)
             }
             return false;
         }
-        m_tables[currentLocale][std::string(key)] = std::string(value);
+        if (!staged.contains(currentLocale) && staged.size() >= 128) {
+            if (outError) {
+                *outError = "too many localization tables";
+            }
+            return false;
+        }
+        auto& table = staged[currentLocale];
+        if (!table.contains(std::string(key)) && ++totalEntries > 16384) {
+            if (outError) {
+                *outError = "too many localization entries";
+            }
+            return false;
+        }
+        table[std::string(key)] = std::string(value);
     }
+    m_tables = std::move(staged);
     return true;
 }
 

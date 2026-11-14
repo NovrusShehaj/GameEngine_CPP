@@ -171,7 +171,7 @@ struct World {
         streaming.position = focus;
         streaming.velocity = velocity;
         partition->setFocus(streaming);
-        partition->update(dt);
+        partition->update(static_cast<double>(dt));
         population.update(focus, dt);
         environment.update(dt);
         camera.setPosition(focus + glm::dvec3(0.0, 2.0, 0.0));

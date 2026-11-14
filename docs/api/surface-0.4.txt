@@ -1,0 +1,1503 @@
+# headers
+ai/behaviour_tree.h
+ai/navmesh.h
+animation/animation_player.h
+animation/skeleton.h
+assets/asset_database.h
+assets/asset_guid.h
+assets/asset_meta.h
+assets/asset_system.h
+assets/cooked_formats.h
+assets/pak_archive.h
+assets/sha256.h
+audio/audio.h
+audio/vehicle_audio.h
+core/Camera.h
+core/Scene.h
+core/Transform.h
+core/application.h
+core/asset_path.h
+core/atomic_file.h
+core/clock.h
+core/events.h
+core/frame_clock.h
+core/input.h
+core/input_mapping.h
+core/job_system.h
+core/json.h
+core/log.h
+core/version.h
+core/window.h
+diagnostics/crash_handler.h
+diagnostics/performance.h
+ecs/Component.h
+ecs/ECSManager.h
+ecs/ECSManager.inl
+ecs/Entity.h
+ecs/System.h
+ecs/component_pool.h
+gameplay/ai.h
+gameplay/competitive_match.h
+gameplay/fps_bot.h
+gameplay/fps_map.h
+gameplay/fps_pawn.h
+gameplay/game_mode.h
+gameplay/game_module.h
+gameplay/gameplay_types.h
+gameplay/health.h
+gameplay/humanoid.h
+gameplay/mission.h
+gameplay/open_world_save.h
+gameplay/save_system.h
+gameplay/weapons.h
+net/client_bot.h
+net/demo.h
+net/fps_replication.h
+net/lag_compensation.h
+net/protocol.h
+net/replication.h
+net/security.h
+net/session.h
+net/simulation.h
+net/transport.h
+physics/character_controller.h
+physics/physics_layers.h
+physics/physics_world.h
+physics/vehicle.h
+render/clustered_lighting.h
+render/debug_draw.h
+render/environment_renderer.h
+render/frame_graph.h
+render/gpu_driven.h
+render/ibl_generator.h
+render/imgui_layer.h
+render/material.h
+render/mesh.h
+render/model_asset.h
+render/post_processor.h
+render/render_world.h
+render/scene_asset_binder.h
+render/scene_renderer.h
+render/screenshot.h
+render/shader_system.h
+render/shadow_renderer.h
+render/streaming.h
+render/terrain_renderer.h
+render/texture_compression.h
+rhi/rhi_command_list.h
+rhi/rhi_device.h
+rhi/rhi_resources.h
+rhi/rhi_types.h
+scene/behaviours.h
+scene/components.h
+scene/cooked_scene.h
+scene/model_instantiation.h
+scene/reflection.h
+scene/scene_document.h
+scene/scene_serializer.h
+ui/game_ui.h
+ui/localization.h
+ui/rmlui_render_interface.h
+ui/shipping_settings.h
+world/environment.h
+world/foliage.h
+world/hlod.h
+world/origin.h
+world/population.h
+world/streaming_telemetry.h
+world/terrain.h
+world/terrain_tool.h
+world/world_map.h
+world/world_partition.h
+# symbols
+ge::Application::Application(ge::Application::Config const&)
+ge::Application::initialize()
+ge::Application::present()
+ge::Application::run()
+ge::Application::~Application()
+ge::AssetRoot::executablePath[abi:cxx11]()
+ge::AssetRoot::get[abi:cxx11]()
+ge::AssetRoot::resolve(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::filesystem::__cxx11::path&)
+ge::AssetRoot::set(std::filesystem::__cxx11::path const&)
+ge::AxisCurve::apply(float) const
+ge::Clock::~Clock()
+ge::ECSManager::applyDeferredChanges()
+ge::ECSManager::createEntity()
+ge::ECSManager::destroyEntity(ge::Entity)
+ge::ECSManager::destroyEntityImmediate(ge::Entity)
+ge::ECSManager::findEntity(unsigned int) const
+ge::ECSManager::flushDeferred()
+ge::ECSManager::isAlive(ge::Entity) const
+ge::ECSManager::refreshMembership(unsigned int)
+ge::ECSManager::syncSystemMembership(unsigned int, std::bitset<64ul> const&)
+ge::ECSManager::updateSystems(float)
+ge::Event::~Event()
+ge::Input::consumeCaptureRequest()
+ge::Input::isKeyDown(ge::Key) const
+ge::Input::isMouseButtonDown(ge::MouseButton) const
+ge::Input::newFrame()
+ge::Input::onKeyPress(ge::Key)
+ge::Input::onKeyRelease(ge::Key)
+ge::Input::onMouseButtonPress(ge::MouseButton)
+ge::Input::onMouseButtonRelease(ge::MouseButton)
+ge::Input::onMouseMove(double, double)
+ge::Input::onMouseScroll(double, double)
+ge::Input::onRawMouseMove(double, double)
+ge::Input::onTextInput(unsigned int)
+ge::Input::requestCursorCapture(bool)
+ge::Input::reset()
+ge::Input::setCursorCaptured(bool)
+ge::Input::wasKeyPressed(ge::Key) const
+ge::Input::wasKeyReleased(ge::Key) const
+ge::Input::wasMouseButtonPressed(ge::MouseButton) const
+ge::Input::wasMouseButtonReleased(ge::MouseButton) const
+ge::InputMapping::action(std::basic_string_view<char, std::char_traits<char> >) const
+ge::InputMapping::actionNames[abi:cxx11]() const
+ge::InputMapping::addAnalogAxis(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::InputSource, ge::AxisCurve, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::InputMapping::axis(std::basic_string_view<char, std::char_traits<char> >) const
+ge::InputMapping::axisNames[abi:cxx11]() const
+ge::InputMapping::bindAction(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<ge::InputSource, std::allocator<ge::InputSource> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::InputMapping::bindAnalogAxis(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::InputSource, ge::AxisCurve, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::InputMapping::bindAxis(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<ge::InputSource, std::allocator<ge::InputSource> >, std::vector<ge::InputSource, std::allocator<ge::InputSource> >, ge::AxisCurve, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::InputMapping::clearContexts()
+ge::InputMapping::contextAllows(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+ge::InputMapping::deserialize(std::basic_string_view<char, std::char_traits<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::InputMapping::displayName[abi:cxx11](ge::InputSource const&)
+ge::InputMapping::isContextActive(std::basic_string_view<char, std::char_traits<char> >) const
+ge::InputMapping::keyboardMouseSources(std::basic_string_view<char, std::char_traits<char> >, ge::InputMapping::BindingSlot) const
+ge::InputMapping::popContext(std::basic_string_view<char, std::char_traits<char> >)
+ge::InputMapping::pushContext(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::InputMapping::rebindKeyboardMouse(std::basic_string_view<char, std::char_traits<char> >, ge::InputMapping::BindingSlot, ge::InputSource const&)
+ge::InputMapping::serialize[abi:cxx11]() const
+ge::InputMapping::sourceFromName(std::basic_string_view<char, std::char_traits<char> >)
+ge::InputMapping::sourceHeld(ge::InputSource const&, ge::InputDeviceState const&) const
+ge::InputMapping::sourceName[abi:cxx11](ge::InputSource const&)
+ge::InputMapping::sourceValue(ge::InputSource const&, ge::InputDeviceState const&) const
+ge::InputMapping::unbindAction(std::basic_string_view<char, std::char_traits<char> >)
+ge::InputMapping::unbindAxis(std::basic_string_view<char, std::char_traits<char> >)
+ge::InputMapping::unbindSource(ge::InputSource const&)
+ge::InputMapping::update(ge::InputDeviceState const&, float)
+ge::InputSource::gamepadAxis(unsigned char, signed char)
+ge::InputSource::gamepadButton(unsigned char)
+ge::InputSource::key(ge::Key)
+ge::InputSource::mouse(ge::MouseButton)
+ge::JobSystem::JobSystem(unsigned int)
+ge::JobSystem::enqueue(std::function<void ()>)
+ge::JobSystem::parallelFor(unsigned long, unsigned long, std::function<void (unsigned long, unsigned long)> const&)
+ge::JobSystem::waitIdle()
+ge::JobSystem::workerLoop()
+ge::JobSystem::~JobSystem()
+ge::Logger::errorCount()
+ge::Logger::init(ge::LogLevel)
+ge::Logger::level()
+ge::Logger::log(ge::LogLevel, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::Logger::resetCounters()
+ge::Logger::setLevel(ge::LogLevel)
+ge::Logger::setListener(std::function<void (ge::LogLevel, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)>)
+ge::Logger::warningCount()
+ge::Scene::ancestors(ge::Entity) const
+ge::Scene::createEntity(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::Scene::destroyEntity(ge::Entity)
+ge::Scene::isAncestorOf(unsigned int, unsigned int) const
+ge::Scene::isStale(ge::Entity) const
+ge::Scene::refreshWorld(unsigned int)
+ge::Scene::setParent(ge::Entity, ge::Entity)
+ge::Scene::transform(ge::Entity)
+ge::Scene::transform(ge::Entity) const
+ge::Scene::updateTransforms()
+ge::Scene::worldMatrix(ge::Entity) const
+ge::Scene::worldPosition(ge::Entity) const
+ge::SteadyClock::now() const
+ge::Window::Window(ge::Window::Config const&)
+ge::Window::applyCaptureRequest()
+ge::Window::charCallback(GLFWwindow*, unsigned int)
+ge::Window::closeCallback(GLFWwindow*)
+ge::Window::cursorPosCallback(GLFWwindow*, double, double)
+ge::Window::dispatch(ge::Event&)
+ge::Window::focusCallback(GLFWwindow*, int)
+ge::Window::framebufferSizeCallback(GLFWwindow*, int, int)
+ge::Window::iconifyCallback(GLFWwindow*, int)
+ge::Window::keyCallback(GLFWwindow*, int, int, int, int)
+ge::Window::mouseButtonCallback(GLFWwindow*, int, int, int)
+ge::Window::pollEvents()
+ge::Window::requestClose()
+ge::Window::scrollCallback(GLFWwindow*, double, double)
+ge::Window::setEventCallback(std::function<void (ge::Event&)>)
+ge::Window::setVsync(bool)
+ge::Window::shouldClose() const
+ge::Window::sizeCallback(GLFWwindow*, int, int)
+ge::Window::swapBuffers()
+ge::Window::updateFramebufferSize()
+ge::Window::~Window()
+ge::ai::ActionNode::tick(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> > > > >&, float)
+ge::ai::ConditionNode::tick(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> > > > >&, float)
+ge::ai::CooldownNode::tick(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> > > > >&, float)
+ge::ai::InverterNode::tick(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> > > > >&, float)
+ge::ai::NavMesh::NavMesh(ge::ai::NavMeshConfig)
+ge::ai::NavMesh::addTile(ge::ai::NavMeshTileData const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ai::NavMesh::cellForPoint(glm::vec<3, double, (glm::qualifier)0> const&) const
+ge::ai::NavMesh::closestPoint(glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, double, (glm::qualifier)0>&) const
+ge::ai::NavMesh::findPath(glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, double, (glm::qualifier)0> const&, std::vector<glm::vec<3, double, (glm::qualifier)0>, std::allocator<glm::vec<3, double, (glm::qualifier)0> > >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ai::NavMesh::hasTile(ge::world::CellCoord const&) const
+ge::ai::NavMesh::removeTile(ge::world::CellCoord const&)
+ge::ai::NavMesh::stateHash() const
+ge::ai::NavMesh::~NavMesh()
+ge::ai::NavMeshBuilder::bakeRegion(ge::assets::CookedNavSource const&, ge::ai::NavMeshConfig const&, ge::world::CellCoord const&, unsigned int, unsigned int, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ai::NavMeshBuilder::bakeTile(ge::assets::CookedNavSource const&, ge::ai::NavMeshConfig const&, ge::world::CellCoord const&, ge::ai::NavMeshTileData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ai::NavMeshCellStreamer::NavMeshCellStreamer(ge::ai::NavMesh&, ge::ai::NavMeshConfig, ge::assets::CookedNavSource)
+ge::ai::NavMeshCellStreamer::onCellLoaded(ge::world::WorldCell const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ai::NavMeshCellStreamer::onCellUnloading(ge::world::WorldCell const&)
+ge::ai::ParallelNode::reset()
+ge::ai::ParallelNode::tick(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> > > > >&, float)
+ge::ai::RepeatNode::reset()
+ge::ai::RepeatNode::tick(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> > > > >&, float)
+ge::ai::SelectorNode::reset()
+ge::ai::SelectorNode::tick(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> > > > >&, float)
+ge::ai::SequenceNode::reset()
+ge::ai::SequenceNode::tick(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> > > > >&, float)
+ge::ai::WaitNode::tick(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::variant<bool, long, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, glm::vec<3, double, (glm::qualifier)0> > > > >&, float)
+ge::ai::nodeStatusName(ge::ai::NodeStatus)
+ge::allocateComponentTypeId()
+ge::animation::AnimationPlayer::AnimationPlayer(std::shared_ptr<ge::animation::Skeleton const>, ge::animation::AnimationPlayerConfig const&)
+ge::animation::AnimationPlayer::addAdditiveLayer(std::shared_ptr<ge::animation::Clip const>, float)
+ge::animation::AnimationPlayer::addState(ge::animation::AnimationState)
+ge::animation::AnimationPlayer::addTransition(ge::animation::AnimationTransition)
+ge::animation::AnimationPlayer::advanceClip(ge::animation::BlendEntry&, float)
+ge::animation::AnimationPlayer::applyAdditiveLayers(std::vector<ge::animation::JointTransform, std::allocator<ge::animation::JointTransform> >&, float)
+ge::animation::AnimationPlayer::applyIK(std::vector<ge::animation::JointTransform, std::allocator<ge::animation::JointTransform> >&)
+ge::animation::AnimationPlayer::clear()
+ge::animation::AnimationPlayer::clearIK()
+ge::animation::AnimationPlayer::computeModelSpace(std::vector<ge::animation::JointTransform, std::allocator<ge::animation::JointTransform> > const&)
+ge::animation::AnimationPlayer::condition(std::basic_string_view<char, std::char_traits<char> >) const
+ge::animation::AnimationPlayer::consumeRootMotion()
+ge::animation::AnimationPlayer::evaluateEvents(float)
+ge::animation::AnimationPlayer::extractRootMotionFromPose(std::vector<ge::animation::JointTransform, std::allocator<ge::animation::JointTransform> >&)
+ge::animation::AnimationPlayer::jointTransform(std::basic_string_view<char, std::char_traits<char> >, ge::animation::JointTransform&) const
+ge::animation::AnimationPlayer::play(std::shared_ptr<ge::animation::Clip const>, float, bool)
+ge::animation::AnimationPlayer::removeAdditiveLayer(unsigned long)
+ge::animation::AnimationPlayer::sampleBlend(std::vector<ge::animation::JointTransform, std::allocator<ge::animation::JointTransform> >&, float)
+ge::animation::AnimationPlayer::sampleStateMachine(std::vector<ge::animation::JointTransform, std::allocator<ge::animation::JointTransform> >&, float)
+ge::animation::AnimationPlayer::setAdditiveWeight(unsigned long, float)
+ge::animation::AnimationPlayer::setAimIK(ge::animation::AimIK const&)
+ge::animation::AnimationPlayer::setBlend(std::vector<ge::animation::BlendEntry, std::allocator<ge::animation::BlendEntry> >)
+ge::animation::AnimationPlayer::setCondition(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool)
+ge::animation::AnimationPlayer::setState(std::basic_string_view<char, std::char_traits<char> >, float)
+ge::animation::AnimationPlayer::setTwoBoneIK(ge::animation::TwoBoneIK const&)
+ge::animation::AnimationPlayer::update(float)
+ge::animation::AnimationPlayer::~AnimationPlayer()
+ge::animation::Clip::Clip(ge::animation::ClipData)
+ge::animation::Clip::ozzAnimation() const
+ge::animation::Clip::~Clip()
+ge::animation::Skeleton::Skeleton(ge::animation::SkeletonData)
+ge::animation::Skeleton::ozzSkeleton() const
+ge::animation::Skeleton::~Skeleton()
+ge::animation::SkeletonData::findJoint(std::basic_string_view<char, std::char_traits<char> >) const
+ge::assets::AssetDatabase::AssetDatabase(std::filesystem::__cxx11::path, std::filesystem::__cxx11::path)
+ge::assets::AssetDatabase::artifactSalt[abi:cxx11](ge::assets::AssetType) const
+ge::assets::AssetDatabase::computeArtifactKey(ge::assets::AssetGuid const&, unsigned int) const
+ge::assets::AssetDatabase::computeArtifactKeyInternal(ge::assets::AssetGuid const&, unsigned int, std::unordered_map<ge::assets::AssetGuid, ge::assets::Sha256Digest, std::hash<ge::assets::AssetGuid>, std::equal_to<ge::assets::AssetGuid>, std::allocator<std::pair<ge::assets::AssetGuid const, ge::assets::Sha256Digest> > >&, std::set<ge::assets::AssetGuid, std::less<ge::assets::AssetGuid>, std::allocator<ge::assets::AssetGuid> >&) const
+ge::assets::AssetDatabase::determineCookPlan(std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> >&, bool, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*) const
+ge::assets::AssetDatabase::discoverImplicitDependencies(ge::assets::AssetRecord const&, std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> >&) const
+ge::assets::AssetDatabase::findByGuid(ge::assets::AssetGuid const&) const
+ge::assets::AssetDatabase::findByPath(std::basic_string_view<char, std::char_traits<char> >) const
+ge::assets::AssetDatabase::normalizeLogicalPath[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >)
+ge::assets::AssetDatabase::scan(bool, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::AssetDatabase::schemaVersionForType(ge::assets::AssetType)
+ge::assets::AssetDatabase::setArtifactSalt(ge::assets::AssetType, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::assets::AssetDependencyGraph::addDependency(ge::assets::AssetGuid const&, ge::assets::AssetGuid const&)
+ge::assets::AssetDependencyGraph::addNode(ge::assets::AssetGuid const&)
+ge::assets::AssetDependencyGraph::clear()
+ge::assets::AssetDependencyGraph::dependenciesOf(ge::assets::AssetGuid const&) const
+ge::assets::AssetDependencyGraph::dependentsOf(ge::assets::AssetGuid const&) const
+ge::assets::AssetDependencyGraph::edgeCount() const
+ge::assets::AssetDependencyGraph::hasCycle(std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> >*) const
+ge::assets::AssetDependencyGraph::invalidationSet(ge::assets::AssetGuid const&) const
+ge::assets::AssetDependencyGraph::removeNode(ge::assets::AssetGuid const&)
+ge::assets::AssetDependencyGraph::setDependencies(ge::assets::AssetGuid const&, std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> > const&)
+ge::assets::AssetDependencyGraph::topologicalCookOrder(std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*) const
+ge::assets::AssetDependencyGraph::transitiveDependenciesOf(ge::assets::AssetGuid const&) const
+ge::assets::AssetGuid::fromPathDeterministic(std::basic_string_view<char, std::char_traits<char> >)
+ge::assets::AssetGuid::generateRandom()
+ge::assets::AssetGuid::parse(std::basic_string_view<char, std::char_traits<char> >)
+ge::assets::AssetGuid::toString[abi:cxx11]() const
+ge::assets::AssetImportSettings::canonicalHash(ge::assets::AssetType) const
+ge::assets::AssetMeta::loadFromFile(std::filesystem::__cxx11::path const&, ge::assets::AssetMeta&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::AssetMeta::parseFromString(std::basic_string_view<char, std::char_traits<char> >, ge::assets::AssetMeta&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::AssetMeta::saveToFile(std::filesystem::__cxx11::path const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*) const
+ge::assets::AssetMeta::serializeToString[abi:cxx11]() const
+ge::assets::AssetMeta::sidecarPathFor(std::filesystem::__cxx11::path const&)
+ge::assets::AssetSystem::AssetSystem(ge::rhi::IDevice&, ge::JobSystem*)
+ge::assets::AssetSystem::collectGarbage()
+ge::assets::AssetSystem::collectGarbageLocked()
+ge::assets::AssetSystem::enqueueGpuFinalizer(std::function<void ()>)
+ge::assets::AssetSystem::loadAudio(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::loadAudio(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::loadLevel(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::loadLevel(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::loadMaterial(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::loadMaterial(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::loadMesh(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::loadMesh(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::loadModelData(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::loadModelData(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::loadPrefab(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::loadPrefab(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::loadScene(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::loadScene(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::loadShader(ge::assets::AssetGuid const&, ge::render::ShaderPermutationSet const&)
+ge::assets::AssetSystem::loadShader(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::ShaderPermutationSet const&)
+ge::assets::AssetSystem::loadTexture(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::loadTexture(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::TextureColorSpace)
+ge::assets::AssetSystem::makeCpuRoomLocked(unsigned long)
+ge::assets::AssetSystem::makeRoomLocked(unsigned long)
+ge::assets::AssetSystem::mountPak(std::filesystem::__cxx11::path const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::AssetSystem::mountPakMemory(std::span<unsigned char const, 18446744073709551615ul>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::AssetSystem::mountedPakCount() const
+ge::assets::AssetSystem::pendingGpuFinalizationCount() const
+ge::assets::AssetSystem::pollHotReload()
+ge::assets::AssetSystem::processMainThreadQueue(unsigned long)
+ge::assets::AssetSystem::propagateReloadedTextureToMaterials(ge::assets::AssetGuid const&, std::shared_ptr<ge::rhi::ITexture> const&)
+ge::assets::AssetSystem::readCookedBytesByGuid(ge::assets::AssetGuid const&, ge::assets::AssetType, std::vector<unsigned char, std::allocator<unsigned char> >&, std::filesystem::__cxx11::path*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool*) const
+ge::assets::AssetSystem::readCookedBytesByPath(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::assets::AssetType, std::vector<unsigned char, std::allocator<unsigned char> >&, ge::assets::AssetGuid*, std::filesystem::__cxx11::path*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool*) const
+ge::assets::AssetSystem::requestAudioAsync(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::requestAudioAsync(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::requestLevelAsync(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::requestLevelAsync(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::requestMaterialAsync(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::requestMaterialAsync(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::requestMeshAsync(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::requestMeshAsync(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::requestModelDataAsync(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::requestModelDataAsync(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::requestPrefabAsync(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::requestPrefabAsync(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::requestSceneAsync(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::requestSceneAsync(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::assets::AssetSystem::requestShaderAsync(ge::assets::AssetGuid const&, ge::render::ShaderPermutationSet const&)
+ge::assets::AssetSystem::requestShaderAsync(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::ShaderPermutationSet const&)
+ge::assets::AssetSystem::requestTextureAsync(ge::assets::AssetGuid const&)
+ge::assets::AssetSystem::requestTextureAsync(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::TextureColorSpace)
+ge::assets::AssetSystem::residentAudioCount() const
+ge::assets::AssetSystem::residentLevelCount() const
+ge::assets::AssetSystem::residentMaterialCount() const
+ge::assets::AssetSystem::residentMeshCount() const
+ge::assets::AssetSystem::residentPrefabCount() const
+ge::assets::AssetSystem::residentSceneCount() const
+ge::assets::AssetSystem::residentShaderCount() const
+ge::assets::AssetSystem::residentTextureCount() const
+ge::assets::AssetSystem::scheduleWorkerJob(std::function<void ()>)
+ge::assets::AssetSystem::setCookCacheRoot(std::filesystem::__cxx11::path const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::AssetSystem::unmountAllPaks()
+ge::assets::AssetSystem::waitForAllAsyncLoads()
+ge::assets::AssetSystem::~AssetSystem()
+ge::assets::CookCache::CookCache(std::filesystem::__cxx11::path)
+ge::assets::CookCache::blobFilePath[abi:cxx11](ge::assets::Sha256Digest const&) const
+ge::assets::CookCache::cookedFilePath[abi:cxx11](ge::assets::AssetGuid const&, ge::assets::AssetType) const
+ge::assets::CookCache::findByLogicalPath(std::basic_string_view<char, std::char_traits<char> >) const
+ge::assets::CookCache::findEntry(ge::assets::AssetGuid const&) const
+ge::assets::CookCache::isUpToDate(ge::assets::AssetGuid const&, unsigned int, ge::assets::Sha256Digest const&, std::filesystem::__cxx11::path*) const
+ge::assets::CookCache::loadManifest(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::CookCache::manifestPath[abi:cxx11]() const
+ge::assets::CookCache::saveManifest(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*) const
+ge::assets::CookCache::setCacheRoot(std::filesystem::__cxx11::path)
+ge::assets::CookCache::storeCookedArtifact(ge::assets::AssetGuid const&, std::basic_string_view<char, std::char_traits<char> >, ge::assets::AssetType, unsigned int, ge::assets::Sha256Digest const&, ge::assets::Sha256Digest const&, std::span<unsigned char const, 18446744073709551615ul>, std::filesystem::__cxx11::path&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::CookCache::tryRestoreFromBlobCache(ge::assets::AssetGuid const&, std::basic_string_view<char, std::char_traits<char> >, ge::assets::AssetType, unsigned int, ge::assets::Sha256Digest const&, std::filesystem::__cxx11::path&)
+ge::assets::CookedAudioData::deserialize(std::span<unsigned char const, 18446744073709551615ul>, ge::assets::CookedAudioData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool)
+ge::assets::CookedAudioData::serialize() const
+ge::assets::CookedLevelData::deserialize(std::span<unsigned char const, 18446744073709551615ul>, ge::assets::CookedLevelData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool)
+ge::assets::CookedLevelData::serialize() const
+ge::assets::CookedMaterialData::deserialize(std::span<unsigned char const, 18446744073709551615ul>, ge::assets::CookedMaterialData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool)
+ge::assets::CookedMaterialData::serialize() const
+ge::assets::CookedMeshData::deserialize(std::span<unsigned char const, 18446744073709551615ul>, ge::assets::CookedMeshData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool)
+ge::assets::CookedMeshData::serialize() const
+ge::assets::CookedPrefabData::deserialize(std::span<unsigned char const, 18446744073709551615ul>, ge::assets::CookedPrefabData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool)
+ge::assets::CookedPrefabData::serialize() const
+ge::assets::CookedSceneData::deserialize(std::span<unsigned char const, 18446744073709551615ul>, ge::assets::CookedSceneData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool)
+ge::assets::CookedSceneData::serialize() const
+ge::assets::CookedShaderData::deserialize(std::span<unsigned char const, 18446744073709551615ul>, ge::assets::CookedShaderData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool)
+ge::assets::CookedShaderData::findPermutation(std::basic_string_view<char, std::char_traits<char> >) const
+ge::assets::CookedShaderData::serialize() const
+ge::assets::CookedTextureData::deserialize(std::span<unsigned char const, 18446744073709551615ul>, ge::assets::CookedTextureData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool)
+ge::assets::CookedTextureData::serialize() const
+ge::assets::PakArchive::findByLogicalPath(std::basic_string_view<char, std::char_traits<char> >) const
+ge::assets::PakArchive::findEntry(ge::assets::AssetGuid const&) const
+ge::assets::PakArchive::openFromFile(std::filesystem::__cxx11::path const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::PakArchive::openFromMemory(std::span<unsigned char const, 18446744073709551615ul>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::PakArchive::parseHeaderAndToc(std::span<unsigned char const, 18446744073709551615ul>, unsigned long, std::span<unsigned char const, 18446744073709551615ul>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::PakArchive::readEntryBytes(ge::assets::AssetGuid const&, std::vector<unsigned char, std::allocator<unsigned char> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*) const
+ge::assets::PakArchive::readEntryBytesByPath(std::basic_string_view<char, std::char_traits<char> >, std::vector<unsigned char, std::allocator<unsigned char> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*) const
+ge::assets::PakArchive::~PakArchive()
+ge::assets::PakArchiveWriter::buildFromCookCache(std::filesystem::__cxx11::path const&, std::filesystem::__cxx11::path const&, unsigned long*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::PakArchiveWriter::buildToFile(std::vector<ge::assets::PakBuildInput, std::allocator<ge::assets::PakBuildInput> >, std::filesystem::__cxx11::path const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::PakArchiveWriter::buildToMemory(std::vector<ge::assets::PakBuildInput, std::allocator<ge::assets::PakBuildInput> >, std::vector<unsigned char, std::allocator<unsigned char> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::Sha256Digest::fromHex(std::basic_string_view<char, std::char_traits<char> >, ge::assets::Sha256Digest&)
+ge::assets::Sha256Digest::toHex[abi:cxx11]() const
+ge::assets::Sha256Hasher::Sha256Hasher()
+ge::assets::Sha256Hasher::finalize()
+ge::assets::Sha256Hasher::hashBytes(std::span<unsigned char const, 18446744073709551615ul>)
+ge::assets::Sha256Hasher::hashBytes(void const*, unsigned long)
+ge::assets::Sha256Hasher::hashFile(std::filesystem::__cxx11::path const&, ge::assets::Sha256Digest&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::assets::Sha256Hasher::hashString(std::basic_string_view<char, std::char_traits<char> >)
+ge::assets::Sha256Hasher::reset()
+ge::assets::Sha256Hasher::transformBlock(unsigned char const*)
+ge::assets::Sha256Hasher::update(std::basic_string_view<char, std::char_traits<char> >)
+ge::assets::Sha256Hasher::update(std::span<unsigned char const, 18446744073709551615ul>)
+ge::assets::Sha256Hasher::update(void const*, unsigned long)
+ge::assets::Sha256Hasher::updateDigest(ge::assets::Sha256Digest const&)
+ge::assets::Sha256Hasher::updateUint32LE(unsigned int)
+ge::assets::Sha256Hasher::updateUint64LE(unsigned long)
+ge::assets::Sha256Hasher::updateUint8(unsigned char)
+ge::assets::assetTypeFromString(std::basic_string_view<char, std::char_traits<char> >)
+ge::assets::assetTypeToString(ge::assets::AssetType)
+ge::assets::buildCookedTextureFromRgba8(ge::assets::AssetGuid const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, unsigned char const*, unsigned int, unsigned int, unsigned char, bool, bool)
+ge::assets::cookedExtensionForType(ge::assets::AssetType)
+ge::assets::createRuntimeMaterialFromCooked(ge::assets::CookedMaterialData const&, std::function<std::shared_ptr<ge::rhi::ITexture> (ge::assets::AssetGuid const&, std::basic_string_view<char, std::char_traits<char> >, ge::render::TextureColorSpace)> const&)
+ge::assets::createRuntimeMeshFromCooked(ge::rhi::IDevice&, ge::assets::CookedMeshData const&)
+ge::assets::createRuntimeSceneAssetFromCooked(ge::rhi::IDevice&, ge::assets::CookedSceneData const&, std::function<std::shared_ptr<ge::rhi::ITexture> (ge::assets::AssetGuid const&, std::basic_string_view<char, std::char_traits<char> >, ge::render::TextureColorSpace)> const&)
+ge::assets::createRuntimeShaderFromCooked(ge::rhi::IDevice&, ge::assets::CookedShaderData const&, std::basic_string_view<char, std::char_traits<char> >)
+ge::assets::createRuntimeTextureFromCooked(ge::rhi::IDevice&, ge::assets::CookedTextureData const&)
+ge::assets::inferAssetTypeFromPath(std::filesystem::__cxx11::path const&)
+ge::assets::optimizeAndBuildCookedMesh(ge::assets::AssetGuid const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::assets::CookedMeshLod const&, bool, bool, unsigned int, float, float, ge::assets::CookedMeshStats*)
+ge::assets::packCookedBinaryEnvelope(ge::assets::AssetType, unsigned int, ge::assets::AssetGuid const&, std::span<unsigned char const, 18446744073709551615ul>, ge::assets::Sha256Digest*)
+ge::assets::unpackCookedBinaryEnvelope(std::span<unsigned char const, 18446744073709551615ul>, ge::assets::CookedBinaryHeader&, std::span<unsigned char const, 18446744073709551615ul>&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool)
+ge::audio::AudioSystem::AudioSystem(std::unique_ptr<ge::audio::AudioBackend, std::default_delete<ge::audio::AudioBackend> >, ge::audio::AudioConfig const&)
+ge::audio::AudioSystem::activeVoiceCount() const
+ge::audio::AudioSystem::allocateVoice(ge::audio::VoiceDesc const&)
+ge::audio::AudioSystem::busGain(ge::audio::Bus) const
+ge::audio::AudioSystem::busMuted(ge::audio::Bus) const
+ge::audio::AudioSystem::computeConeGain(ge::audio::AudioSystem::Voice const&) const
+ge::audio::AudioSystem::computeDistanceGain(ge::audio::AudioSystem::Voice const&) const
+ge::audio::AudioSystem::computeVoiceGain(ge::audio::AudioSystem::Voice const&) const
+ge::audio::AudioSystem::crossFadeMusic(ge::assets::AssetGuid const&, float, float)
+ge::audio::AudioSystem::findVoice(unsigned int)
+ge::audio::AudioSystem::findVoice(unsigned int) const
+ge::audio::AudioSystem::isMusicPlaying() const
+ge::audio::AudioSystem::isPlaying(unsigned int) const
+ge::audio::AudioSystem::isRunning() const
+ge::audio::AudioSystem::mixBlock(float*, unsigned long) const
+ge::audio::AudioSystem::play(ge::audio::VoiceDesc const&)
+ge::audio::AudioSystem::play2D(ge::assets::AssetGuid const&, float, ge::audio::Bus)
+ge::audio::AudioSystem::playAt(ge::assets::AssetGuid const&, glm::vec<3, double, (glm::qualifier)0> const&, float, ge::audio::Bus)
+ge::audio::AudioSystem::playMusic(ge::assets::AssetGuid const&, float, bool)
+ge::audio::AudioSystem::setBusGain(ge::audio::Bus, float)
+ge::audio::AudioSystem::setBusMuted(ge::audio::Bus, bool)
+ge::audio::AudioSystem::setListener(glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::audio::AudioSystem::setPhysicsWorld(ge::physics::PhysicsWorld const*)
+ge::audio::AudioSystem::setVoicePitch(unsigned int, float)
+ge::audio::AudioSystem::setVoicePosition(unsigned int, glm::vec<3, double, (glm::qualifier)0> const&)
+ge::audio::AudioSystem::setVoiceVolume(unsigned int, float)
+ge::audio::AudioSystem::stop(unsigned int)
+ge::audio::AudioSystem::stopAll()
+ge::audio::AudioSystem::stopBus(ge::audio::Bus)
+ge::audio::AudioSystem::update(float)
+ge::audio::AudioSystem::updateOcclusion()
+ge::audio::AudioSystem::voices() const
+ge::audio::AudioSystem::~AudioSystem()
+ge::audio::RecordingBackend::addClip(ge::assets::AssetGuid const&, ge::audio::AudioBackend::DecodedClip)
+ge::audio::RecordingBackend::decode(ge::assets::AssetGuid const&, ge::audio::AudioBackend::DecodedClip&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::audio::RecordingBackend::peak() const
+ge::audio::RecordingBackend::rms() const
+ge::audio::RecordingBackend::start(unsigned int, unsigned int)
+ge::audio::RecordingBackend::stop()
+ge::audio::RecordingBackend::submit(float const*, unsigned long)
+ge::audio::VehicleAudioEmitter::start(ge::audio::AudioSystem&, ge::audio::VehicleAudioConfig const&, glm::vec<3, double, (glm::qualifier)0> const&)
+ge::audio::VehicleAudioEmitter::stop(ge::audio::AudioSystem&)
+ge::audio::VehicleAudioEmitter::update(ge::audio::AudioSystem&, ge::physics::VehicleState const&, glm::vec<3, double, (glm::qualifier)0> const&, float)
+ge::audio::busFromName(std::basic_string_view<char, std::char_traits<char> >)
+ge::audio::busName(ge::audio::Bus)
+ge::audio::createNullBackend()
+ge::diagnostics::PerformanceTelemetry::record(double)
+ge::diagnostics::PerformanceTelemetry::setConsent(bool)
+ge::diagnostics::PerformanceTelemetry::write(std::filesystem::__cxx11::path const&) const
+ge::diagnostics::crashForTesting(ge::diagnostics::CrashKind)
+ge::diagnostics::crashHandlerInstalled()
+ge::diagnostics::defaultCrashDirectory[abi:cxx11]()
+ge::diagnostics::installCrashHandler(ge::diagnostics::CrashHandlerConfig const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::diagnostics::uninstallCrashHandler()
+ge::gameplay::BotBrain::BotBrain(unsigned int)
+ge::gameplay::BotBrain::plan(ge::gameplay::BotPerception const&, ge::gameplay::MapData const&, ge::physics::PhysicsWorld const&)
+ge::gameplay::BotBrain::random()
+ge::gameplay::BotBrain::reset()
+ge::gameplay::BotBrain::think(ge::gameplay::BotPerception const&, ge::gameplay::MapData const&, ge::physics::PhysicsWorld const&, unsigned int)
+ge::gameplay::BotBrain::wantBuy[abi:cxx11](ge::gameplay::BotPerception const&, bool) const
+ge::gameplay::CompetitiveMatch::CompetitiveMatch(std::shared_ptr<ge::gameplay::MapData const>, ge::gameplay::MatchConfig)
+ge::gameplay::CompetitiveMatch::aliveCount(unsigned char) const
+ge::gameplay::CompetitiveMatch::applyCommand(unsigned int, ge::net::InputCommand const&)
+ge::gameplay::CompetitiveMatch::applyTick(ge::gameplay::TickInputs const&)
+ge::gameplay::CompetitiveMatch::botCommand(unsigned int)
+ge::gameplay::CompetitiveMatch::botPurchases[abi:cxx11](unsigned int)
+ge::gameplay::CompetitiveMatch::buy(unsigned int, std::basic_string_view<char, std::char_traits<char> >)
+ge::gameplay::CompetitiveMatch::canSee(unsigned int, unsigned int) const
+ge::gameplay::CompetitiveMatch::checkpoint() const
+ge::gameplay::CompetitiveMatch::collectBotInputs()
+ge::gameplay::CompetitiveMatch::endRound(unsigned char, ge::gameplay::RoundEndReason)
+ge::gameplay::CompetitiveMatch::fillBots()
+ge::gameplay::CompetitiveMatch::isBot(unsigned int) const
+ge::gameplay::CompetitiveMatch::join(unsigned int, bool, unsigned char)
+ge::gameplay::CompetitiveMatch::kill(ge::gameplay::FpsPlayer&, ge::gameplay::FpsPlayer*, ge::gameplay::WeaponId, bool)
+ge::gameplay::CompetitiveMatch::leave(unsigned int)
+ge::gameplay::CompetitiveMatch::objective(ge::gameplay::FpsPlayer&, ge::net::InputCommand const&)
+ge::gameplay::CompetitiveMatch::overridePawn(unsigned int)
+ge::gameplay::CompetitiveMatch::perceive(unsigned int) const
+ge::gameplay::CompetitiveMatch::player(unsigned int) const
+ge::gameplay::CompetitiveMatch::pose(ge::gameplay::FpsPlayer const&) const
+ge::gameplay::CompetitiveMatch::recordHistory()
+ge::gameplay::CompetitiveMatch::resolveShot(ge::gameplay::FpsPlayer&, ge::gameplay::PawnShot const&, double)
+ge::gameplay::CompetitiveMatch::restore(ge::gameplay::MatchCheckpoint const&)
+ge::gameplay::CompetitiveMatch::seenBy(ge::gameplay::FpsPlayer const&, ge::gameplay::FpsPlayer const&) const
+ge::gameplay::CompetitiveMatch::setFrozen(bool)
+ge::gameplay::CompetitiveMatch::start()
+ge::gameplay::CompetitiveMatch::startRound()
+ge::gameplay::CompetitiveMatch::stateHash() const
+ge::gameplay::CompetitiveMatch::step()
+ge::gameplay::CompetitiveMatch::takeEvents()
+ge::gameplay::CompetitiveMatch::visibleFrom(glm::vec<3, float, (glm::qualifier)0> const&, ge::gameplay::FpsPlayer const&) const
+ge::gameplay::CompetitiveMatch::~CompetitiveMatch()
+ge::gameplay::GameMode::GameMode(ge::Scene&, ge::physics::PhysicsWorld&, ge::gameplay::GameModeConfig const&)
+ge::gameplay::GameMode::addAiAgent(ge::Entity, ge::gameplay::Team, ge::gameplay::WeaponDesc const&)
+ge::gameplay::GameMode::addPickup(ge::gameplay::PickupDesc const&, glm::vec<3, double, (glm::qualifier)0> const&)
+ge::gameplay::GameMode::addScore(int)
+ge::gameplay::GameMode::addTrigger(ge::Entity, glm::vec<3, float, (glm::qualifier)0> const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<void (ge::Entity, ge::gameplay::TriggerEvent)>)
+ge::gameplay::GameMode::aimDirection() const
+ge::gameplay::GameMode::applyDamageTo(ge::Entity, ge::gameplay::DamageInfo const&)
+ge::gameplay::GameMode::checkWinCondition()
+ge::gameplay::GameMode::muzzlePosition() const
+ge::gameplay::GameMode::onEntityKilled(ge::Entity, ge::Entity, ge::gameplay::DamageInfo const&)
+ge::gameplay::GameMode::onPickupCollected(ge::Entity, ge::gameplay::PickupInstance const&)
+ge::gameplay::GameMode::onPlayerDied()
+ge::gameplay::GameMode::onPlayerSpawned()
+ge::gameplay::GameMode::onUpdate(float)
+ge::gameplay::GameMode::playerFire()
+ge::gameplay::GameMode::playerReload()
+ge::gameplay::GameMode::selectWeapon(int)
+ge::gameplay::GameMode::setState(ge::gameplay::GameState)
+ge::gameplay::GameMode::spawnPlayer()
+ge::gameplay::GameMode::start()
+ge::gameplay::GameMode::stop()
+ge::gameplay::GameMode::update(float, ge::InputMapping const*)
+ge::gameplay::GameMode::updateAi(float)
+ge::gameplay::GameMode::updateFootsteps(float)
+ge::gameplay::GameMode::updatePickups(float)
+ge::gameplay::GameMode::updatePlayer(float, ge::InputMapping const*)
+ge::gameplay::GameMode::updateTriggers()
+ge::gameplay::GameMode::~GameMode()
+ge::gameplay::GameModuleHost::GameModuleHost()
+ge::gameplay::GameModuleHost::load(std::filesystem::__cxx11::path const&, bool)
+ge::gameplay::GameModuleHost::reload()
+ge::gameplay::GameModuleHost::unload()
+ge::gameplay::GameModuleHost::~GameModuleHost()
+ge::gameplay::MapData::inBounds(glm::vec<3, float, (glm::qualifier)0> const&) const
+ge::gameplay::MapData::inSite(glm::vec<3, float, (glm::qualifier)0> const&) const
+ge::gameplay::MatchConfig::standard(unsigned int)
+ge::gameplay::MatchConfig::valid() const
+ge::gameplay::MissionRuntime::allCheckpointsVisited() const
+ge::gameplay::MissionRuntime::allRequiredObjectivesCompleted() const
+ge::gameplay::MissionSystem::abandonMission()
+ge::gameplay::MissionSystem::captureState() const
+ge::gameplay::MissionSystem::checkCompletion()
+ge::gameplay::MissionSystem::clearMissions()
+ge::gameplay::MissionSystem::findMission(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+ge::gameplay::MissionSystem::findObjective(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::gameplay::MissionSystem::notifyCheckpoint(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::gameplay::MissionSystem::notifyCollect(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::gameplay::MissionSystem::notifyKill(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::gameplay::MissionSystem::registerMission(ge::gameplay::MissionDefinition)
+ge::gameplay::MissionSystem::restoreState(ge::gameplay::MissionSaveState const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::MissionSystem::startMission(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::gameplay::MissionSystem::update(float, glm::vec<3, double, (glm::qualifier)0> const&)
+ge::gameplay::OpenWorldSave::fromJson(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::gameplay::OpenWorldSave&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::OpenWorldSave::toJson[abi:cxx11]() const
+ge::gameplay::SaveGame::fromJson(std::basic_string_view<char, std::char_traits<char> >, ge::gameplay::SaveGame&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::SaveGame::toJson[abi:cxx11]() const
+ge::gameplay::SaveSlots::SaveSlots(std::filesystem::__cxx11::path)
+ge::gameplay::SaveSlots::erase(unsigned int)
+ge::gameplay::SaveSlots::exists(unsigned int) const
+ge::gameplay::SaveSlots::list() const
+ge::gameplay::SaveSlots::pathFor[abi:cxx11](unsigned int) const
+ge::gameplay::SaveSlots::read(unsigned int, ge::gameplay::SaveGame&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*) const
+ge::gameplay::SaveSlots::write(unsigned int, ge::gameplay::SaveGame const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::StaticGameModuleHost::StaticGameModuleHost(std::unique_ptr<ge::gameplay::GameModule, std::default_delete<ge::gameplay::GameModule> >)
+ge::gameplay::StaticGameModuleHost::~StaticGameModuleHost()
+ge::gameplay::addArmor(ge::gameplay::HealthComponent&, float)
+ge::gameplay::advanceLocomotionPhase(float, float, float)
+ge::gameplay::aiAimDirection(ge::gameplay::AiAgent const&, ge::Scene&, ge::Entity)
+ge::gameplay::aiCanSee(ge::gameplay::AiAgent const&, ge::Scene&, ge::physics::PhysicsWorld&, ge::Entity)
+ge::gameplay::aimDirection(float, float)
+ge::gameplay::applyDamage(ge::gameplay::HealthComponent&, ge::gameplay::DamageInfo const&)
+ge::gameplay::areHostile(ge::gameplay::Team, ge::gameplay::Team)
+ge::gameplay::bitwiseEqual(ge::gameplay::PawnState const&, ge::gameplay::PawnState const&)
+ge::gameplay::bitwiseEqual(ge::gameplay::WeaponState const&, ge::gameplay::WeaponState const&)
+ge::gameplay::buildMapPhysics(ge::gameplay::MapData const&, ge::physics::PhysicsWorld&)
+ge::gameplay::canFire(ge::gameplay::WeaponState const&, bool, bool)
+ge::gameplay::captureOpenWorld(ge::gameplay::OpenWorldCaptureInput const&)
+ge::gameplay::captureSave(ge::Scene const&, ge::scene::ComponentRegistry const&, ge::gameplay::SavedGameplayState const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::gameplay::computeMapHash(ge::gameplay::MapData const&)
+ge::gameplay::consumeShot(ge::gameplay::WeaponState&)
+ge::gameplay::crouchAmount(ge::gameplay::PawnState const&)
+ge::gameplay::damageAtDistance(ge::gameplay::WeaponDesc const&, float)
+ge::gameplay::damageEntity(ge::ECSManager&, ge::Entity, ge::gameplay::DamageInfo const&, std::function<void (ge::ECSManager&, ge::Entity, ge::gameplay::DamageInfo const&)> const&)
+ge::gameplay::findPath(ge::gameplay::MapData const&, unsigned short, unsigned short)
+ge::gameplay::finishReload(ge::gameplay::WeaponState&)
+ge::gameplay::fireShot(ge::gameplay::WeaponState&, glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, ge::Entity, std::function<ge::gameplay::ShotResult (glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, float, float, ge::Entity)> const&, unsigned int&)
+ge::gameplay::fpsCharacterConfig()
+ge::gameplay::fpsWeapon(ge::gameplay::WeaponId)
+ge::gameplay::gameStateName(ge::gameplay::GameState)
+ge::gameplay::heal(ge::gameplay::HealthComponent&, float)
+ge::gameplay::healthFraction(ge::gameplay::HealthComponent const&)
+ge::gameplay::hitRegionMultiplier(ge::gameplay::HitRegion)
+ge::gameplay::hitRegionName(ge::gameplay::HitRegion)
+ge::gameplay::humanoidHeadCenter(ge::gameplay::HumanoidPose const&)
+ge::gameplay::lineOfSight(ge::physics::PhysicsWorld const&, glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::gameplay::linkWaypoints(ge::gameplay::MapData&, ge::physics::PhysicsWorld const&)
+ge::gameplay::loadMapFromPak(ge::assets::PakArchive const&, std::basic_string_view<char, std::char_traits<char> >, ge::gameplay::MapData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::makeHumanoidHitboxes()
+ge::gameplay::makePhysicsShotResolver(ge::physics::PhysicsWorld&, ge::Scene&)
+ge::gameplay::makePistol()
+ge::gameplay::makeRifle()
+ge::gameplay::makeShotgun()
+ge::gameplay::makeWeaponSlot(ge::gameplay::WeaponId)
+ge::gameplay::mapFromCookedLevel(std::span<unsigned char const, 18446744073709551615ul>, ge::gameplay::MapData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::mapFromScene(ge::Scene const&, ge::gameplay::MapData&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::matchPhaseName(ge::gameplay::MatchPhase)
+ge::gameplay::missionStatusName(ge::gameplay::MissionStatus)
+ge::gameplay::nearestWaypoint(ge::gameplay::MapData const&, glm::vec<3, float, (glm::qualifier)0> const&, ge::physics::PhysicsWorld const*)
+ge::gameplay::pawnEye(ge::gameplay::PawnState const&)
+ge::gameplay::pawnFeet(ge::gameplay::PawnState const&)
+ge::gameplay::pickupKindName(ge::gameplay::PickupKind)
+ge::gameplay::poseHumanoid(ge::gameplay::HumanoidPoseInput const&)
+ge::gameplay::prepareMap(ge::gameplay::MapData&)
+ge::gameplay::rayCapsule(glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, ge::gameplay::HitCapsule const&, float)
+ge::gameplay::raycastHitboxes(ge::ECSManager const&, ge::Entity, glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, float)
+ge::gameplay::readSaveFile(std::filesystem::__cxx11::path const&, ge::gameplay::SaveGame&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::restoreOpenWorld(ge::gameplay::OpenWorldSave const&, ge::gameplay::OpenWorldRestoreInput const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::restoreSave(ge::gameplay::SaveGame const&, ge::Scene&, ge::scene::ComponentRegistry const&, ge::gameplay::LoadReport*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::gameplay::spawnPawn(ge::gameplay::PawnState&, ge::physics::CharacterController&, glm::vec<3, float, (glm::qualifier)0> const&, float)
+ge::gameplay::speedFraction(ge::gameplay::PawnState const&)
+ge::gameplay::startReload(ge::gameplay::WeaponState&)
+ge::gameplay::stepPawn(ge::gameplay::PawnState&, ge::net::InputCommand const&, ge::physics::CharacterController&, float)
+ge::gameplay::stepProjectile(ge::gameplay::Projectile&, ge::physics::PhysicsWorld&, float, ge::physics::QueryFilter const&)
+ge::gameplay::teamName(ge::gameplay::Team)
+ge::gameplay::updateAiAgent(ge::gameplay::AiAgent&, ge::Scene&, ge::physics::PhysicsWorld&, ge::Entity, std::function<ge::gameplay::ShotResult (glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, float, float, ge::Entity)> const&, float, unsigned int&, unsigned int&, std::vector<ge::gameplay::AiFireEvent, std::allocator<ge::gameplay::AiFireEvent> >&)
+ge::gameplay::updateHealthTimers(ge::ECSManager&, float)
+ge::gameplay::updateWeapon(ge::gameplay::WeaponState&, float)
+ge::gameplay::weaponFromName(std::basic_string_view<char, std::char_traits<char> >)
+ge::gameplay::writeSaveFile(std::filesystem::__cxx11::path const&, ge::gameplay::SaveGame const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::json::Value::Value(ge::json::Value const&)
+ge::json::Value::array()
+ge::json::Value::asBool(bool) const
+ge::json::Value::asString[abi:cxx11]() const
+ge::json::Value::at(unsigned long) const
+ge::json::Value::boolean(bool)
+ge::json::Value::erase(std::basic_string_view<char, std::char_traits<char> >)
+ge::json::Value::find(std::basic_string_view<char, std::char_traits<char> >)
+ge::json::Value::find(std::basic_string_view<char, std::char_traits<char> >) const
+ge::json::Value::fromDouble(double)
+ge::json::Value::fromFloat(float)
+ge::json::Value::fromInt(long)
+ge::json::Value::fromUInt(unsigned long)
+ge::json::Value::getDouble(double&) const
+ge::json::Value::getFloat(float&) const
+ge::json::Value::getInt32(int&) const
+ge::json::Value::getInt64(long&) const
+ge::json::Value::getUInt32(unsigned int&) const
+ge::json::Value::getUInt64(unsigned long&) const
+ge::json::Value::items()
+ge::json::Value::items() const
+ge::json::Value::members[abi:cxx11]()
+ge::json::Value::members[abi:cxx11]() const
+ge::json::Value::null()
+ge::json::Value::numberLexeme(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::json::Value::numberText[abi:cxx11]() const
+ge::json::Value::object()
+ge::json::Value::operator=(ge::json::Value const&)
+ge::json::Value::operator==(ge::json::Value const&) const
+ge::json::Value::push(ge::json::Value)
+ge::json::Value::set(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::json::Value)
+ge::json::Value::size() const
+ge::json::Value::sortMembers(bool)
+ge::json::Value::string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::json::parse(std::basic_string_view<char, std::char_traits<char> >, ge::json::Value&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, ge::json::ParseOptions const&)
+ge::json::quote[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >)
+ge::json::write[abi:cxx11](ge::json::Value const&, ge::json::WriteOptions const&)
+ge::keyFromNativeCode(int)
+ge::logLevelName(ge::LogLevel)
+ge::makeDefaultShooterMapping()
+ge::modifiersFromNativeBits(int, int, int, int, int, int)
+ge::mouseButtonFromNativeCode(int)
+ge::net::AccountDirectory::add(unsigned int, std::array<unsigned char, 32ul> const&)
+ge::net::AccountDirectory::find(unsigned int) const
+ge::net::AccountDirectory::parse(std::basic_string_view<char, std::char_traits<char> >)
+ge::net::AdaptiveDelay::AdaptiveDelay(double, double)
+ge::net::AdaptiveDelay::observe(double, double)
+ge::net::ClientBot::update(ge::net::NetworkClient&, double)
+ge::net::ClockSync::sample(double, double, double)
+ge::net::ClockSync::serverTime(double) const
+ge::net::DedicatedServer::DedicatedServer(std::unique_ptr<ge::net::INetTransport, std::default_delete<ge::net::INetTransport> >, ge::net::ServerConfig)
+ge::net::DedicatedServer::announce(std::basic_string_view<char, std::char_traits<char> >)
+ge::net::DedicatedServer::balanceBots()
+ge::net::DedicatedServer::beginMatch()
+ge::net::DedicatedServer::broadcast(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, bool)
+ge::net::DedicatedServer::console[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >)
+ge::net::DedicatedServer::dropPlayer(unsigned int)
+ge::net::DedicatedServer::finished() const
+ge::net::DedicatedServer::handleInput(ge::net::DedicatedServer::Connection&, ge::net::InputBundle const&)
+ge::net::DedicatedServer::handleRpc(ge::net::DedicatedServer::Connection&, ge::net::Rpc const&, double)
+ge::net::DedicatedServer::humans() const
+ge::net::DedicatedServer::joinPlayer(ge::net::DedicatedServer::Connection&)
+ge::net::DedicatedServer::lastSent() const
+ge::net::DedicatedServer::loadMatch(unsigned long)
+ge::net::DedicatedServer::poll(double)
+ge::net::DedicatedServer::port() const
+ge::net::DedicatedServer::publishEvents(double)
+ge::net::DedicatedServer::rotate(std::optional<unsigned long>)
+ge::net::DedicatedServer::send(ge::net::DedicatedServer::Connection&, ge::net::Channel, std::vector<unsigned char, std::allocator<unsigned char> > const&)
+ge::net::DedicatedServer::sendSnapshots(double)
+ge::net::DedicatedServer::tick(double)
+ge::net::DedicatedServer::welcome(ge::net::DedicatedServer::Connection&)
+ge::net::DedicatedServer::~DedicatedServer()
+ge::net::DemoPlayer::DemoPlayer(std::filesystem::__cxx11::path const&, std::function<std::shared_ptr<ge::gameplay::MapData const> (std::basic_string_view<char, std::char_traits<char> >)> const&)
+ge::net::DemoPlayer::advance()
+ge::net::DemoPlayer::checkpointIfDue()
+ge::net::DemoPlayer::match() const
+ge::net::DemoPlayer::rewind()
+ge::net::DemoPlayer::seek(unsigned int)
+ge::net::DemoPlayer::tick() const
+ge::net::DemoPlayer::~DemoPlayer()
+ge::net::DemoWriter::DemoWriter(std::filesystem::__cxx11::path const&, ge::gameplay::CompetitiveMatch const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::net::DemoWriter::finish()
+ge::net::DemoWriter::frame(std::vector<unsigned char, std::allocator<unsigned char> > const&)
+ge::net::DemoWriter::join(unsigned int, bool, unsigned char)
+ge::net::DemoWriter::leave(unsigned int)
+ge::net::DemoWriter::start()
+ge::net::DemoWriter::tick(ge::gameplay::TickInputs const&, unsigned long)
+ge::net::DemoWriter::~DemoWriter()
+ge::net::LagCompensationHistory::LagCompensationHistory(unsigned int, double)
+ge::net::LagCompensationHistory::accepts(double, unsigned int) const
+ge::net::LagCompensationHistory::clear()
+ge::net::LagCompensationHistory::frame(unsigned int) const
+ge::net::LagCompensationHistory::record(unsigned int, std::vector<ge::net::RecordedHitboxes, std::allocator<ge::net::RecordedHitboxes> >)
+ge::net::LagCompensationHistory::rewind(unsigned int, double) const
+ge::net::LagCompensationHistory::trace(double, unsigned int, glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, float, unsigned int, std::function<bool (ge::net::RecordedHitboxes const&)> const&, std::function<float (glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, float)> const&) const
+ge::net::NetworkClient::NetworkClient(std::unique_ptr<ge::net::INetTransport, std::default_delete<ge::net::INetTransport> >, ge::net::ClientConfig)
+ge::net::NetworkClient::commandsDue(double)
+ge::net::NetworkClient::connect(std::basic_string_view<char, std::char_traits<char> >, unsigned short)
+ge::net::NetworkClient::fail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::net::NetworkClient::onSnapshot(std::span<unsigned char const, 18446744073709551615ul>, double)
+ge::net::NetworkClient::onWelcome(ge::net::Welcome const&)
+ge::net::NetworkClient::pawnIds() const
+ge::net::NetworkClient::poll(double)
+ge::net::NetworkClient::ready() const
+ge::net::NetworkClient::reconcile(double)
+ge::net::NetworkClient::remotePawn(unsigned int, double) const
+ge::net::NetworkClient::reportWorld()
+ge::net::NetworkClient::requestJoin()
+ge::net::NetworkClient::requestSpectate()
+ge::net::NetworkClient::rpc(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::net::NetworkClient::send(ge::net::Channel, std::vector<unsigned char, std::allocator<unsigned char> > const&)
+ge::net::NetworkClient::sendCommand(ge::net::InputCommand, double)
+ge::net::NetworkClient::takeEvents[abi:cxx11]()
+ge::net::NetworkClient::takePredictedShots()
+ge::net::NetworkClient::viewTick(double) const
+ge::net::NetworkClient::~NetworkClient()
+ge::net::NetworkSimulator::NetworkSimulator(ge::net::NetworkConditions, unsigned long)
+ge::net::NetworkSimulator::dropped() const
+ge::net::NetworkSimulator::enqueue(double, ge::net::NetEvent)
+ge::net::NetworkSimulator::queued() const
+ge::net::NetworkSimulator::random()
+ge::net::NetworkSimulator::receive(double)
+ge::net::PriorityAccumulator::add(unsigned int, float)
+ge::net::PriorityAccumulator::forget(unsigned int)
+ge::net::PriorityAccumulator::sent(unsigned int)
+ge::net::PriorityAccumulator::value(unsigned int) const
+ge::net::ReplicationSchema::apply(unsigned long, std::span<long const, 18446744073709551615ul>, void*) const
+ge::net::ReplicationSchema::capture(unsigned long, void const*, std::span<long, 18446744073709551615ul>) const
+ge::net::ReplicationSchema::component(ge::scene::ComponentTypeInfo const&, ge::net::Audience)
+ge::net::ReplicationSchema::field(std::basic_string_view<char, std::char_traits<char> >, ge::net::FieldCodec, double, long, long)
+ge::net::ReplicationSchema::hash() const
+ge::net::ReplicationSchema::validLanes(unsigned long, std::span<long const, 18446744073709551615ul>) const
+ge::net::SecureSession::SecureSession(ge::net::AccountDirectory const&, ge::net::ServerIdentity const&, double)
+ge::net::SecureSession::SecureSession(ge::net::ClientCredentials const&, double)
+ge::net::SecureSession::derive()
+ge::net::SecureSession::established() const
+ge::net::SecureSession::expired(double) const
+ge::net::SecureSession::handshake(std::span<unsigned char const, 18446744073709551615ul>, double)
+ge::net::SecureSession::hello()
+ge::net::SecureSession::open(ge::net::Channel, std::span<unsigned char const, 18446744073709551615ul>)
+ge::net::SecureSession::seal(ge::net::Channel, std::span<unsigned char const, 18446744073709551615ul>)
+ge::net::SecureSession::transcript(unsigned char) const
+ge::net::SecureSession::~SecureSession()
+ge::net::ServerIdentity::fromSeed(std::array<unsigned char, 32ul> const&)
+ge::net::ServerIdentity::generate()
+ge::net::ServerIdentity::valid() const
+ge::net::ServerStats::tickPercentile(double) const
+ge::net::SnapshotHistory::acknowledge(unsigned int)
+ge::net::SnapshotHistory::acknowledged() const
+ge::net::SnapshotHistory::clear()
+ge::net::SnapshotHistory::find(unsigned int) const
+ge::net::SnapshotHistory::remember(ge::net::WorldSnapshot)
+ge::net::TokenBucket::TokenBucket(double, double)
+ge::net::TokenBucket::take(double, double)
+ge::net::appendInput(std::vector<unsigned char, std::allocator<unsigned char> >&, ge::net::InputCommand const&)
+ge::net::captureMatch(ge::gameplay::CompetitiveMatch const&)
+ge::net::decodeAck(std::span<unsigned char const, 18446744073709551615ul>)
+ge::net::decodeClock(std::span<unsigned char const, 18446744073709551615ul>)
+ge::net::decodeInput(std::span<unsigned char const, 18446744073709551615ul>)
+ge::net::decodeInputBundle(std::span<unsigned char const, 18446744073709551615ul>)
+ge::net::decodeRpc(std::span<unsigned char const, 18446744073709551615ul>)
+ge::net::decodeSnapshot(ge::net::ReplicationSchema const&, std::span<unsigned char const, 18446744073709551615ul>, ge::net::WorldSnapshot const*)
+ge::net::decodeWelcome(std::span<unsigned char const, 18446744073709551615ul>)
+ge::net::encodeAck(unsigned int)
+ge::net::encodeClock(ge::net::ClockSample)
+ge::net::encodeInputBundle(ge::net::InputBundle const&)
+ge::net::encodeRpc(ge::net::Rpc const&)
+ge::net::encodeSnapshot(ge::net::ReplicationSchema const&, ge::net::WorldSnapshot const&, ge::net::WorldSnapshot const*, ge::net::PriorityAccumulator&, ge::net::SnapshotEncodeOptions const&)
+ge::net::encodeWelcome(ge::net::Welcome const&)
+ge::net::filterForViewer(ge::net::ReplicationSchema const&, ge::net::WorldSnapshot const&, unsigned int, unsigned char, bool, std::function<bool (ge::net::NetEntity const&)> const&)
+ge::net::fpsPriority(ge::gameplay::CompetitiveMatch const&, unsigned int, ge::net::NetEntity const&)
+ge::net::fpsReplicationSchema()
+ge::net::fromNetOwner(ge::net::NetOwner const&)
+ge::net::isZero(std::array<unsigned char, 32ul> const&)
+ge::net::lerpPawn(ge::net::NetPawn const&, ge::net::NetPawn const&, float)
+ge::net::makeEnetTransport(std::basic_string_view<char, std::char_traits<char> >, unsigned short, unsigned long, ge::net::ConnectLimits const&)
+ge::net::netMatch(ge::net::WorldSnapshot const&)
+ge::net::netOwner(ge::net::NetEntity const&)
+ge::net::netPawn(ge::net::NetEntity const&)
+ge::net::netScore(ge::net::NetEntity const&)
+ge::net::netVitals(ge::net::NetEntity const&)
+ge::net::peekSnapshotHeader(std::span<unsigned char const, 18446744073709551615ul>)
+ge::net::perceiveFromClient(ge::net::NetworkClient const&, double)
+ge::net::pitchRadians(short)
+ge::net::pitchUnits(float)
+ge::net::playDemo(std::filesystem::__cxx11::path const&, std::function<std::shared_ptr<ge::gameplay::MapData const> (std::basic_string_view<char, std::char_traits<char> >)> const&)
+ge::net::poseInput(ge::net::NetPawn const&)
+ge::net::randomSecret()
+ge::net::secretFromHex(std::basic_string_view<char, std::char_traits<char> >)
+ge::net::secretToHex[abi:cxx11](std::array<unsigned char, 32ul> const&)
+ge::net::toNetOwner(ge::gameplay::PawnState const&, unsigned int)
+ge::net::validInput(ge::net::InputCommand const&)
+ge::net::viewerSnapshot(ge::gameplay::CompetitiveMatch const&, ge::net::WorldSnapshot const&, unsigned int, bool)
+ge::net::worldHash(ge::net::WorldSnapshot const&)
+ge::net::yawRadians(unsigned short)
+ge::net::yawUnits(float)
+ge::physics::CharacterController::CharacterController(ge::physics::PhysicsWorld&, ge::physics::CharacterConfig const&)
+ge::physics::CharacterController::canStandUp() const
+ge::physics::CharacterController::capsuleHeight() const
+ge::physics::CharacterController::captureMotion() const
+ge::physics::CharacterController::eyePosition() const
+ge::physics::CharacterController::eyePositionRelative() const
+ge::physics::CharacterController::restoreMotion(ge::physics::CharacterMotion const&)
+ge::physics::CharacterController::setConfig(ge::physics::CharacterConfig const&)
+ge::physics::CharacterController::setLayer(ge::physics::ObjectLayer, unsigned int)
+ge::physics::CharacterController::shiftOrigin(glm::vec<3, double, (glm::qualifier)0> const&)
+ge::physics::CharacterController::spawn(glm::vec<3, double, (glm::qualifier)0> const&, float)
+ge::physics::CharacterController::teleport(glm::vec<3, double, (glm::qualifier)0> const&, bool)
+ge::physics::CharacterController::update(ge::physics::CharacterInput const&, float)
+ge::physics::CharacterController::~CharacterController()
+ge::physics::PhysicsWorld::PhysicsWorld(ge::physics::PhysicsWorldConfig const&)
+ge::physics::PhysicsWorld::activateBody(unsigned int)
+ge::physics::PhysicsWorld::activeBodyCount() const
+ge::physics::PhysicsWorld::addImpulse(unsigned int, glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, double, (glm::qualifier)0> const&)
+ge::physics::PhysicsWorld::bodyAngularVelocity(unsigned int) const
+ge::physics::PhysicsWorld::bodyCount() const
+ge::physics::PhysicsWorld::bodyEntity(unsigned int) const
+ge::physics::PhysicsWorld::bodyLinearVelocity(unsigned int) const
+ge::physics::PhysicsWorld::bodyTransform(unsigned int, glm::vec<3, double, (glm::qualifier)0>&, glm::qua<float, (glm::qualifier)0>&) const
+ge::physics::PhysicsWorld::buildFromScene(ge::Scene&)
+ge::physics::PhysicsWorld::collectDebugLines(std::vector<ge::physics::PhysicsWorld::DebugLine, std::allocator<ge::physics::PhysicsWorld::DebugLine> >&, bool) const
+ge::physics::PhysicsWorld::createBody(ge::physics::BodyDesc const&)
+ge::physics::PhysicsWorld::createHeightFieldBody(glm::vec<3, double, (glm::qualifier)0> const&, std::vector<float, std::allocator<float> >, unsigned int, float, ge::Entity, ge::physics::ObjectLayer)
+ge::physics::PhysicsWorld::destroyBody(unsigned int)
+ge::physics::PhysicsWorld::entityBody(ge::Entity) const
+ge::physics::PhysicsWorld::interpolatedTransform(unsigned int, float, ge::physics::RenderTransform&) const
+ge::physics::PhysicsWorld::isActive(unsigned int) const
+ge::physics::PhysicsWorld::isHeightFieldBody(unsigned int) const
+ge::physics::PhysicsWorld::isSensor(unsigned int) const
+ge::physics::PhysicsWorld::isValidBody(unsigned int) const
+ge::physics::PhysicsWorld::joltSystemOpaque() const
+ge::physics::PhysicsWorld::motionType(unsigned int) const
+ge::physics::PhysicsWorld::objectLayer(unsigned int) const
+ge::physics::PhysicsWorld::overlapShape(ge::physics::ShapeDesc const&, glm::vec<3, double, (glm::qualifier)0> const&, glm::qua<float, (glm::qualifier)0> const&, ge::physics::QueryFilter const&) const
+ge::physics::PhysicsWorld::overlapsAny(ge::physics::ShapeDesc const&, glm::vec<3, double, (glm::qualifier)0> const&, glm::qua<float, (glm::qualifier)0> const&, ge::physics::QueryFilter const&) const
+ge::physics::PhysicsWorld::pointInside(glm::vec<3, double, (glm::qualifier)0> const&, ge::physics::QueryFilter const&) const
+ge::physics::PhysicsWorld::rayCast(glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, float, ge::physics::QueryFilter const&) const
+ge::physics::PhysicsWorld::rayCastAll(glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, float, ge::physics::QueryFilter const&, unsigned long) const
+ge::physics::PhysicsWorld::setBodyAngularVelocity(unsigned int, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::physics::PhysicsWorld::setBodyEntity(unsigned int, ge::Entity)
+ge::physics::PhysicsWorld::setBodyLinearVelocity(unsigned int, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::physics::PhysicsWorld::setBodyTransform(unsigned int, glm::vec<3, double, (glm::qualifier)0> const&, glm::qua<float, (glm::qualifier)0> const&)
+ge::physics::PhysicsWorld::setMotionType(unsigned int, ge::physics::MotionType)
+ge::physics::PhysicsWorld::setObjectLayer(unsigned int, ge::physics::ObjectLayer, unsigned int)
+ge::physics::PhysicsWorld::shapeCast(ge::physics::ShapeDesc const&, glm::vec<3, double, (glm::qualifier)0> const&, glm::qua<float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, float, ge::physics::QueryFilter const&) const
+ge::physics::PhysicsWorld::shiftOrigin(glm::vec<3, double, (glm::qualifier)0> const&)
+ge::physics::PhysicsWorld::stateHash() const
+ge::physics::PhysicsWorld::step()
+ge::physics::PhysicsWorld::stepMultiple(unsigned int)
+ge::physics::PhysicsWorld::syncToScene(ge::Scene&, float)
+ge::physics::PhysicsWorld::updateHeightFieldBody(unsigned int, std::vector<float, std::allocator<float> >)
+ge::physics::PhysicsWorld::~PhysicsWorld()
+ge::physics::ShapeDesc::box(glm::vec<3, float, (glm::qualifier)0> const&)
+ge::physics::ShapeDesc::capsule(float, float)
+ge::physics::ShapeDesc::convexHull(std::vector<glm::vec<3, float, (glm::qualifier)0>, std::allocator<glm::vec<3, float, (glm::qualifier)0> > >)
+ge::physics::ShapeDesc::heightField(std::vector<float, std::allocator<float> >, unsigned int, float)
+ge::physics::ShapeDesc::sphere(float)
+ge::physics::ShapeDesc::triangleMesh(std::vector<glm::vec<3, float, (glm::qualifier)0>, std::allocator<glm::vec<3, float, (glm::qualifier)0> > >, std::vector<unsigned int, std::allocator<unsigned int> >)
+ge::physics::Vehicle::Vehicle(ge::physics::PhysicsWorld&, ge::physics::VehicleConfig const&)
+ge::physics::Vehicle::applyDamage(float, glm::vec<3, double, (glm::qualifier)0> const&)
+ge::physics::Vehicle::applyTuning()
+ge::physics::Vehicle::bodyId() const
+ge::physics::Vehicle::captureState() const
+ge::physics::Vehicle::despawn()
+ge::physics::Vehicle::enter(ge::Entity)
+ge::physics::Vehicle::entity() const
+ge::physics::Vehicle::exit()
+ge::physics::Vehicle::isSpawned() const
+ge::physics::Vehicle::repair()
+ge::physics::Vehicle::restoreState(ge::physics::Vehicle::SavedState const&)
+ge::physics::Vehicle::rpmNormalized() const
+ge::physics::Vehicle::setConfig(ge::physics::VehicleConfig const&)
+ge::physics::Vehicle::setInput(ge::physics::VehicleInput const&)
+ge::physics::Vehicle::spawn(glm::vec<3, double, (glm::qualifier)0> const&, float, ge::Entity)
+ge::physics::Vehicle::state() const
+ge::physics::Vehicle::tyreSlip() const
+ge::physics::Vehicle::update(float)
+ge::physics::Vehicle::updateCamera(ge::physics::VehicleCameraConfig const&, float, ge::physics::VehicleCameraState&, bool) const
+ge::physics::Vehicle::~Vehicle()
+ge::physics::VehicleConfig::VehicleConfig()
+ge::physics::bitwiseEqual(ge::physics::CharacterMotion const&, ge::physics::CharacterMotion const&)
+ge::physics::defaultCollisionMask(ge::physics::ObjectLayer)
+ge::physics::layersCollide(ge::physics::ObjectLayer, unsigned int, ge::physics::ObjectLayer, unsigned int)
+ge::render::AABB::transformed(glm::mat<4, 4, float, (glm::qualifier)0> const&) const
+ge::render::ClusteredLightManager::ClusteredLightManager(ge::rhi::IDevice&, ge::render::ShaderSystem&, ge::render::ClusterGridConfig)
+ge::render::ClusteredLightManager::bindForShading(ge::rhi::ICommandList&) const
+ge::render::ClusteredLightManager::computeLogDepthScaleBias(float, float) const
+ge::render::ClusteredLightManager::dispatchClusterCull(ge::rhi::ICommandList&, glm::mat<4, 4, float, (glm::qualifier)0> const&, float, float, unsigned int, unsigned int)
+ge::render::ClusteredLightManager::readbackClusterGrid() const
+ge::render::ClusteredLightManager::uploadLights(std::vector<ge::render::GpuPointSpotLight, std::allocator<ge::render::GpuPointSpotLight> > const&)
+ge::render::DebugDraw::DebugDraw(ge::rhi::IDevice&, ge::render::ShaderSystem&, unsigned long)
+ge::render::DebugDraw::addAABB(ge::render::AABB const&, glm::vec<4, float, (glm::qualifier)0> const&)
+ge::render::DebugDraw::addAxes(glm::vec<3, double, (glm::qualifier)0> const&, float)
+ge::render::DebugDraw::addFrustum(glm::mat<4, 4, float, (glm::qualifier)0> const&, glm::vec<4, float, (glm::qualifier)0> const&)
+ge::render::DebugDraw::addGrid(double, int, float, glm::vec<4, float, (glm::qualifier)0> const&)
+ge::render::DebugDraw::addLine(glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<4, float, (glm::qualifier)0> const&)
+ge::render::DebugDraw::addSphere(glm::vec<3, double, (glm::qualifier)0> const&, float, glm::vec<4, float, (glm::qualifier)0> const&, unsigned int)
+ge::render::DebugDraw::addText2D(float, float, std::basic_string_view<char, std::char_traits<char> >, glm::vec<4, float, (glm::qualifier)0> const&, float)
+ge::render::DebugDraw::addText3D(glm::vec<3, double, (glm::qualifier)0> const&, std::basic_string_view<char, std::char_traits<char> >, glm::vec<4, float, (glm::qualifier)0> const&, float)
+ge::render::DebugDraw::appendGlyphQuads(float, float, std::basic_string_view<char, std::char_traits<char> >, glm::vec<4, float, (glm::qualifier)0> const&, float)
+ge::render::DebugDraw::clear()
+ge::render::DebugDraw::flush(ge::rhi::ICommandList&, glm::mat<4, 4, float, (glm::qualifier)0> const&, unsigned int, unsigned int)
+ge::render::DefaultMaterialResources::create(ge::rhi::IDevice&)
+ge::render::Effects::Effects(ge::render::EffectsConfig const&)
+ge::render::Effects::addDecal(ge::render::Decal const&)
+ge::render::Effects::addMuzzleFlash(ge::render::MuzzleFlash const&)
+ge::render::Effects::addTracer(ge::render::Tracer const&)
+ge::render::Effects::clear()
+ge::render::Effects::muzzleFlashLightIntensity() const
+ge::render::Effects::screenEffects() const
+ge::render::Effects::setPersistentScreenEffect(ge::render::ScreenEffectKind, float)
+ge::render::Effects::tracerHead(ge::render::Tracer const&)
+ge::render::Effects::triggerScreenEffect(ge::render::ScreenEffectKind, float, float, glm::vec<4, float, (glm::qualifier)0> const&)
+ge::render::Effects::update(float)
+ge::render::Effects::~Effects()
+ge::render::EnvironmentRenderer::EnvironmentRenderer(ge::rhi::IDevice&, ge::render::ShaderSystem&)
+ge::render::EnvironmentRenderer::renderSky(ge::rhi::ICommandList&, ge::world::EnvironmentFrame const&, ge::render::RenderCameraSnapshot const&, unsigned int, unsigned int)
+ge::render::FrameGraph::FrameGraph(ge::render::TransientResourcePool&)
+ge::render::FrameGraph::compile()
+ge::render::FrameGraph::compiledPassCount() const
+ge::render::FrameGraph::execute(ge::rhi::ICommandList&)
+ge::render::FrameGraph::importBuffer(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<ge::rhi::IBuffer>)
+ge::render::FrameGraph::importTexture(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<ge::rhi::ITexture>)
+ge::render::FrameGraph::markOutput(ge::render::FrameGraphResourceHandle)
+ge::render::FrameGraph::reset()
+ge::render::FrameGraphBuilder::createBuffer(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::rhi::BufferDesc const&)
+ge::render::FrameGraphBuilder::createTexture(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::rhi::TextureDesc const&)
+ge::render::FrameGraphBuilder::read(ge::render::FrameGraphResourceHandle)
+ge::render::FrameGraphBuilder::setSideEffect(bool)
+ge::render::FrameGraphBuilder::write(ge::render::FrameGraphResourceHandle)
+ge::render::FrameGraphResources::acquireFramebuffer(ge::rhi::FramebufferDesc const&) const
+ge::render::FrameGraphResources::getBuffer(ge::render::FrameGraphResourceHandle) const
+ge::render::FrameGraphResources::getSharedBuffer(ge::render::FrameGraphResourceHandle) const
+ge::render::FrameGraphResources::getSharedTexture(ge::render::FrameGraphResourceHandle) const
+ge::render::FrameGraphResources::getTexture(ge::render::FrameGraphResourceHandle) const
+ge::render::GltfSceneAsset::instantiateInto(ge::Scene&, glm::vec<3, double, (glm::qualifier)0> const&, float, ge::scene::ComponentRegistry const*) const
+ge::render::GpuDrivenRenderer::GpuDrivenRenderer(ge::rhi::IDevice&, ge::JobSystem&, ge::render::ShaderSystem&, ge::render::GpuDrivenConfig)
+ge::render::GpuDrivenRenderer::addMesh(std::shared_ptr<ge::render::Mesh> const&)
+ge::render::GpuDrivenRenderer::buildPipelines()
+ge::render::GpuDrivenRenderer::clearMeshes()
+ge::render::GpuDrivenRenderer::ensureInstanceCapacity(unsigned long)
+ge::render::GpuDrivenRenderer::record(ge::rhi::ICommandList&)
+ge::render::GpuDrivenRenderer::setInstances(std::vector<ge::render::GpuDrivenInstance, std::allocator<ge::render::GpuDrivenInstance> >)
+ge::render::GpuDrivenRenderer::update(ge::render::RenderCameraSnapshot const&, ge::render::HiZPyramid const*)
+ge::render::HiZCuller::HiZCuller(ge::rhi::IDevice&, ge::render::ShaderSystem&)
+ge::render::HiZCuller::dispatch(ge::rhi::ICommandList&, ge::rhi::ITexture*, ge::rhi::IBuffer const*, ge::rhi::IBuffer*, unsigned int, glm::mat<4, 4, float, (glm::qualifier)0> const&)
+ge::render::HiZPyramid::build(unsigned int, unsigned int, std::span<float const, 18446744073709551615ul>)
+ge::render::HiZPyramid::level(unsigned int) const
+ge::render::HiZPyramid::reset()
+ge::render::HiZPyramid::testAABB(glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, glm::mat<4, 4, float, (glm::qualifier)0> const&) const
+ge::render::IblGenerator::IblGenerator(ge::rhi::IDevice&, ge::render::ShaderSystem&)
+ge::render::IblGenerator::generateFromEquirectangular(std::shared_ptr<ge::rhi::ITexture>)
+ge::render::IblGenerator::generateProceduralSky(glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::render::IblGenerator::precomputeFromEnvCubemap(std::shared_ptr<ge::rhi::ITexture>)
+ge::render::ImGuiLayer::ImGuiLayer(ge::rhi::IDevice&, ge::render::ShaderSystem&, ge::Window*, ge::render::ImGuiLayerOptions const&)
+ge::render::ImGuiLayer::beginFrame(unsigned int, unsigned int, float)
+ge::render::ImGuiLayer::context() const
+ge::render::ImGuiLayer::drawStatsAndControlsOverlay(ge::render::FrameRenderStats const&, ge::render::SceneRendererConfig&, bool*, bool*)
+ge::render::ImGuiLayer::endFrameAndRender(ge::rhi::ICommandList&, ge::rhi::IFramebuffer*, unsigned int, unsigned int)
+ge::render::ImGuiLayer::makeCurrent() const
+ge::render::ImGuiLayer::releaseTexture(std::shared_ptr<ge::rhi::ITexture> const&)
+ge::render::ImGuiLayer::textureId(std::shared_ptr<ge::rhi::ITexture> const&)
+ge::render::ImGuiLayer::~ImGuiLayer()
+ge::render::Material::Material(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::render::Material::bind(ge::rhi::IDevice&, ge::rhi::ICommandList&, ge::render::DefaultMaterialResources const&, unsigned int, unsigned int)
+ge::render::Material::buildUniformBlock() const
+ge::render::Mesh::Mesh(ge::rhi::IDevice&, std::vector<ge::render::MeshLodData, std::allocator<ge::render::MeshLodData> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::render::Mesh::Mesh(ge::rhi::IDevice&, std::vector<ge::render::Vertex, std::allocator<ge::render::Vertex> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<ge::render::SubMesh, std::allocator<ge::render::SubMesh> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool)
+ge::render::Mesh::selectLod(float, float) const
+ge::render::MeshBuilder::computeMikkTSpaceTangents(std::vector<ge::render::Vertex, std::allocator<ge::render::Vertex> >&, std::vector<unsigned int, std::allocator<unsigned int> > const&)
+ge::render::MeshBuilder::computeSmoothNormals(std::vector<ge::render::Vertex, std::allocator<ge::render::Vertex> >&, std::vector<unsigned int, std::allocator<unsigned int> > const&)
+ge::render::MeshBuilder::createCube(ge::rhi::IDevice&, float, bool)
+ge::render::MeshBuilder::createPlane(ge::rhi::IDevice&, float, float, float)
+ge::render::MeshBuilder::createQuad(ge::rhi::IDevice&, float)
+ge::render::MeshBuilder::createSphere(ge::rhi::IDevice&, float, unsigned int, unsigned int, bool)
+ge::render::MeshBuilder::simplifyLod(ge::render::MeshLodData const&, unsigned int, float)
+ge::render::MeshLodStreamer::MeshLodStreamer(ge::render::StreamingConfig)
+ge::render::MeshLodStreamer::bytesResident() const
+ge::render::MeshLodStreamer::commit(ge::assets::AssetGuid const&, unsigned int, unsigned long)
+ge::render::MeshLodStreamer::evictFor(unsigned long, double, ge::assets::AssetGuid const&)
+ge::render::MeshLodStreamer::registerMesh(ge::render::MeshLodStreamDesc const&)
+ge::render::MeshLodStreamer::request(ge::assets::AssetGuid const&, unsigned int, int, double)
+ge::render::MeshLodStreamer::residentLod(ge::assets::AssetGuid const&) const
+ge::render::MeshLodStreamer::setBudget(unsigned long)
+ge::render::MeshLodStreamer::stats() const
+ge::render::MeshLodStreamer::tick(double)
+ge::render::MeshLodStreamer::touch(ge::assets::AssetGuid const&, double)
+ge::render::MeshLodStreamer::unregisterMesh(ge::assets::AssetGuid const&)
+ge::render::ParticleSystem::ParticleSystem(ge::rhi::IDevice*, ge::render::ShaderSystem*, ge::render::ParticleSystemConfig const&)
+ge::render::ParticleSystem::addEmitter(ge::render::ParticleEmitter)
+ge::render::ParticleSystem::aliveCount() const
+ge::render::ParticleSystem::clear()
+ge::render::ParticleSystem::draw(ge::rhi::ICommandList&, glm::mat<4, 4, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::render::ParticleSystem::emit(ge::render::ParticleSpawn const&)
+ge::render::ParticleSystem::emitFromEmitter(ge::render::ParticleEmitter&, unsigned int, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::render::ParticleSystem::ensureGpuResources()
+ge::render::ParticleSystem::findEmitter(std::basic_string_view<char, std::char_traits<char> >)
+ge::render::ParticleSystem::findEmitter(std::basic_string_view<char, std::char_traits<char> >) const
+ge::render::ParticleSystem::findFreeSlot() const
+ge::render::ParticleSystem::nextRandom(unsigned int&)
+ge::render::ParticleSystem::randomFloat(unsigned int&)
+ge::render::ParticleSystem::randomInBox(unsigned int&, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::render::ParticleSystem::randomInCone(unsigned int&, glm::vec<3, float, (glm::qualifier)0> const&, float)
+ge::render::ParticleSystem::removeEmitter(std::basic_string_view<char, std::char_traits<char> >)
+ge::render::ParticleSystem::setAtlas(std::shared_ptr<ge::rhi::ITexture>, std::shared_ptr<ge::rhi::ISampler>)
+ge::render::ParticleSystem::setEmitterEnabled(std::basic_string_view<char, std::char_traits<char> >, bool)
+ge::render::ParticleSystem::setEmitterPosition(std::basic_string_view<char, std::char_traits<char> >, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::render::ParticleSystem::triggerBurst(std::basic_string_view<char, std::char_traits<char> >, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::render::ParticleSystem::update(float)
+ge::render::ParticleSystem::updateCpu(float)
+ge::render::ParticleSystem::updateEmitters(float)
+ge::render::ParticleSystem::~ParticleSystem()
+ge::render::PostProcessor::PostProcessor(ge::rhi::IDevice&, ge::render::ShaderSystem&)
+ge::render::PostProcessor::addPostPasses(ge::render::FrameGraph&, ge::render::FrameGraphResourceHandle, ge::render::FrameGraphResourceHandle, glm::mat<4, 4, float, (glm::qualifier)0> const&, glm::mat<4, 4, float, (glm::qualifier)0> const&, unsigned int, unsigned int, ge::render::PostProcessSettings const&)
+ge::render::PostProcessor::addSsaoPasses(ge::render::FrameGraph&, ge::render::FrameGraphResourceHandle, glm::mat<4, 4, float, (glm::qualifier)0> const&, glm::mat<4, 4, float, (glm::qualifier)0> const&, unsigned int, unsigned int, ge::render::PostProcessSettings const&)
+ge::render::PostProcessor::computeCameraJitterNdc(unsigned long, unsigned int, unsigned int, ge::render::AntiAliasingMode) const
+ge::render::PostProcessor::ensureFullscreenPipeline(std::shared_ptr<ge::render::ShaderVariant>&, std::shared_ptr<ge::rhi::IPipeline>&, ge::rhi::TextureFormat, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, char const*)
+ge::render::PostProcessor::ensureTaaHistory(unsigned int, unsigned int)
+ge::render::PostProcessor::resetTemporalHistory()
+ge::render::RenderWorld::addObject(std::shared_ptr<ge::render::Mesh>, std::vector<std::shared_ptr<ge::render::Material>, std::allocator<std::shared_ptr<ge::render::Material> > >, glm::mat<4, 4, float, (glm::qualifier)0> const&, glm::vec<3, double, (glm::qualifier)0> const&, bool)
+ge::render::RenderWorld::clear()
+ge::render::RenderWorldExtractor::extract(ge::Scene&, ge::render::RenderWorld&)
+ge::render::SceneAssetBinder::SceneAssetBinder(ge::assets::AssetSystem&, ge::scene::ComponentRegistry const&)
+ge::render::SceneAssetBinder::bindMesh(ge::Scene&, ge::Entity, ge::render::SceneAssetBinder::MeshBinding&)
+ge::render::SceneAssetBinder::bindModel(ge::Scene&, ge::Entity, ge::render::SceneAssetBinder::ModelBinding&)
+ge::render::SceneAssetBinder::clear(ge::Scene&)
+ge::render::SceneAssetBinder::despawn(ge::Scene&, ge::render::SceneAssetBinder::ModelBinding&)
+ge::render::SceneAssetBinder::update(ge::Scene&)
+ge::render::SceneRenderer::SceneRenderer(ge::rhi::IDevice&, ge::JobSystem&, ge::render::SceneRendererConfig)
+ge::render::SceneRenderer::buildPipelines()
+ge::render::SceneRenderer::ensureInstanceCapacity(unsigned long)
+ge::render::SceneRenderer::renderFrame(ge::render::RenderWorld const&, ge::rhi::IFramebuffer*)
+ge::render::SceneRenderer::resize(unsigned int, unsigned int)
+ge::render::SceneRenderer::setEnvironment(ge::render::IblEnvironment)
+ge::render::SceneRenderer::setMsaaSamples(unsigned int)
+ge::render::Screenshot::captureTopDownRGBA8(ge::rhi::IDevice const&, ge::rhi::IFramebuffer const*, unsigned int, unsigned int)
+ge::render::Screenshot::savePng(ge::rhi::IDevice const&, ge::rhi::IFramebuffer const*, unsigned int, unsigned int, std::filesystem::__cxx11::path const&)
+ge::render::ShaderPermutationSet::buildDefineBlock[abi:cxx11]() const
+ge::render::ShaderPermutationSet::canonicalKey[abi:cxx11]() const
+ge::render::ShaderPermutationSet::setDefine(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::render::ShaderPermutationSet::setFlag(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool)
+ge::render::ShaderPermutationSet::setInt(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int)
+ge::render::ShaderPreprocessor::preprocessAsset(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::ShaderPermutationSet const&)
+ge::render::ShaderPreprocessor::preprocessSource(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::ShaderPermutationSet const&)
+ge::render::ShaderSystem::ShaderSystem(ge::rhi::IDevice&)
+ge::render::ShaderSystem::captureTimestamps(std::vector<std::filesystem::__cxx11::path, std::allocator<std::filesystem::__cxx11::path> > const&)
+ge::render::ShaderSystem::compileComputeFromSource(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::ShaderPermutationSet const&)
+ge::render::ShaderSystem::compileGraphicsFromSource(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::ShaderPermutationSet const&)
+ge::render::ShaderSystem::hasModifiedTimestamp(std::unordered_map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::chrono::time_point<std::filesystem::__file_clock, std::chrono::duration<long, std::ratio<1l, 1000000000l> > >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::chrono::time_point<std::filesystem::__file_clock, std::chrono::duration<long, std::ratio<1l, 1000000000l> > > > > > const&)
+ge::render::ShaderSystem::loadCompute(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::ShaderPermutationSet const&)
+ge::render::ShaderSystem::loadGraphics(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::ShaderPermutationSet const&)
+ge::render::ShaderSystem::reloadModified()
+ge::render::ShaderVariant::ShaderVariant(std::shared_ptr<ge::rhi::IShaderProgram>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::render::ShaderVariant::replaceProgram(std::shared_ptr<ge::rhi::IShaderProgram>)
+ge::render::ShaderVariant::storageBlock(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+ge::render::ShaderVariant::uniformBlock(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+ge::render::ShaderVariant::uniformLocation(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+ge::render::ShadowRenderer::ShadowRenderer(ge::rhi::IDevice&, ge::render::ShaderSystem&, ge::render::ShadowConfig)
+ge::render::ShadowRenderer::assignLocalLightAtlas(std::vector<ge::render::GpuPointSpotLight, std::allocator<ge::render::GpuPointSpotLight> >&) const
+ge::render::ShadowRenderer::computeDirectionalCascades(glm::vec<3, double, (glm::qualifier)0> const&, glm::mat<4, 4, float, (glm::qualifier)0> const&, float, float, float, float, glm::vec<3, float, (glm::qualifier)0> const&) const
+ge::render::ShadowRenderer::executeShadowDraws(ge::rhi::ICommandList&, glm::mat<4, 4, float, (glm::qualifier)0> const&, ge::rhi::IBuffer const*, ge::render::DefaultMaterialResources const&, std::vector<ge::render::ShadowDrawItem, std::allocator<ge::render::ShadowDrawItem> > const&)
+ge::render::ShadowRenderer::renderDirectionalCascades(ge::rhi::ICommandList&, std::array<ge::render::CascadeSlice, 4ul> const&, ge::rhi::IBuffer const*, ge::render::DefaultMaterialResources const&, std::vector<ge::render::ShadowDrawItem, std::allocator<ge::render::ShadowDrawItem> > const&)
+ge::render::ShadowRenderer::renderLocalShadowAtlas(ge::rhi::ICommandList&, std::vector<ge::render::GpuPointSpotLight, std::allocator<ge::render::GpuPointSpotLight> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, ge::rhi::IBuffer const*, ge::render::DefaultMaterialResources const&, std::vector<ge::render::ShadowDrawItem, std::allocator<ge::render::ShadowDrawItem> > const&)
+ge::render::TerrainRenderer::TerrainRenderer(ge::rhi::IDevice&, ge::render::ShaderSystem&)
+ge::render::TerrainRenderer::buildPipelines()
+ge::render::TerrainRenderer::ensurePatch(ge::world::TerrainData const&, ge::world::TerrainLodConfig const&, ge::world::TerrainPatch const&)
+ge::render::TerrainRenderer::invalidateCache()
+ge::render::TerrainRenderer::render(ge::rhi::ICommandList&, ge::world::TerrainData const&, ge::world::TerrainLodConfig const&, ge::render::RenderCameraSnapshot const&, std::array<ge::rhi::ITexture*, 4ul> const&, unsigned int)
+ge::render::TerrainRenderer::~TerrainRenderer()
+ge::render::TextureStreamer::TextureStreamer(ge::render::StreamingConfig)
+ge::render::TextureStreamer::commit(ge::assets::AssetGuid const&, unsigned int, unsigned long)
+ge::render::TextureStreamer::estimatedBytes(ge::assets::AssetGuid const&, unsigned int) const
+ge::render::TextureStreamer::evictFor(unsigned long, double, ge::assets::AssetGuid const&)
+ge::render::TextureStreamer::mipBytes(ge::render::TextureStreamDesc const&, unsigned int)
+ge::render::TextureStreamer::registerTexture(ge::render::TextureStreamDesc const&)
+ge::render::TextureStreamer::request(ge::assets::AssetGuid const&, unsigned int, int, double)
+ge::render::TextureStreamer::residentMip(ge::assets::AssetGuid const&) const
+ge::render::TextureStreamer::setBudget(unsigned long)
+ge::render::TextureStreamer::stats() const
+ge::render::TextureStreamer::tick(double)
+ge::render::TextureStreamer::totalReserved() const
+ge::render::TextureStreamer::touch(ge::assets::AssetGuid const&, double)
+ge::render::TextureStreamer::unregisterTexture(ge::assets::AssetGuid const&)
+ge::render::TransientResourcePool::acquireBuffer(ge::rhi::BufferDesc const&)
+ge::render::TransientResourcePool::acquireFramebuffer(ge::rhi::FramebufferDesc const&)
+ge::render::TransientResourcePool::acquireTexture(ge::rhi::TextureDesc const&)
+ge::render::TransientResourcePool::acquireTimer(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::render::TransientResourcePool::clear()
+ge::render::TransientResourcePool::releaseBuffer(ge::rhi::BufferDesc const&, std::shared_ptr<ge::rhi::IBuffer>)
+ge::render::TransientResourcePool::releaseTexture(ge::rhi::TextureDesc const&, std::shared_ptr<ge::rhi::ITexture>)
+ge::render::Vertex::layout()
+ge::render::appendFoliageInstances(ge::world::FoliageSystem const&, std::span<unsigned int const, 18446744073709551615ul>, glm::vec<3, double, (glm::qualifier)0> const&, std::vector<ge::render::GpuDrivenInstance, std::allocator<ge::render::GpuDrivenInstance> >&)
+ge::render::computeMipCount(unsigned int, unsigned int)
+ge::render::createCompressedBC5NormalTexture(ge::rhi::IDevice&, unsigned char const*, unsigned int, unsigned int, bool, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::render::createCompressedBC7Texture(ge::rhi::IDevice&, unsigned char const*, unsigned int, unsigned int, bool, bool, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::render::encodeBC5Unorm(unsigned char const*, unsigned int, unsigned int)
+ge::render::encodeBC7Mode6(unsigned char const*, unsigned int, unsigned int)
+ge::rhi::createGl46Device(void* (*)(char const*), ge::rhi::DeviceConfig const&)
+ge::rhi::createMockDevice(ge::rhi::MockDeviceState*)
+ge::scene::ComponentRegistry::find(std::basic_string_view<char, std::char_traits<char> >) const
+ge::scene::ComponentRegistry::find(std::type_index) const
+ge::scene::ComponentRegistry::insert(std::unique_ptr<ge::scene::ComponentTypeInfo, std::default_delete<ge::scene::ComponentTypeInfo> >)
+ge::scene::ComponentRegistry::sortedSerializableTypes() const
+ge::scene::ComponentTypeInfo::findProperty(std::basic_string_view<char, std::char_traits<char> >) const
+ge::scene::ComponentTypeInfo::propertyIndex(std::basic_string_view<char, std::char_traits<char> >) const
+ge::scene::DatabasePrefabSource::DatabasePrefabSource(ge::assets::AssetDatabase const&, ge::scene::ComponentRegistry const&)
+ge::scene::DatabasePrefabSource::invalidate()
+ge::scene::DatabasePrefabSource::loadPrefab(ge::assets::AssetGuid const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scene::DatabasePrefabSource::revision() const
+ge::scene::EntityRecord::findComponent(std::basic_string_view<char, std::char_traits<char> >)
+ge::scene::EntityRecord::findComponent(std::basic_string_view<char, std::char_traits<char> >) const
+ge::scene::InMemoryPrefabSource::add(ge::assets::AssetGuid const&, ge::scene::SceneDocument)
+ge::scene::InMemoryPrefabSource::loadPrefab(ge::assets::AssetGuid const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scene::InMemoryPrefabSource::remove(ge::assets::AssetGuid const&)
+ge::scene::PrefabPristine::find(std::vector<unsigned long, std::allocator<unsigned long> > const&) const
+ge::scene::SceneDocument::findEntity(unsigned long) const
+ge::scene::SceneDocument::maxEntityId() const
+ge::scene::SceneDocument::referencedAssets(ge::scene::ComponentRegistry const*) const
+ge::scene::SceneDocument::rootId() const
+ge::scene::SceneSerializer::SceneSerializer(ge::scene::ComponentRegistry const&, ge::scene::IPrefabSource*)
+ge::scene::SceneSerializer::applyInstanceEdits(ge::scene::EntityRecord const&, ge::Scene&, std::map<std::vector<unsigned long, std::allocator<unsigned long> >, ge::Entity, std::less<std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<std::vector<unsigned long, std::allocator<unsigned long> > const, ge::Entity> > >&, ge::scene::SceneSerializer::Context&) const
+ge::scene::SceneSerializer::capture(ge::Scene const&, ge::scene::DocumentKind, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::scene::SceneDocument&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, ge::scene::CaptureStats*) const
+ge::scene::SceneSerializer::clearPristineCache() const
+ge::scene::SceneSerializer::instantiate(ge::scene::SceneDocument const&, ge::Scene&, ge::scene::InstantiateOptions const&) const
+ge::scene::SceneSerializer::instantiateDocument(ge::scene::SceneDocument const&, ge::Scene&, ge::scene::SceneSerializer::Context&, unsigned long, std::map<std::vector<unsigned long, std::allocator<unsigned long> >, ge::Entity, std::less<std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<std::vector<unsigned long, std::allocator<unsigned long> > const, ge::Entity> > >&, std::vector<ge::Entity, std::allocator<ge::Entity> >&) const
+ge::scene::SceneSerializer::prefabOwnership(ge::Scene const&, ge::Entity, ge::Entity&, std::vector<unsigned long, std::allocator<unsigned long> >&) const
+ge::scene::SceneSerializer::prefabValue(ge::Scene const&, ge::Entity, ge::scene::ComponentTypeInfo const&, unsigned long, std::variant<std::monostate, bool, int, unsigned int, unsigned long, float, double, glm::vec<2, float, (glm::qualifier)0>, glm::vec<3, float, (glm::qualifier)0>, glm::vec<4, float, (glm::qualifier)0>, glm::vec<3, double, (glm::qualifier)0>, glm::qua<float, (glm::qualifier)0>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::assets::AssetGuid, std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> > >&) const
+ge::scene::SceneSerializer::pristine(ge::assets::AssetGuid const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*) const
+ge::scene::applyComponentData(ge::scene::ComponentRegistry const&, ge::Scene&, ge::Entity, ge::scene::ComponentData const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scene::applyCookedComponent(ge::scene::ComponentRegistry const&, ge::Scene&, ge::Entity, ge::assets::CookedComponentRecord const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, bool*)
+ge::scene::canonicalizeSceneDocument(ge::scene::SceneDocument&, ge::scene::ComponentRegistry const*)
+ge::scene::colliderFromCooked(ge::assets::CookedCollisionShape const&, ge::assets::AssetGuid const&, int)
+ge::scene::componentFromJson(ge::scene::ComponentTypeInfo const&, ge::json::Value const&, void*, bool, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, unsigned long*)
+ge::scene::componentRegistrySignature[abi:cxx11](ge::scene::ComponentRegistry const&)
+ge::scene::componentToJson(ge::scene::ComponentTypeInfo const&, void const*)
+ge::scene::decodeComponentBinary(ge::scene::ComponentTypeInfo const&, std::span<unsigned char const, 18446744073709551615ul>, void*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, ge::scene::BinaryDecodeStats*)
+ge::scene::defaultComponentRegistry()
+ge::scene::destroyEntityTree(ge::Scene&, ge::Entity)
+ge::scene::documentKindFormatName(ge::scene::DocumentKind)
+ge::scene::encodeComponentBinary(ge::scene::ComponentTypeInfo const&, void const*)
+ge::scene::encodeCookedComponent(ge::scene::ComponentTypeInfo const&, void const*)
+ge::scene::flattenSceneToCookedTable(ge::Scene const&, ge::scene::ComponentRegistry const&, std::vector<ge::assets::CookedEntityRecord, std::allocator<ge::assets::CookedEntityRecord> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scene::idPathFromJson(ge::json::Value const&, std::vector<unsigned long, std::allocator<unsigned long> >&)
+ge::scene::idPathFromString(std::basic_string_view<char, std::char_traits<char> >, std::vector<unsigned long, std::allocator<unsigned long> >&)
+ge::scene::idPathToJson(std::vector<unsigned long, std::allocator<unsigned long> > const&)
+ge::scene::idPathToString[abi:cxx11](std::vector<unsigned long, std::allocator<unsigned long> > const&)
+ge::scene::indexEntitiesByPath(ge::Scene const&)
+ge::scene::instantiateCookedEntities(std::span<ge::assets::CookedEntityRecord const, 18446744073709551615ul>, ge::Scene&, ge::scene::ComponentRegistry const&, ge::scene::CookedInstantiateOptions const&)
+ge::scene::instantiateCookedPrefab(ge::assets::CookedPrefabData const&, ge::Scene&, ge::scene::ComponentRegistry const&, unsigned long, ge::Entity)
+ge::scene::instantiateModelNodes(ge::assets::CookedSceneData const&, ge::assets::AssetGuid const&, ge::Scene&, ge::scene::ComponentRegistry const&, ge::scene::ModelInstantiateOptions const&)
+ge::scene::isLegacySceneDocument(std::basic_string_view<char, std::char_traits<char> >)
+ge::scene::isValidPropertyName(std::basic_string_view<char, std::char_traits<char> >)
+ge::scene::lightFromCooked(ge::assets::CookedSceneLight const&)
+ge::scene::loadSceneDocumentFile(std::filesystem::__cxx11::path const&, ge::scene::SceneDocument&, ge::scene::DocumentReadOptions const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, ge::scene::DocumentLoadReport*)
+ge::scene::propertyFromJson(ge::scene::PropertyInfo const&, ge::json::Value const&, std::variant<std::monostate, bool, int, unsigned int, unsigned long, float, double, glm::vec<2, float, (glm::qualifier)0>, glm::vec<3, float, (glm::qualifier)0>, glm::vec<4, float, (glm::qualifier)0>, glm::vec<3, double, (glm::qualifier)0>, glm::qua<float, (glm::qualifier)0>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::assets::AssetGuid, std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> > >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scene::propertyToJson(ge::scene::PropertyInfo const&, std::variant<std::monostate, bool, int, unsigned int, unsigned long, float, double, glm::vec<2, float, (glm::qualifier)0>, glm::vec<3, float, (glm::qualifier)0>, glm::vec<4, float, (glm::qualifier)0>, glm::vec<3, double, (glm::qualifier)0>, glm::qua<float, (glm::qualifier)0>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::assets::AssetGuid, std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> > > const&)
+ge::scene::propertyTypeName(ge::scene::PropertyType)
+ge::scene::propertyValueToString(ge::scene::PropertyInfo const&, std::variant<std::monostate, bool, int, unsigned int, unsigned long, float, double, glm::vec<2, float, (glm::qualifier)0>, glm::vec<3, float, (glm::qualifier)0>, glm::vec<4, float, (glm::qualifier)0>, glm::vec<3, double, (glm::qualifier)0>, glm::qua<float, (glm::qualifier)0>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::assets::AssetGuid, std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> > > const&)
+ge::scene::readSceneDocument(std::basic_string_view<char, std::char_traits<char> >, ge::scene::SceneDocument&, ge::scene::DocumentReadOptions const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*, ge::scene::DocumentLoadReport*)
+ge::scene::registerBuiltinComponents(ge::scene::ComponentRegistry&)
+ge::scene::saveSceneDocumentFile(std::filesystem::__cxx11::path const&, ge::scene::SceneDocument const&, ge::scene::ComponentRegistry const*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scene::stepBuiltinBehaviours(ge::Scene&, double)
+ge::scene::updateRotators(ge::Scene&, double)
+ge::scene::upgradeComponentJson(ge::scene::ComponentTypeInfo const&, unsigned int, ge::json::Value&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scene::validateSceneDocument(ge::scene::SceneDocument const&, ge::scene::ComponentRegistry const*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scene::valueMatchesType(ge::scene::PropertyType, std::variant<std::monostate, bool, int, unsigned int, unsigned long, float, double, glm::vec<2, float, (glm::qualifier)0>, glm::vec<3, float, (glm::qualifier)0>, glm::vec<4, float, (glm::qualifier)0>, glm::vec<3, double, (glm::qualifier)0>, glm::qua<float, (glm::qualifier)0>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::assets::AssetGuid, std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> > > const&)
+ge::scene::valuesEqual(std::variant<std::monostate, bool, int, unsigned int, unsigned long, float, double, glm::vec<2, float, (glm::qualifier)0>, glm::vec<3, float, (glm::qualifier)0>, glm::vec<4, float, (glm::qualifier)0>, glm::vec<3, double, (glm::qualifier)0>, glm::qua<float, (glm::qualifier)0>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::assets::AssetGuid, std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> > > const&, std::variant<std::monostate, bool, int, unsigned int, unsigned long, float, double, glm::vec<2, float, (glm::qualifier)0>, glm::vec<3, float, (glm::qualifier)0>, glm::vec<4, float, (glm::qualifier)0>, glm::vec<3, double, (glm::qualifier)0>, glm::qua<float, (glm::qualifier)0>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, ge::assets::AssetGuid, std::vector<ge::assets::AssetGuid, std::allocator<ge::assets::AssetGuid> > > const&)
+ge::scene::writeSceneDocument[abi:cxx11](ge::scene::SceneDocument const&, ge::scene::ComponentRegistry const*)
+ge::scripting::LuaSandbox::LuaSandbox(ge::scripting::SandboxLimits)
+ge::scripting::LuaSandbox::call(std::basic_string_view<char, std::char_traits<char> >, std::vector<std::variant<std::monostate, bool, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::variant<std::monostate, bool, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > > const&, std::vector<std::variant<std::monostate, bool, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::variant<std::monostate, bool, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > >*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scripting::LuaSandbox::disabled() const
+ge::scripting::LuaSandbox::failures() const
+ge::scripting::LuaSandbox::hasFunction(std::basic_string_view<char, std::char_traits<char> >) const
+ge::scripting::LuaSandbox::instructionsUsed() const
+ge::scripting::LuaSandbox::load(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::scripting::LuaSandbox::memoryUsed() const
+ge::scripting::LuaSandbox::registerFunction(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::function<std::vector<std::variant<std::monostate, bool, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::variant<std::monostate, bool, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > > (std::vector<std::variant<std::monostate, bool, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::variant<std::monostate, bool, double, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > > const&)>)
+ge::scripting::LuaSandbox::~LuaSandbox()
+ge::sdkCompatible(ge::SdkVersion)
+ge::sdkVersion()
+ge::sdkVersionString()
+ge::ui::GameUI::GameUI(ge::rhi::IDevice&, ge::ui::GameUiConfig const&)
+ge::ui::GameUI::applySettings(ge::ui::GameSettings const&)
+ge::ui::GameUI::closeMenu()
+ge::ui::GameUI::consumeActions()
+ge::ui::GameUI::deserializeSettings(std::basic_string_view<char, std::char_traits<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ui::GameUI::hasDocument(std::basic_string_view<char, std::char_traits<char> >) const
+ge::ui::GameUI::hideDocument(std::basic_string_view<char, std::char_traits<char> >)
+ge::ui::GameUI::isDocumentVisible(std::basic_string_view<char, std::char_traits<char> >) const
+ge::ui::GameUI::loadDocument(std::basic_string_view<char, std::char_traits<char> >)
+ge::ui::GameUI::loadDocumentInternal(std::basic_string_view<char, std::char_traits<char> >, bool)
+ge::ui::GameUI::loadLocalization(std::basic_string_view<char, std::char_traits<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ui::GameUI::openMenu(ge::ui::MenuScreen)
+ge::ui::GameUI::refreshHud()
+ge::ui::GameUI::render(ge::rhi::ICommandList&, unsigned int, unsigned int)
+ge::ui::GameUI::resolvePath[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >) const
+ge::ui::GameUI::serializeSettings[abi:cxx11]() const
+ge::ui::GameUI::setLanguage(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::ui::GameUI::setViewport(unsigned int, unsigned int)
+ge::ui::GameUI::showDocument(std::basic_string_view<char, std::char_traits<char> >)
+ge::ui::GameUI::update(ge::Input&, float)
+ge::ui::GameUI::~GameUI()
+ge::ui::Localization::entryCount(std::basic_string_view<char, std::char_traits<char> >) const
+ge::ui::Localization::get(std::basic_string_view<char, std::char_traits<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+ge::ui::Localization::has(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >) const
+ge::ui::Localization::keys[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >) const
+ge::ui::Localization::locales[abi:cxx11]() const
+ge::ui::Localization::parse(std::basic_string_view<char, std::char_traits<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ui::Localization::serialize[abi:cxx11]() const
+ge::ui::Localization::set(std::basic_string_view<char, std::char_traits<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::ui::Localization::setDefaultLocale(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::ui::Localization::setLocale(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ge::ui::RmlRenderInterface::CompileGeometry(Rml::Span<Rml::Vertex const>, Rml::Span<int const>)
+ge::ui::RmlRenderInterface::EnableScissorRegion(bool)
+ge::ui::RmlRenderInterface::GenerateTexture(Rml::Span<unsigned char const>, Rml::Vector2<int>)
+ge::ui::RmlRenderInterface::LoadTexture(Rml::Vector2<int>&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+ge::ui::RmlRenderInterface::ReleaseGeometry(unsigned long)
+ge::ui::RmlRenderInterface::ReleaseTexture(unsigned long)
+ge::ui::RmlRenderInterface::RenderGeometry(unsigned long, Rml::Vector2<float>, unsigned long)
+ge::ui::RmlRenderInterface::RmlRenderInterface(ge::rhi::IDevice&, ge::render::ShaderSystem&)
+ge::ui::RmlRenderInterface::SetScissorRegion(Rml::Rectangle<int>)
+ge::ui::RmlRenderInterface::beginFrame(ge::rhi::ICommandList&)
+ge::ui::RmlRenderInterface::endFrame()
+ge::ui::RmlRenderInterface::setViewport(unsigned int, unsigned int)
+ge::ui::RmlRenderInterface::~RmlRenderInterface()
+ge::ui::applyQualityPreset(ge::ui::GraphicsSettings&, ge::ui::QualityPreset)
+ge::ui::capstoneText(std::basic_string_view<char, std::char_traits<char> >, char const*)
+ge::ui::capstoneTranslations(std::basic_string_view<char, std::char_traits<char> >)
+ge::ui::defaultConfigDirectory[abi:cxx11]()
+ge::ui::loadClientSettings(std::filesystem::__cxx11::path const&, ge::ui::ClientSettings&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ui::parseClientSettings(std::basic_string_view<char, std::char_traits<char> >, ge::ui::ClientSettings&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ui::parseQuality(std::basic_string_view<char, std::char_traits<char> >)
+ge::ui::qualityName(ge::ui::ShippingQuality)
+ge::ui::qualityProfile(ge::ui::ShippingQuality)
+ge::ui::saveClientSettings(std::filesystem::__cxx11::path const&, ge::ui::ClientSettings const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::ui::serializeClientSettings[abi:cxx11](ge::ui::ClientSettings const&)
+ge::ui::supportedLanguage(std::basic_string_view<char, std::char_traits<char> >)
+ge::ui::teamColor(unsigned char)
+ge::ui::validateAccessibility(ge::ui::AccessibilitySettings&)
+ge::ui::validateSettings(ge::ui::GameSettings&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::world::CaptureHarness::run(ge::world::CapturePath const&, double, double, std::function<ge::world::FrameTelemetry (glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, double, (glm::qualifier)0> const&, float)> const&)
+ge::world::CapturePath::lengthMeters() const
+ge::world::CapturePath::sample(double, glm::vec<3, double, (glm::qualifier)0>&, glm::vec<3, double, (glm::qualifier)0>&) const
+ge::world::DirectoryWorldCellSource::DirectoryWorldCellSource(std::filesystem::__cxx11::path, unsigned long)
+ge::world::DirectoryWorldCellSource::load(ge::world::CellCoord const&)
+ge::world::EnvironmentSystem::EnvironmentSystem(ge::world::EnvironmentConfig)
+ge::world::EnvironmentSystem::applyWeatherBlend()
+ge::world::EnvironmentSystem::blend(ge::world::WeatherState const&, ge::world::WeatherState const&, float)
+ge::world::EnvironmentSystem::captureState() const
+ge::world::EnvironmentSystem::farShadowSettings() const
+ge::world::EnvironmentSystem::frame() const
+ge::world::EnvironmentSystem::frameAt(float) const
+ge::world::EnvironmentSystem::restoreState(ge::world::EnvironmentSystem::SavedState const&)
+ge::world::EnvironmentSystem::setDayOfYear(int)
+ge::world::EnvironmentSystem::setLatitude(float)
+ge::world::EnvironmentSystem::setTimeOfDay(float)
+ge::world::EnvironmentSystem::setWeather(ge::world::WeatherState const&, float)
+ge::world::EnvironmentSystem::setWeatherPreset(std::basic_string_view<char, std::char_traits<char> >, float)
+ge::world::EnvironmentSystem::stateHash() const
+ge::world::EnvironmentSystem::update(float)
+ge::world::EnvironmentSystem::weatherFromName(std::basic_string_view<char, std::char_traits<char> >, bool*)
+ge::world::EnvironmentSystem::weatherPresets()
+ge::world::FoliageSystem::FoliageSystem(ge::world::FoliageConfig)
+ge::world::FoliageSystem::addCell(ge::world::FoliageCell)
+ge::world::FoliageSystem::addSpecies(ge::world::FoliageSpecies)
+ge::world::FoliageSystem::findCell(ge::world::CellCoord const&) const
+ge::world::FoliageSystem::hasCell(ge::world::CellCoord const&) const
+ge::world::FoliageSystem::removeCell(ge::world::CellCoord const&)
+ge::world::FoliageSystem::stateHash() const
+ge::world::FoliageSystem::update(glm::vec<3, double, (glm::qualifier)0> const&, glm::mat<4, 4, float, (glm::qualifier)0> const&)
+ge::world::HlodBuilder::buildCluster(ge::world::CellCoord const&, std::span<ge::world::HlodSourceMesh const, 18446744073709551615ul>, ge::world::HlodConfig const&)
+ge::world::HlodBuilder::buildWorld(std::vector<ge::world::HlodBuilder::CellMeshes, std::allocator<ge::world::HlodBuilder::CellMeshes> >, unsigned int, ge::world::HlodConfig const&)
+ge::world::HlodCluster::impostorForDirection(glm::vec<3, float, (glm::qualifier)0> const&) const
+ge::world::HlodCluster::selectRepresentation(float) const
+ge::world::InMemoryWorldCellSource::cellCount() const
+ge::world::InMemoryWorldCellSource::load(ge::world::CellCoord const&)
+ge::world::InMemoryWorldCellSource::removeCell(ge::world::CellCoord const&)
+ge::world::InMemoryWorldCellSource::setCell(ge::world::CellCoord const&, std::vector<unsigned char, std::allocator<unsigned char> >)
+ge::world::InMemoryWorldCellSource::unload(ge::world::CellCoord const&)
+ge::world::LaneGraph::addLane(unsigned int, unsigned int, float, float, bool, bool)
+ge::world::LaneGraph::addNode(glm::vec<3, double, (glm::qualifier)0> const&, float)
+ge::world::LaneGraph::laneLength(unsigned int) const
+ge::world::LaneGraph::nextLane(unsigned int, unsigned int) const
+ge::world::LaneGraph::randomRoadLane(unsigned int) const
+ge::world::LaneGraph::randomSidewalkLane(unsigned int) const
+ge::world::LaneGraph::sampleDirection(unsigned int) const
+ge::world::LaneGraph::samplePosition(unsigned int, float) const
+ge::world::LaneGraph::stateHash() const
+ge::world::MapImage::pixel(unsigned int, unsigned int) const
+ge::world::PopulationSystem::PopulationSystem(ge::world::PopulationConfig)
+ge::world::PopulationSystem::assignTiers(glm::vec<3, double, (glm::qualifier)0> const&)
+ge::world::PopulationSystem::captureState() const
+ge::world::PopulationSystem::despawnOutside(glm::vec<3, double, (glm::qualifier)0> const&)
+ge::world::PopulationSystem::despawnPedestrian(unsigned long)
+ge::world::PopulationSystem::despawnVehicle(unsigned long)
+ge::world::PopulationSystem::nextFloat01()
+ge::world::PopulationSystem::nextRandom()
+ge::world::PopulationSystem::randomRange(unsigned int)
+ge::world::PopulationSystem::removeCell(ge::world::CellCoord const&)
+ge::world::PopulationSystem::restoreState(ge::world::PopulationSystem::SavedState const&)
+ge::world::PopulationSystem::setLaneGraph(std::shared_ptr<ge::world::LaneGraph>)
+ge::world::PopulationSystem::setSeed(unsigned long)
+ge::world::PopulationSystem::spawnPedestrian(glm::vec<3, double, (glm::qualifier)0> const&, unsigned int)
+ge::world::PopulationSystem::spawnToTarget(glm::vec<3, double, (glm::qualifier)0> const&)
+ge::world::PopulationSystem::spawnVehicle(glm::vec<3, double, (glm::qualifier)0> const&, unsigned int)
+ge::world::PopulationSystem::stateHash() const
+ge::world::PopulationSystem::update(glm::vec<3, double, (glm::qualifier)0> const&, float)
+ge::world::PopulationSystem::updatePedestrian(ge::world::Pedestrian&, float, bool)
+ge::world::PopulationSystem::updateVehicle(ge::world::TrafficAgent&, float, bool)
+ge::world::PopulationSystem::vehicleGapAhead(ge::world::TrafficAgent const&) const
+ge::world::StreamingTelemetry::StreamingTelemetry(ge::world::TelemetryBudget)
+ge::world::StreamingTelemetry::processResidentBytes()
+ge::world::StreamingTelemetry::record(ge::world::FrameTelemetry const&)
+ge::world::StreamingTelemetry::reset()
+ge::world::StreamingTelemetry::summarize() const
+ge::world::StreamingTelemetry::toCsv[abi:cxx11]() const
+ge::world::StreamingTelemetry::toJson[abi:cxx11]() const
+ge::world::TerrainData::TerrainData(ge::world::TerrainConfig const&)
+ge::world::TerrainData::configure(ge::world::TerrainConfig const&)
+ge::world::TerrainData::dominantLayerAt(glm::vec<3, double, (glm::qualifier)0> const&) const
+ge::world::TerrainData::heightAt(glm::vec<3, double, (glm::qualifier)0> const&) const
+ge::world::TerrainData::heightAtSample(unsigned int, unsigned int) const
+ge::world::TerrainData::normalAt(glm::vec<3, double, (glm::qualifier)0> const&) const
+ge::world::TerrainData::normalAtSample(unsigned int, unsigned int) const
+ge::world::TerrainData::raycast(glm::vec<3, double, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&, float) const
+ge::world::TerrainData::setHeightAtSample(unsigned int, unsigned int, float)
+ge::world::TerrainData::setSplatAtSample(unsigned int, unsigned int, glm::vec<4, float, (glm::qualifier)0> const&)
+ge::world::TerrainData::splatAt(glm::vec<3, double, (glm::qualifier)0> const&) const
+ge::world::TerrainData::splatAtSample(unsigned int, unsigned int) const
+ge::world::TerrainData::stateHash() const
+ge::world::TerrainData::uvForWorld(glm::vec<3, double, (glm::qualifier)0> const&) const
+ge::world::TerrainData::valid() const
+ge::world::TerrainData::worldPositionAtSample(unsigned int, unsigned int) const
+ge::world::TerrainEditorTool::TerrainEditorTool(unsigned long)
+ge::world::TerrainEditorTool::beginStroke(ge::world::TerrainData const&)
+ge::world::TerrainEditorTool::cancelStroke(ge::world::TerrainData&)
+ge::world::TerrainEditorTool::capture(ge::world::TerrainData const&)
+ge::world::TerrainEditorTool::clearHistory()
+ge::world::TerrainEditorTool::endStroke(ge::world::TerrainData&)
+ge::world::TerrainEditorTool::redo(ge::world::TerrainData&)
+ge::world::TerrainEditorTool::restore(ge::world::TerrainData&, ge::world::TerrainEditorTool::Snapshot const&)
+ge::world::TerrainEditorTool::stroke(ge::world::TerrainData&, ge::world::TerrainBrush const&)
+ge::world::TerrainEditorTool::undo(ge::world::TerrainData&)
+ge::world::WorldCellSceneBinder::WorldCellSceneBinder(ge::Scene&, ge::scene::ComponentRegistry const&, ge::Entity)
+ge::world::WorldCellSceneBinder::cellRoot(ge::world::CellCoord const&) const
+ge::world::WorldCellSceneBinder::onCellLoaded(ge::world::WorldCell const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::world::WorldCellSceneBinder::onCellUnloading(ge::world::WorldCell const&)
+ge::world::WorldCellSceneBinder::~WorldCellSceneBinder()
+ge::world::WorldMap::WorldMap(ge::world::WorldMapConfig)
+ge::world::WorldMap::addMarker(ge::world::MapMarker)
+ge::world::WorldMap::baseColorAt(glm::vec<3, double, (glm::qualifier)0> const&) const
+ge::world::WorldMap::captureState() const
+ge::world::WorldMap::clearMarkers()
+ge::world::WorldMap::configure(ge::world::WorldMapConfig const&)
+ge::world::WorldMap::drawMarker(ge::world::MapImage&, ge::world::WorldMap::Projection const&, ge::world::MapMarker const&) const
+ge::world::WorldMap::exploredIndex(unsigned int, unsigned int) const
+ge::world::WorldMap::isRevealedAt(glm::vec<3, double, (glm::qualifier)0> const&) const
+ge::world::WorldMap::projection(unsigned int, unsigned int, glm::vec<3, double, (glm::qualifier)0> const&, double) const
+ge::world::WorldMap::renderMinimap(glm::vec<3, double, (glm::qualifier)0> const&, float, glm::vec<3, double, (glm::qualifier)0> const&) const
+ge::world::WorldMap::renderWorldMap() const
+ge::world::WorldMap::resetExploration()
+ge::world::WorldMap::restoreState(ge::world::WorldMap::SavedState const&)
+ge::world::WorldMap::reveal(glm::vec<3, double, (glm::qualifier)0> const&, float)
+ge::world::WorldMap::revealedCells() const
+ge::world::WorldMap::setHeightProvider(std::function<float (glm::vec<3, double, (glm::qualifier)0> const&)>)
+ge::world::WorldMap::setRoadProvider(std::function<bool (glm::vec<3, double, (glm::qualifier)0> const&)>)
+ge::world::WorldMap::stateHash() const
+ge::world::WorldOrigin::WorldOrigin(ge::world::OriginConfig)
+ge::world::WorldOrigin::rebaseTo(glm::vec<3, double, (glm::qualifier)0> const&)
+ge::world::WorldOrigin::update(glm::vec<3, double, (glm::qualifier)0> const&)
+ge::world::WorldPartition::WorldPartition(ge::JobSystem&, ge::world::WorldPartitionConfig)
+ge::world::WorldPartition::budgetExhausted(double) const
+ge::world::WorldPartition::cancelRequest(ge::world::CellCoord const&)
+ge::world::WorldPartition::clear()
+ge::world::WorldPartition::desiredCells() const
+ge::world::WorldPartition::emitFailed(ge::world::WorldCell&)
+ge::world::WorldPartition::emitLoaded(ge::world::WorldCell&)
+ge::world::WorldPartition::findCell(ge::world::CellCoord const&) const
+ge::world::WorldPartition::flush()
+ge::world::WorldPartition::isSettled() const
+ge::world::WorldPartition::processCompleted(double)
+ge::world::WorldPartition::queueLoads(double, double, unsigned long&)
+ge::world::WorldPartition::refreshDesired()
+ge::world::WorldPartition::releaseCell(ge::world::WorldCell&)
+ge::world::WorldPartition::requestCell(ge::world::CellCoord const&)
+ge::world::WorldPartition::residentCellCount() const
+ge::world::WorldPartition::setFocus(ge::world::StreamingFocus const&)
+ge::world::WorldPartition::setSource(std::shared_ptr<ge::world::IWorldCellSource>)
+ge::world::WorldPartition::stats() const
+ge::world::WorldPartition::unloadExcess(double, double)
+ge::world::WorldPartition::update(double)
+ge::world::WorldPartition::updateStats(double)
+ge::world::WorldPartition::~WorldPartition()
+ge::world::applyTerrainBrush(ge::world::TerrainData&, ge::world::TerrainBrush const&)
+ge::world::atmosphereSkyRadiance(ge::world::AtmosphereParameters const&, glm::vec<3, float, (glm::qualifier)0> const&, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::world::atmosphereSunTransmittance(ge::world::AtmosphereParameters const&, glm::vec<3, float, (glm::qualifier)0> const&)
+ge::world::buildTerrainPatchMesh(ge::world::TerrainData const&, ge::world::TerrainLodConfig const&, ge::world::TerrainPatch const&)
+ge::world::cellCenter(ge::world::CellCoord const&, double)
+ge::world::cellFileName[abi:cxx11](ge::world::CellCoord const&)
+ge::world::cellFromWorld(glm::vec<3, double, (glm::qualifier)0> const&, double)
+ge::world::cellInstanceKey(ge::world::CellCoord const&)
+ge::world::cellStateName(ge::world::CellState)
+ge::world::cloudCoverageAt(ge::world::CloudLayer const&, float, float, float)
+ge::world::computeSunPosition(float, float, int)
+ge::world::createTerrainPhysics(ge::physics::PhysicsWorld const&, ge::world::TerrainData const&, ge::physics::ObjectLayer)
+ge::world::deserializeHlod(std::span<unsigned char const, 18446744073709551615ul>, std::vector<ge::world::HlodCluster, std::allocator<ge::world::HlodCluster> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::world::makeDriveThroughPath(glm::vec<3, double, (glm::qualifier)0> const&, float, float)
+ge::world::makeFlyThroughPath(glm::vec<3, double, (glm::qualifier)0> const&, float, float, float)
+ge::world::rebaseSceneRoots(ge::Scene&, glm::vec<3, double, (glm::qualifier)0> const&)
+ge::world::rebaseWorld(ge::Scene&, ge::physics::PhysicsWorld&, ge::world::WorldOrigin&, glm::vec<3, double, (glm::qualifier)0> const&, ge::Camera*)
+ge::world::selectHlodRepresentation(ge::world::HlodCluster const&, glm::vec<3, double, (glm::qualifier)0> const&)
+ge::world::selectTerrainLodPatches(ge::world::TerrainData const&, ge::world::TerrainLodConfig const&, glm::vec<3, double, (glm::qualifier)0> const&, glm::mat<4, 4, float, (glm::qualifier)0> const&, unsigned int)
+ge::world::serializeHlod(std::vector<ge::world::HlodCluster, std::allocator<ge::world::HlodCluster> > const&)
+ge::world::simulationTierName(ge::world::SimulationTier)
+ge::world::terrainCollisionHeights(ge::world::TerrainData const&)
+ge::world::updateTerrainPhysics(ge::physics::PhysicsWorld const&, unsigned int, ge::world::TerrainData const&)
+ge::world::writeCaptureReport(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::world::CaptureResult const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+ge::writeFileAtomically(std::filesystem::__cxx11::path const&, std::basic_string_view<char, std::char_traits<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)

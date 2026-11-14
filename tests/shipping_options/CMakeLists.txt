@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+project(ShippingOptions LANGUAGES C CXX)
+include(../../cmake/Shipping.cmake)
+add_executable(profile_probe main.cpp)
+gameengine_shipping_target(profile_probe)

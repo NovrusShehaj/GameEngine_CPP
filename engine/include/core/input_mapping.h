@@ -272,6 +272,17 @@ public:
     std::vector<std::string> actionNames() const;
     std::vector<std::string> axisNames() const;
 
+    // --- Rebinding (M8-04 settings screen) -----------------------------------
+    enum class BindingSlot : std::uint8_t { Action, AxisPositive, AxisNegative };
+    // Replaces the keyboard and mouse sources of one action (or one direction
+    // of a combined axis) in every context with `source`, keeps its gamepad
+    // sources, and removes `source` from every other binding, so one key never
+    // drives two controls. False (nothing changed) if the target has no binding
+    // or `source` is not a key or mouse button.
+    bool rebindKeyboardMouse(std::string_view name, BindingSlot slot, const InputSource& source);
+    // The target's current keyboard and mouse sources, for display.
+    std::vector<InputSource> keyboardMouseSources(std::string_view name, BindingSlot slot) const;
+
     // --- Serialization (a settings file) -----------------------------------
     // A compact text form: one line per binding. Round-trips exactly, which is
     // what makes a rebind survive a restart.
@@ -280,6 +291,9 @@ public:
 
     // Human-readable name for a source ("Space", "Mouse0", "PadA").
     static std::string sourceName(const InputSource& source);
+    // What a settings screen shows a player: "W", "Space", "Left Ctrl",
+    // "Mouse left", "F3" (M8-04). Not parseable; use sourceName for files.
+    static std::string displayName(const InputSource& source);
     // Parses the name produced by sourceName. Returns an invalid source on
     // failure.
     static InputSource sourceFromName(std::string_view name);

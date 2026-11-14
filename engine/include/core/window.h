@@ -58,6 +58,8 @@ public:
 
     bool shouldClose() const;
     void requestClose();
+    // Replaces the window title (UTF-8), e.g. to show a score.
+    void setTitle(const std::string& title);
 
     void setEventCallback(EventCallbackFn callback);
 
