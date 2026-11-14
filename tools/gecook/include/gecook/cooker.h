@@ -21,6 +21,8 @@ namespace ge::cook
 struct CookOptions {
     std::filesystem::path sourceRoot;
     std::filesystem::path outputCacheRoot;
+    std::filesystem::path
+        outputPakPath;             // Optional `.gepak` archive built from cooked output (M4-03)
     std::string targetAssetFilter; // Empty = all assets; else logical path or GUID string
     bool forceRebuild = false;
     bool writeMissingMetaSidecars = true;
@@ -52,6 +54,7 @@ struct CookSummary {
     std::size_t cookedAssets = 0;
     std::size_t staleAssets = 0; // Populated in `checkOnly` mode
     std::size_t verifiedAssets = 0;
+    std::size_t packedAssets = 0;
     std::vector<CookedAssetReport> reports;
     std::vector<std::string> errors;
 };

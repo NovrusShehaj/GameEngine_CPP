@@ -1,6 +1,6 @@
 // tests/asset_tests.cpp (M1-12, M3-01..M3-03)
+#include "assets/asset_system.h"
 #include "core/asset_path.h"
-#include "resources/asset_manager.h"
 #include "rhi/rhi_device.h"
 #include "testing_framework.h"
 
@@ -70,57 +70,64 @@ struct ScratchRoot {
 
 } // namespace
 
-TEST_CASE("texture load failure is deterministic nullptr")
+TEST_CASE("texture load failure produces failed handle and zero resident count")
 {
     auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets(*device);
-    auto missing = assets.loadTexture("no/such/file.tga");
-    CHECK(missing == nullptr);
-    CHECK(assets.cachedTextureCount() == 0);
+    assets::AssetSystem sys(*device);
+    auto missing = sys.loadTexture("no/such/file.tga");
+    CHECK(!missing);
+    CHECK(missing.isFailed());
+    CHECK(sys.residentTextureCount() == 0);
 }
 
-TEST_CASE("texture loads, caches, and shares instances")
+TEST_CASE("texture loads, reference-counts handles, and shares underlying GPU instance")
 {
     auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets(*device);
+    assets::AssetSystem sys(*device);
     const std::string path = "test_texture.tga";
     CHECK(writeTGA(path, 4, 4));
 
-    auto first = assets.loadTexture(path);
-    CHECK(first != nullptr);
-    CHECK(assets.cachedTextureCount() == 1);
+    auto first = sys.loadTexture(path);
+    CHECK(static_cast<bool>(first));
+    CHECK(first.refCount() == 1u);
+    CHECK(sys.residentTextureCount() == 1u);
 
-    auto second = assets.loadTexture(path);
+    auto second = sys.loadTexture(path);
     CHECK(second == first);
-    CHECK(assets.cachedTextureCount() == 1);
+    CHECK(second.get() == first.get());
+    CHECK(first.refCount() == 2u);
+    CHECK(sys.residentTextureCount() == 1u);
 }
 
-TEST_CASE("collectExpired drops unreferenced cache entries")
+TEST_CASE("collectGarbage evicts zero-ref asset handles deterministically")
 {
     auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets(*device);
+    assets::AssetSystem sys(*device);
     const std::string path = "test_texture_expire.tga";
     CHECK(writeTGA(path, 2, 2));
 
     {
-        auto texture = assets.loadTexture(path);
-        CHECK(assets.cachedTextureCount() == 1);
-        assets.collectExpired();
-        CHECK(assets.cachedTextureCount() == 1);
+        auto texture = sys.loadTexture(path);
+        CHECK(static_cast<bool>(texture));
+        CHECK(texture.refCount() == 1u);
+        CHECK(sys.residentTextureCount() == 1u);
+        CHECK(sys.collectGarbage() == 0u);
+        CHECK(sys.residentTextureCount() == 1u);
     }
-    assets.collectExpired();
-    CHECK(assets.cachedTextureCount() == 0);
+    CHECK(sys.collectGarbage() == 1u);
+    CHECK(sys.residentTextureCount() == 0u);
 }
 
-TEST_CASE("shader load failure is deterministic nullptr")
+TEST_CASE("shader load failure produces failed handle and zero resident count")
 {
     auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets(*device);
-    auto missing = assets.loadShader("no/vert.glsl", "no/frag.glsl");
-    CHECK(missing == nullptr);
-    CHECK(assets.cachedShaderCount() == 0);
+    assets::AssetSystem sys(*device);
+    auto missing = sys.loadShader("no/vert.glsl", "no/frag.glsl");
+    CHECK(!missing);
+    CHECK(missing.isFailed());
+    CHECK(sys.residentShaderCount() == 0u);
 }

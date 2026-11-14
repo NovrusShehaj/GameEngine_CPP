@@ -82,6 +82,8 @@ set(GAMEENGINE_PUBLIC_HEADERS
     assets/asset_meta.h
     assets/asset_database.h
     assets/cooked_formats.h
+    assets/pak_archive.h
+    assets/asset_system.h
     core/application.h
     core/Camera.h
     core/clock.h
@@ -119,8 +121,7 @@ set(GAMEENGINE_PUBLIC_HEADERS
     render/debug_draw.h
     render/screenshot.h
     render/imgui_layer.h
-    resources/tga_decoder.h
-    resources/asset_manager.h)
+    resources/tga_decoder.h)
 
 foreach(header IN LISTS GAMEENGINE_PUBLIC_HEADERS)
     get_filename_component(header_dir "${header}" DIRECTORY)

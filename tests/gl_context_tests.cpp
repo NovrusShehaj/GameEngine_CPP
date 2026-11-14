@@ -5,12 +5,14 @@
 #include "gl_context_support.h"
 
 #include "render/mesh.h"
+#include "render/scene_renderer.h"
 #include "render/shader_system.h"
 
+#include "assets/asset_system.h"
 #include "gecook/cooker.h"
-#include "resources/asset_manager.h"
 #include <glm/glm.hpp>
 
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -223,7 +225,7 @@ TEST_CASE(
                "f 1/1 2/2 3/3 4/4\n";
     }
     {
-        std::vector<std::uint8_t> tga(18u + 4u * 4u * 4u, 0u);
+        std::vector<std::uint8_t> tga(std::size_t{18 + 64}, 0u);
         tga[2] = 2u;
         tga[12] = 4u;
         tga[14] = 4u;
@@ -252,6 +254,10 @@ TEST_CASE(
              "out vec4 FragColor;\n"
              "void main() { FragColor = texture(uTex, vUV); }\n";
     }
+    {
+        std::ofstream m(src / "quad.mat", std::ios::binary);
+        m << "name = QuadMat\nbase_color_texture = green.tga\n";
+    }
 
     cook::CookOptions opts{};
     opts.sourceRoot = src;
@@ -259,16 +265,21 @@ TEST_CASE(
     const cook::CookSummary sum = cook::AssetCooker::execute(opts);
     CHECK(sum.success);
 
-    AssetManager mgr(dev);
-    CHECK(mgr.setCookCacheRoot(cache));
-    auto mesh = mgr.loadCookedMesh("quad.obj");
-    auto tex = mgr.loadTexture("green.tga");
-    auto shd = mgr.loadCookedShader("cooked_quad.vert");
+    JobSystem jobs(2);
+    assets::AssetSystem sys(dev, &jobs);
+    CHECK(sys.setCookCacheRoot(cache));
+    auto meshH = sys.loadMesh("quad.obj");
+    auto texH = sys.loadTexture("green.tga");
+    auto matH = sys.loadMaterial("quad.mat");
+    auto shdH = sys.loadShader("cooked_quad.vert");
+    auto mesh = meshH.get();
+    auto mat = matH.get();
+    auto shd = shdH.get();
     CHECK(mesh != nullptr);
-    CHECK(tex != nullptr);
+    CHECK(mat != nullptr);
     CHECK(shd != nullptr);
 
-    if (mesh && tex && shd) {
+    if (mesh && mat && mat->baseColorTexture && shd) {
         auto target = makeOffscreenTarget(dev, 64, 64);
         rhi::SamplerDesc sd{};
         auto sampler = dev.createSampler(sd);
@@ -281,26 +292,162 @@ TEST_CASE(
         pd.raster.cullMode = rhi::CullMode::None;
         auto pipe = dev.createGraphicsPipeline(pd);
 
-        auto& cmd = dev.immediateCommandList();
-        rhi::RenderPassClearDesc rp{};
-        rp.framebuffer = target.get();
-        rp.width = 64;
-        rp.height = 64;
-        rp.clearColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-        cmd.beginRenderPass(rp);
-        cmd.bindPipeline(pipe.get());
-        cmd.bindTexture(0, tex.get(), sampler.get());
-        cmd.bindVertexBuffer(0, mesh->lod(0).vertexBuffer.get(), 0, sizeof(render::Vertex));
-        cmd.bindIndexBuffer(mesh->lod(0).indexBuffer.get());
-        cmd.drawIndexed(mesh->lod(0).indexCount, 1);
-        cmd.endRenderPass();
+        auto drawWithMatTex = [&]() {
+            auto& cmd = dev.immediateCommandList();
+            rhi::RenderPassClearDesc rp{};
+            rp.framebuffer = target.get();
+            rp.width = 64;
+            rp.height = 64;
+            rp.clearColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+            cmd.beginRenderPass(rp);
+            cmd.bindPipeline(pipe.get());
+            cmd.bindTexture(0, mat->baseColorTexture.get(), sampler.get());
+            cmd.bindVertexBuffer(0, mesh->lod(0).vertexBuffer.get(), 0, sizeof(render::Vertex));
+            cmd.bindIndexBuffer(mesh->lod(0).indexBuffer.get());
+            cmd.drawIndexed(mesh->lod(0).indexCount, 1);
+            cmd.endRenderPass();
+            return target->readPixelsRGBA8(0);
+        };
 
-        const auto px = target->readPixelsRGBA8(0);
+        const auto pxBefore = drawWithMatTex();
         const std::size_t mid = (std::size_t{32} * 64u + 32u) * 4u;
-        CHECK(px[mid + 1] > 180u);
-        CHECK(px[mid + 0] < 80u);
+        CHECK(pxBefore[mid + 1] > 180u); // Green
+        CHECK(pxBefore[mid + 2] < 80u);
+
+        // M4-03 Live Hot Reload: edit texture to bright Blue, recook, pollHotReload, re-render!
+        const auto reloadT0 = std::chrono::steady_clock::now();
+        {
+            std::vector<std::uint8_t> blueTga(std::size_t{18 + 64}, 0u);
+            blueTga[2] = 2u;
+            blueTga[12] = 4u;
+            blueTga[14] = 4u;
+            blueTga[16] = 32u;
+            for (std::size_t i = 0; i < 16u; ++i) {
+                blueTga[18u + i * 4u + 0u] = 235u; // B
+                blueTga[18u + i * 4u + 1u] = 35u;  // G
+                blueTga[18u + i * 4u + 2u] = 25u;  // R
+                blueTga[18u + i * 4u + 3u] = 255u; // A
+            }
+            std::ofstream f(src / "green.tga", std::ios::binary | std::ios::trunc);
+            f.write(reinterpret_cast<const char*>(blueTga.data()),
+                    static_cast<std::streamsize>(blueTga.size()));
+        }
+        CHECK(cook::AssetCooker::execute(opts).success);
+        CHECK(sys.pollHotReload() >= 1u);
+        const double reloadSecs =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - reloadT0).count();
+        CHECK(reloadSecs < 2.0);
+        CHECK(texH.revision() >= 2u);
+
+        const auto pxAfter = drawWithMatTex();
+        CHECK(pxAfter[mid + 2] > 180u); // Blue on the existing Material without rebuilding!
+        CHECK(pxAfter[mid + 1] < 80u);
     }
 
     CHECK(dev.debugErrorCount() == 0);
     std::filesystem::remove_all(root, ec);
+}
+
+TEST_CASE("cold load of cooked Khronos Sponza from .gepak archive completes in < 3 s and renders "
+          "cleanly (M4-03)")
+{
+#ifdef GE_SOURCE_ROOT_DIR
+    const std::filesystem::path sponzaSrcDir =
+        std::filesystem::path(GE_SOURCE_ROOT_DIR) / "assets/sponza";
+    const std::filesystem::path sponzaGltf = sponzaSrcDir / "Sponza.gltf";
+    std::error_code ec;
+    if (!std::filesystem::exists(sponzaGltf, ec)) {
+        return;
+    }
+
+    rhi::IDevice& dev = ge_test::device();
+    dev.resetDebugErrorCount();
+
+    const std::filesystem::path scratch =
+        std::filesystem::temp_directory_path() / "ge_m403_sponza_pak";
+    const std::filesystem::path cacheDir = scratch / "cache";
+    const std::filesystem::path pakPath = scratch / "sponza.gepak";
+    std::filesystem::remove_all(scratch, ec);
+
+    // Offline cook Sponza.gltf -> cook cache + sponza.gepak (without writing .meta into repo)
+    cook::CookOptions cookOpts{};
+    cookOpts.sourceRoot = sponzaSrcDir;
+    cookOpts.outputCacheRoot = cacheDir;
+    cookOpts.outputPakPath = pakPath;
+    cookOpts.targetAssetFilter = "Sponza.gltf";
+    cookOpts.writeMissingMetaSidecars = false;
+    const cook::CookSummary cookRes = cook::AssetCooker::execute(cookOpts);
+    CHECK(cookRes.success);
+    CHECK(std::filesystem::exists(pakPath, ec));
+
+    // Remove loose cache directory so runtime proves 100% cold load strictly from `.gepak`!
+    std::filesystem::remove_all(cacheDir, ec);
+
+    JobSystem jobs(4);
+    const auto coldStart = std::chrono::steady_clock::now();
+
+    assets::AssetSystem runtimeSys(dev, &jobs);
+    CHECK(runtimeSys.mountPak(pakPath));
+    auto sponzaHandle = runtimeSys.requestSceneAsync("Sponza.gltf");
+    runtimeSys.waitForAllAsyncLoads();
+    CHECK(sponzaHandle.isReady());
+    CHECK(runtimeSys.workerCpuDecodeCount() >= 1u);
+    CHECK(runtimeSys.mainThreadGpuFinalizeCount() >= 1u);
+
+    ECSManager ecs;
+    Scene scene(ecs);
+    auto sponzaAsset = sponzaHandle.get();
+    CHECK(sponzaAsset != nullptr);
+    if (sponzaAsset) {
+        sponzaAsset->instantiateInto(scene);
+    }
+
+    const double coldLoadSeconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - coldStart).count();
+    std::printf("  Sponza .gepak cold load + GPU upload + instantiate: %.3f s\n", coldLoadSeconds);
+#if defined(__SANITIZE_ADDRESS__)
+    constexpr double kMaxColdLoadSeconds = 12.0;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+    constexpr double kMaxColdLoadSeconds = 12.0;
+#else
+    constexpr double kMaxColdLoadSeconds = 3.0;
+#endif
+#else
+    constexpr double kMaxColdLoadSeconds = 3.0;
+#endif
+    CHECK(coldLoadSeconds < kMaxColdLoadSeconds);
+
+    if (sponzaAsset) {
+        const Entity sun = scene.createEntity("PakSun");
+        render::LightComponent lc{};
+        lc.type = render::LightType::Directional;
+        lc.direction = glm::normalize(glm::vec3(-0.25f, -0.92f, -0.2f));
+        lc.intensity = 4.5f;
+        lc.castsShadows = false;
+        ecs.addComponent<render::LightComponent>(sun, lc);
+
+        scene.camera().setPosition(glm::dvec3(-9.5, 1.8, -0.3));
+        scene.camera().setTarget(glm::dvec3(6.0, 2.5, -0.3));
+        scene.camera().setViewportSize(160, 120);
+
+        render::SceneRendererConfig rcfg{};
+        rcfg.width = 160;
+        rcfg.height = 120;
+        rcfg.msaaSamples = 1;
+        rcfg.post.enableSsao = false;
+        rcfg.post.enableBloom = false;
+        render::SceneRenderer renderer(dev, jobs, rcfg);
+
+        auto target = makeOffscreenTarget(dev, 160, 120);
+        render::RenderWorldExtractor ext;
+        render::RenderWorld rw;
+        ext.extract(scene, rw);
+        renderer.renderFrame(rw, target.get());
+        CHECK(renderer.lastFrameStats().totalTriangles == 262267u);
+    }
+
+    CHECK(dev.debugErrorCount() == 0);
+    std::filesystem::remove_all(scratch, ec);
+#endif
 }

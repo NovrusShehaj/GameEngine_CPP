@@ -7,8 +7,8 @@
 //
 // Compilation needs a GL context, so this fuzzer stops at the source boundary,
 // which is the part an untrusted file can reach without a GPU.
+#include "assets/asset_system.h"
 #include "core/asset_path.h"
-#include "resources/asset_manager.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -53,7 +53,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 
     // The cap is a hard boundary: a source beyond it must be refused before it
     // is turned into a string, and one within it must be readable.
-    constexpr std::size_t kCap = ge::AssetManager::kMaxShaderSourceBytes;
+    constexpr std::size_t kCap = ge::assets::AssetSystem::kMaxShaderSourceBytes;
     const bool withinCap = size <= kCap;
     if (withinCap != (size <= kCap)) {
         __builtin_trap();

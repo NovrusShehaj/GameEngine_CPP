@@ -1,6 +1,6 @@
 // tests/asset_policy_tests.cpp (M1-12, M3-01)
+#include "assets/asset_system.h"
 #include "core/asset_path.h"
-#include "resources/asset_manager.h"
 #include "rhi/rhi_device.h"
 #include "testing_framework.h"
 
@@ -101,85 +101,89 @@ TEST_CASE("an oversized shader file is refused (M1-12)")
 {
     auto device = rhi::createMockDevice();
     TempRoot root;
-    AssetManager assets(*device);
+    assets::AssetSystem sys(*device);
 
-    const std::string huge(AssetManager::kMaxShaderSourceBytes + 1, 'x');
+    const std::string huge(assets::AssetSystem::kMaxShaderSourceBytes + 1, 'x');
     CHECK(writeFile(root.path / "huge.vert", huge));
     CHECK(writeFile(root.path / "small.frag", "void main(){}"));
 
-    auto shader = assets.loadShader("huge.vert", "small.frag");
-    CHECK(shader == nullptr);
-    CHECK(assets.cachedShaderCount() == 0);
+    auto shader = sys.loadShader("huge.vert", "small.frag");
+    CHECK(!shader);
+    CHECK(shader.isFailed());
+    CHECK(sys.residentShaderCount() == 0);
 }
 
 TEST_CASE("a TGA header that overstates its size is refused (M1-12)")
 {
     auto device = rhi::createMockDevice();
     TempRoot root;
-    AssetManager assets(*device);
+    assets::AssetSystem sys(*device);
 
     CHECK(writeFile(root.path / "lying.tga", makeTGA(64, 64, 16)));
-    auto texture = assets.loadTexture("lying.tga");
-    CHECK(texture == nullptr);
-    CHECK(assets.cachedTextureCount() == 0);
+    auto texture = sys.loadTexture("lying.tga");
+    CHECK(!texture);
+    CHECK(sys.residentTextureCount() == 0);
 }
 
 TEST_CASE("a truncated TGA header is refused (M1-12)")
 {
     auto device = rhi::createMockDevice();
     TempRoot root;
-    AssetManager assets(*device);
+    assets::AssetSystem sys(*device);
     CHECK(writeFile(root.path / "short.tga", std::string(4, '\0')));
-    CHECK(assets.loadTexture("short.tga") == nullptr);
+    CHECK(!sys.loadTexture("short.tga"));
 }
 
 TEST_CASE("a TGA with an unsupported type is refused (M1-12)")
 {
     auto device = rhi::createMockDevice();
     TempRoot root;
-    AssetManager assets(*device);
+    assets::AssetSystem sys(*device);
 
     std::string tga = makeTGA(2, 2, 16);
     tga[2] = 10;
     CHECK(writeFile(root.path / "rle.tga", tga));
-    CHECK(assets.loadTexture("rle.tga") == nullptr);
+    CHECK(!sys.loadTexture("rle.tga"));
 }
 
-TEST_CASE("expired entries do not consume the cache budget (M1-12)")
+TEST_CASE("zero-ref entries do not block new loads under cache budget (M1-12, M4-03)")
 {
     auto device = rhi::createMockDevice();
     TempRoot root;
-    AssetManager assets(*device);
+    assets::AssetSystem sys(*device);
     CHECK(writeFile(root.path / "ok.tga", makeTGA(2, 2, 16)));
+    CHECK(writeFile(root.path / "ok2.tga", makeTGA(2, 2, 16)));
 
     {
-        auto first = assets.loadTexture("ok.tga");
-        CHECK(first != nullptr);
-        CHECK(assets.cachedTextureCount() == 1);
+        auto first = sys.loadTexture("ok.tga");
+        CHECK(static_cast<bool>(first));
+        CHECK(sys.residentTextureCount() == 1);
     }
 
-    CHECK(assets.cachedTextureCount() == 1);
-    auto second = assets.loadTexture("ok.tga");
-    CHECK(second != nullptr);
-    CHECK(assets.cachedTextureCount() == 1);
+    sys.collectGarbage();
+    CHECK(sys.residentTextureCount() == 0);
+    auto second = sys.loadTexture("ok2.tga");
+    CHECK(static_cast<bool>(second));
+    CHECK(sys.residentTextureCount() == 1);
 }
 
-TEST_CASE("a valid TGA loads as sRGB with mipmaps and caches (M1-12, M3-03)")
+TEST_CASE("a valid TGA loads as sRGB with mipmaps and caches (M1-12, M3-03, M4-03)")
 {
     auto device = rhi::createMockDevice();
     TempRoot root;
-    AssetManager assets(*device);
+    assets::AssetSystem sys(*device);
     CHECK(writeFile(root.path / "good.tga", makeTGA(4, 4, 64)));
 
-    auto first = assets.loadTexture("good.tga");
-    CHECK(first != nullptr);
-    if (first != nullptr) {
-        CHECK(first->width() == 4);
-        CHECK(first->height() == 4);
-        CHECK(first->format() == rhi::TextureFormat::SRGB8_ALPHA8);
-        CHECK(first->desc().mipLevels == 3);
+    auto first = sys.loadTexture("good.tga");
+    CHECK(static_cast<bool>(first));
+    if (auto tex = first.get()) {
+        CHECK(tex->width() == 4);
+        CHECK(tex->height() == 4);
+        CHECK(tex->format() == rhi::TextureFormat::SRGB8_ALPHA8);
+        CHECK(tex->desc().mipLevels == 3);
     }
 
-    auto second = assets.loadTexture("good.tga");
+    auto second = sys.loadTexture("good.tga");
     CHECK(second == first);
+    CHECK(second.get() == first.get());
 }

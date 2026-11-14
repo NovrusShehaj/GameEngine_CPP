@@ -8,6 +8,7 @@
 //  - Split-Sum IBL skybox, SSAO, Karis HDR Bloom, ACES ToneMap, SMAA/TAA, Fog
 //  - DebugDraw world axes/grid + Dear ImGui CPU/GPU frame stats & live controls
 //  - F5 hot-reloads shaders; F12 saves a PNG screenshot; Escape exits cleanly
+#include "assets/asset_system.h"
 #include "core/Scene.h"
 #include "core/application.h"
 #include "core/input.h"
@@ -17,7 +18,6 @@
 #include "render/ktx_loader.h"
 #include "render/scene_renderer.h"
 #include "render/screenshot.h"
-#include "resources/asset_manager.h"
 
 #include <glm/glm.hpp>
 
@@ -83,7 +83,7 @@ public:
         m_renderer = std::make_unique<ge::render::SceneRenderer>(rhiDevice(), jobSystem(), rcfg);
         m_imgui =
             std::make_unique<ge::render::ImGuiLayer>(rhiDevice(), m_renderer->shaders(), &window());
-        m_assets = std::make_unique<ge::AssetManager>(rhiDevice());
+        m_assets = std::make_unique<ge::assets::AssetSystem>(rhiDevice(), &jobSystem());
 
         buildScene();
     }
@@ -126,6 +126,7 @@ protected:
             return;
         }
 
+        m_assets->processMainThreadQueue(4);
         m_extractor.extract(m_scene, m_renderWorld);
 
         if (m_showDebugGizmos) {
@@ -150,6 +151,7 @@ protected:
         m_imgui->endFrameAndRender(rhiDevice().immediateCommandList(), nullptr, fbW, fbH);
 
         if (reloadShaders || m_pendingReload) {
+            m_assets->pollHotReload();
             m_renderer->shaders().reloadModified();
             m_pendingReload = false;
         }
@@ -285,7 +287,7 @@ private:
 
     std::unique_ptr<ge::render::SceneRenderer> m_renderer;
     std::unique_ptr<ge::render::ImGuiLayer> m_imgui;
-    std::unique_ptr<ge::AssetManager> m_assets;
+    std::unique_ptr<ge::assets::AssetSystem> m_assets;
     ge::render::RenderWorldExtractor m_extractor;
     ge::render::RenderWorld m_renderWorld;
 

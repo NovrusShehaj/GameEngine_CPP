@@ -31,7 +31,10 @@ if(NOT GAMEENGINE_HEADLESS)
     list(APPEND GE_CPU_TEST_SOURCES ${GE_RENDER_CPU_TEST_SOURCES})
 endif()
 if(TARGET GameEngine::gecook_lib)
-    list(APPEND GE_CPU_TEST_SOURCES m4_asset_pipeline_tests.cpp)
+    list(APPEND GE_CPU_TEST_SOURCES
+        m4_asset_pipeline_tests.cpp
+        m4_runtime_asset_system_tests.cpp
+    )
 endif()
 
 add_executable(engine_tests ${GE_CPU_TEST_SOURCES})
@@ -77,7 +80,7 @@ if(NOT GAMEENGINE_HEADLESS)
     add_test(NAME gl_context_tests COMMAND gl_context_tests)
     set_tests_properties(gl_context_tests PROPERTIES
         LABELS "gl"
-        TIMEOUT 240
+        TIMEOUT 360
         SKIP_RETURN_CODE 77)
 
     # Standalone 1080p Sponza + 10k-instance benchmark & KHR_debug soak runner.

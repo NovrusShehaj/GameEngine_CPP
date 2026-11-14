@@ -1,0 +1,438 @@
+// engine/include/assets/asset_system.h
+// M4-03 Runtime Asset System (replaces legacy `ge::AssetManager`):
+//  - Typed, reference-counted `AssetHandle<T>` with deterministic zero-ref eviction
+//  - Asynchronous CPU file/pak I/O, SHA-256 verification, and binary deserialization
+//    on `ge::JobSystem` worker threads
+//  - Main-thread GPU finalization queue (`processMainThreadQueue`) so `ge::rhi`
+//    is never touched from background worker threads
+//  - Live hot reload from the cook cache (`pollHotReload`) with in-place shader &
+//    material/texture propagation and revision tracking
+//  - Layered mount resolution: Loose `CookCache` -> Mounted `.gepak` archives -> `AssetRoot`
+#pragma once
+
+#include "assets/asset_database.h"
+#include "assets/asset_guid.h"
+#include "assets/cooked_formats.h"
+#include "assets/pak_archive.h"
+#include "core/job_system.h"
+#include "rhi/rhi_device.h"
+
+#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
+#include "render/gltf_importer.h"
+#include "render/ktx_loader.h"
+#include "render/material.h"
+#include "render/mesh.h"
+#include "render/shader_system.h"
+#endif
+
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+namespace ge::assets
+{
+
+enum class AssetState : std::uint8_t {
+    Unloaded = 0,
+    Queued = 1,
+    LoadingCpu = 2,
+    PendingGpu = 3,
+    Ready = 4,
+    Failed = 5,
+};
+
+namespace detail
+{
+
+template <typename T>
+struct AssetControlBlock {
+    AssetGuid guid{};
+    std::string logicalPath;
+    std::string cacheKey;
+
+    std::atomic<std::uint32_t> handleRefCount{0};
+    std::atomic<AssetState> state{AssetState::Unloaded};
+    std::atomic<std::uint64_t> revision{0};
+
+    mutable std::mutex mutex;
+    std::shared_ptr<T> resource;
+    std::string errorMessage;
+
+    // Hot-reload tracking for cook-cache-backed entries
+    std::filesystem::path watchedCookedPath;
+    std::filesystem::file_time_type watchedWriteTime{};
+    Sha256Digest lastPayloadSha256{};
+    std::string permutationKey;
+    CookedMaterialData lastMaterialSpec{};
+};
+
+} // namespace detail
+
+template <typename T>
+class AssetHandle
+{
+public:
+    AssetHandle() noexcept = default;
+
+    explicit AssetHandle(std::shared_ptr<detail::AssetControlBlock<T>> block) noexcept
+        : m_block(std::move(block))
+    {
+        if (m_block) {
+            m_block->handleRefCount.fetch_add(1u, std::memory_order_acq_rel);
+        }
+    }
+
+    AssetHandle(const AssetHandle& other) noexcept : m_block(other.m_block)
+    {
+        if (m_block) {
+            m_block->handleRefCount.fetch_add(1u, std::memory_order_acq_rel);
+        }
+    }
+
+    AssetHandle& operator=(const AssetHandle& other) noexcept
+    {
+        if (this != &other) {
+            release();
+            m_block = other.m_block;
+            if (m_block) {
+                m_block->handleRefCount.fetch_add(1u, std::memory_order_acq_rel);
+            }
+        }
+        return *this;
+    }
+
+    AssetHandle(AssetHandle&& other) noexcept : m_block(std::move(other.m_block)) {}
+
+    AssetHandle& operator=(AssetHandle&& other) noexcept
+    {
+        if (this != &other) {
+            release();
+            m_block = std::move(other.m_block);
+        }
+        return *this;
+    }
+
+    ~AssetHandle() noexcept
+    {
+        release();
+    }
+
+    void reset() noexcept
+    {
+        release();
+    }
+
+    bool valid() const noexcept
+    {
+        return m_block != nullptr;
+    }
+
+    AssetState state() const noexcept
+    {
+        return m_block ? m_block->state.load(std::memory_order_acquire) : AssetState::Unloaded;
+    }
+
+    bool isReady() const noexcept
+    {
+        return state() == AssetState::Ready;
+    }
+
+    bool isFailed() const noexcept
+    {
+        return state() == AssetState::Failed;
+    }
+
+    bool isPending() const noexcept
+    {
+        const AssetState s = state();
+        return s == AssetState::Queued || s == AssetState::LoadingCpu ||
+               s == AssetState::PendingGpu;
+    }
+
+    std::uint32_t refCount() const noexcept
+    {
+        return m_block ? m_block->handleRefCount.load(std::memory_order_acquire) : 0u;
+    }
+
+    std::uint64_t revision() const noexcept
+    {
+        return m_block ? m_block->revision.load(std::memory_order_acquire) : 0u;
+    }
+
+    AssetGuid guid() const noexcept
+    {
+        return m_block ? m_block->guid : AssetGuid::nil();
+    }
+
+    const std::string& logicalPath() const noexcept
+    {
+        static const std::string kEmpty;
+        return m_block ? m_block->logicalPath : kEmpty;
+    }
+
+    std::string error() const
+    {
+        if (!m_block) {
+            return {};
+        }
+        std::lock_guard<std::mutex> lock(m_block->mutex);
+        return m_block->errorMessage;
+    }
+
+    std::shared_ptr<T> get() const noexcept
+    {
+        if (!m_block) {
+            return nullptr;
+        }
+        std::lock_guard<std::mutex> lock(m_block->mutex);
+        return m_block->resource;
+    }
+
+    explicit operator bool() const noexcept
+    {
+        return isReady() && get() != nullptr;
+    }
+
+    bool operator==(const AssetHandle& other) const noexcept
+    {
+        return m_block == other.m_block;
+    }
+    bool operator!=(const AssetHandle& other) const noexcept
+    {
+        return m_block != other.m_block;
+    }
+
+private:
+    void release() noexcept
+    {
+        if (m_block) {
+            m_block->handleRefCount.fetch_sub(1u, std::memory_order_acq_rel);
+            m_block.reset();
+        }
+    }
+
+    std::shared_ptr<detail::AssetControlBlock<T>> m_block;
+};
+
+using AudioHandle = AssetHandle<CookedAudioData>;
+
+#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
+using MeshHandle = AssetHandle<render::Mesh>;
+using TextureHandle = AssetHandle<rhi::ITexture>;
+using MaterialHandle = AssetHandle<render::Material>;
+using ShaderHandle = AssetHandle<render::ShaderVariant>;
+using SceneAssetHandle = AssetHandle<render::GltfSceneAsset>;
+#endif
+
+class AssetSystem
+{
+public:
+    static constexpr std::size_t kMaxResidentAssets = 4096;
+    static constexpr std::size_t kMaxShaderSourceBytes = std::size_t{1024} * 1024u;
+    static constexpr std::size_t kMaxTextureFileBytes =
+        static_cast<std::size_t>(4096) * 4096u * 4u + 64u;
+    static constexpr std::size_t kMaxCookedAssetBytes = std::size_t{512} * 1024u * 1024u;
+
+#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
+    explicit AssetSystem(rhi::IDevice& device, JobSystem* jobSystem = nullptr);
+#else
+    explicit AssetSystem(JobSystem* jobSystem = nullptr);
+#endif
+    ~AssetSystem();
+
+    AssetSystem(const AssetSystem&) = delete;
+    AssetSystem& operator=(const AssetSystem&) = delete;
+    AssetSystem(AssetSystem&&) = delete;
+    AssetSystem& operator=(AssetSystem&&) = delete;
+
+    // -----------------------------------------------------------------------
+    // Mount Points: Loose CookCache + `.gepak` Archives
+    // -----------------------------------------------------------------------
+    bool setCookCacheRoot(const std::filesystem::path& cookCacheRoot,
+                          std::string* outError = nullptr);
+
+    bool mountPak(const std::filesystem::path& pakPath, std::string* outError = nullptr);
+    bool mountPakMemory(std::span<const std::uint8_t> pakBytes, std::string* outError = nullptr);
+    void unmountAllPaks();
+    std::size_t mountedPakCount() const noexcept;
+
+    // -----------------------------------------------------------------------
+    // Main-Thread GPU Finalization & Synchronization
+    // -----------------------------------------------------------------------
+    // Executes pending main-thread GPU uploads produced by background worker
+    // threads (`maxFinalizations == 0` drains all currently ready items).
+    std::size_t processMainThreadQueue(std::size_t maxFinalizations = 0);
+    std::size_t pendingGpuFinalizationCount() const noexcept;
+
+    // Waits for all in-flight background CPU decode jobs and drains the main-thread
+    // GPU finalization queue.
+    void waitForAllAsyncLoads();
+
+    // Evicts all terminal (`Ready` / `Failed`) asset slots whose `AssetHandle`
+    // reference count has dropped to zero. Returns number of slots evicted.
+    std::size_t collectGarbage();
+
+    // Polls the mounted `CookCache` (and loose shader sources) for updated cooked
+    // artifacts, hot-reloading changed textures, shaders, materials, meshes, audio,
+    // and scenes in place and incrementing handle revisions.
+    std::size_t pollHotReload();
+
+    // -----------------------------------------------------------------------
+    // Audio Assets (available in both headless and full builds)
+    // -----------------------------------------------------------------------
+    AudioHandle requestAudioAsync(const AssetGuid& guid);
+    AudioHandle requestAudioAsync(const std::string& path);
+    AudioHandle loadAudio(const AssetGuid& guid);
+    AudioHandle loadAudio(const std::string& path);
+
+#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
+    // -----------------------------------------------------------------------
+    // Async Request API (CPU decode on JobSystem -> GPU upload on main thread)
+    // -----------------------------------------------------------------------
+    MeshHandle requestMeshAsync(const AssetGuid& guid);
+    MeshHandle requestMeshAsync(const std::string& path);
+
+    TextureHandle requestTextureAsync(const AssetGuid& guid);
+    TextureHandle requestTextureAsync(
+        const std::string& path,
+        render::TextureColorSpace colorSpace = render::TextureColorSpace::SrgbColor);
+
+    MaterialHandle requestMaterialAsync(const AssetGuid& guid);
+    MaterialHandle requestMaterialAsync(const std::string& path);
+
+    ShaderHandle requestShaderAsync(const AssetGuid& guid,
+                                    const render::ShaderPermutationSet& permutations = {});
+    ShaderHandle requestShaderAsync(const std::string& vertOrCookedPath,
+                                    const std::string& fragPath = {},
+                                    const render::ShaderPermutationSet& permutations = {});
+
+    SceneAssetHandle requestSceneAsync(const AssetGuid& guid);
+    SceneAssetHandle requestSceneAsync(const std::string& path,
+                                       const render::GltfImportOptions& options = {});
+
+    // -----------------------------------------------------------------------
+    // Synchronous Main-Thread Load API (returns Ready or Failed AssetHandle)
+    // -----------------------------------------------------------------------
+    MeshHandle loadMesh(const AssetGuid& guid);
+    MeshHandle loadMesh(const std::string& path);
+
+    TextureHandle loadTexture(const AssetGuid& guid);
+    TextureHandle
+    loadTexture(const std::string& path,
+                render::TextureColorSpace colorSpace = render::TextureColorSpace::SrgbColor);
+
+    MaterialHandle loadMaterial(const AssetGuid& guid);
+    MaterialHandle loadMaterial(const std::string& path);
+
+    ShaderHandle loadShader(const AssetGuid& guid,
+                            const render::ShaderPermutationSet& permutations = {});
+    ShaderHandle loadShader(const std::string& vertOrCookedPath, const std::string& fragPath = {},
+                            const render::ShaderPermutationSet& permutations = {});
+
+    SceneAssetHandle loadScene(const AssetGuid& guid);
+    SceneAssetHandle loadScene(const std::string& path,
+                               const render::GltfImportOptions& options = {});
+
+    render::ShaderSystem& shaderSystem() noexcept
+    {
+        return m_shaderSystem;
+    }
+#endif
+
+    // -----------------------------------------------------------------------
+    // Diagnostics & Telemetry Counters
+    // -----------------------------------------------------------------------
+    std::size_t residentAudioCount() const noexcept;
+#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
+    std::size_t residentMeshCount() const noexcept;
+    std::size_t residentTextureCount() const noexcept;
+    std::size_t residentMaterialCount() const noexcept;
+    std::size_t residentShaderCount() const noexcept;
+    std::size_t residentSceneCount() const noexcept;
+#endif
+
+    // Observability counters verifying worker-thread CPU decode vs main-thread GPU finalize
+    std::uint64_t workerCpuDecodeCount() const noexcept
+    {
+        return m_workerCpuDecodes.load(std::memory_order_acquire);
+    }
+    std::uint64_t mainThreadGpuFinalizeCount() const noexcept
+    {
+        return m_mainThreadGpuFinalizes.load(std::memory_order_acquire);
+    }
+
+private:
+    bool readCookedBytesByGuid(const AssetGuid& guid, AssetType expectedType,
+                               std::vector<std::uint8_t>& outBytes,
+                               std::filesystem::path* outWatchedFile, std::string* outLogicalPath,
+                               std::string* outError, bool* outAlreadyHashVerified = nullptr) const;
+
+    bool readCookedBytesByPath(const std::string& path, AssetType expectedType,
+                               std::vector<std::uint8_t>& outBytes, AssetGuid* outGuid,
+                               std::filesystem::path* outWatchedFile, std::string* outError,
+                               bool* outAlreadyHashVerified = nullptr) const;
+
+    void scheduleWorkerJob(std::function<void()> cpuJob);
+    void enqueueGpuFinalizer(std::function<void()> mainThreadGpuJob);
+    std::size_t collectGarbageLocked();
+
+#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
+    bool makeRoomLocked(std::size_t capacity);
+    void propagateReloadedTextureToMaterials(const AssetGuid& texGuid,
+                                             const std::shared_ptr<rhi::ITexture>& newTexture);
+
+    rhi::IDevice& m_device;
+    render::ShaderSystem m_shaderSystem;
+#endif
+
+    std::unique_ptr<JobSystem> m_ownedJobSystem;
+    JobSystem* m_jobSystem = nullptr;
+    std::thread::id m_mainThreadId;
+
+    mutable std::mutex m_mountMutex;
+    CookCache m_cookCache;
+    std::filesystem::file_time_type m_manifestLastWriteTime{};
+    std::vector<std::unique_ptr<PakArchive>> m_paks;
+
+    mutable std::mutex m_tableMutex;
+    std::unordered_map<std::string, std::shared_ptr<detail::AssetControlBlock<CookedAudioData>>>
+        m_audios;
+#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
+    std::unordered_map<std::string, std::shared_ptr<detail::AssetControlBlock<render::Mesh>>>
+        m_meshes;
+    std::unordered_map<std::string, std::shared_ptr<detail::AssetControlBlock<rhi::ITexture>>>
+        m_textures;
+    std::unordered_map<std::string, std::shared_ptr<detail::AssetControlBlock<render::Material>>>
+        m_materials;
+    std::unordered_map<std::string,
+                       std::shared_ptr<detail::AssetControlBlock<render::ShaderVariant>>>
+        m_shaders;
+    std::unordered_map<std::string,
+                       std::shared_ptr<detail::AssetControlBlock<render::GltfSceneAsset>>>
+        m_scenes;
+#endif
+
+    mutable std::mutex m_gpuQueueMutex;
+    std::deque<std::function<void()>> m_gpuFinalizeQueue;
+
+    std::mutex m_asyncWaitMutex;
+    std::condition_variable m_asyncDoneCv;
+    std::atomic<std::size_t> m_inFlightWorkerJobs{0};
+
+    std::atomic<std::uint64_t> m_workerCpuDecodes{0};
+    std::atomic<std::uint64_t> m_mainThreadGpuFinalizes{0};
+};
+
+} // namespace ge::assets

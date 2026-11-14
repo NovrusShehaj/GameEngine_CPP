@@ -29,6 +29,8 @@ set(GE_ASSETS_SOURCES
     src/assets/asset_meta.cpp
     src/assets/asset_database.cpp
     src/assets/cooked_formats.cpp
+    src/assets/pak_archive.cpp
+    src/assets/asset_system.cpp
     src/resources/tga_decoder.cpp
 )
 
@@ -58,7 +60,6 @@ set(GE_RENDER_SOURCES
     src/render/debug_draw.cpp
     src/render/screenshot.cpp
     src/render/imgui_layer.cpp
-    src/resources/asset_manager.cpp
 )
 
 # Meshoptimizer private OBJECT library (used in both headless and full builds)

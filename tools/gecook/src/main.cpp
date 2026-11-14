@@ -19,6 +19,7 @@ void printUsage()
         "Options:\n"
         "  --source <dir>     Source asset directory (with or without .meta sidecars)\n"
         "  --output <dir>     Cook cache output directory (manifest + cooked/ + blobs/)\n"
+        "  --pak <file.gepak> Also pack the cooked cache into a deterministic .gepak archive\n"
         "  --asset <id>       Cook only the given logical path or AssetGuid (and dependencies)\n"
         "  --force            Rebuild all matching assets even if up to date\n"
         "  --check            Check whether all assets are up to date (exits 2 if stale)\n"
@@ -44,6 +45,8 @@ int main(int argc, char** argv)
             opts.sourceRoot = argv[++i];
         } else if (std::strcmp(arg, "--output") == 0 && i + 1 < argc) {
             opts.outputCacheRoot = argv[++i];
+        } else if (std::strcmp(arg, "--pak") == 0 && i + 1 < argc) {
+            opts.outputPakPath = argv[++i];
         } else if (std::strcmp(arg, "--asset") == 0 && i + 1 < argc) {
             opts.targetAssetFilter = argv[++i];
         } else if (std::strcmp(arg, "--force") == 0) {

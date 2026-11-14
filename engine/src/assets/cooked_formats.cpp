@@ -4,6 +4,7 @@
 #include <meshoptimizer.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 
@@ -737,7 +738,8 @@ std::vector<std::uint8_t> packCookedBinaryEnvelope(AssetType type, std::uint32_t
 
 bool unpackCookedBinaryEnvelope(std::span<const std::uint8_t> fileBytes,
                                 CookedBinaryHeader& outHeader,
-                                std::span<const std::uint8_t>& outPayload, std::string* outError)
+                                std::span<const std::uint8_t>& outPayload, std::string* outError,
+                                bool verifyPayloadHash)
 {
     if (fileBytes.size() < kCookedBinaryHeaderSize) {
         if (outError != nullptr) {
@@ -788,12 +790,14 @@ bool unpackCookedBinaryEnvelope(std::span<const std::uint8_t> fileBytes,
     }
 
     outPayload = fileBytes.subspan(kCookedBinaryHeaderSize);
-    const Sha256Digest actualDigest = Sha256Hasher::hashBytes(outPayload);
-    if (actualDigest != outHeader.payloadSha256) {
-        if (outError != nullptr) {
-            *outError = "Cooked binary SHA-256 integrity check failed (corrupted payload)";
+    if (verifyPayloadHash) {
+        const Sha256Digest actualDigest = Sha256Hasher::hashBytes(outPayload);
+        if (actualDigest != outHeader.payloadSha256) {
+            if (outError != nullptr) {
+                *outError = "Cooked binary SHA-256 integrity check failed (corrupted payload)";
+            }
+            return false;
         }
-        return false;
     }
     return true;
 }
@@ -841,11 +845,11 @@ std::vector<std::uint8_t> CookedMeshData::serialize() const
 }
 
 bool CookedMeshData::deserialize(std::span<const std::uint8_t> fileBytes, CookedMeshData& outData,
-                                 std::string* outError)
+                                 std::string* outError, bool verifyPayloadHash)
 {
     CookedBinaryHeader hdr{};
     std::span<const std::uint8_t> payload{};
-    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError)) {
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
         return false;
     }
     if (hdr.assetType != AssetType::Mesh || hdr.schemaVersion != kCookedMeshSchemaVersion) {
@@ -910,21 +914,52 @@ bool CookedMeshData::deserialize(std::span<const std::uint8_t> fileBytes, Cooked
         }
 
         lod.vertices.resize(vCount);
-        for (std::uint32_t vi = 0; vi < vCount; ++vi) {
-            CookedVertex& v = lod.vertices[vi];
-            if (!r.readVec3(v.position) || !r.readVec3(v.normal) || !r.readVec4(v.tangent) ||
-                !r.readVec2(v.uv0)) {
+        static_assert(sizeof(CookedVertex) == 48, "CookedVertex must be 48 bytes");
+        if constexpr (std::endian::native == std::endian::little) {
+            if (!r.readBytes(lod.vertices.data(),
+                             static_cast<std::size_t>(vCount) * sizeof(CookedVertex))) {
                 return false;
             }
-        }
-
-        lod.indices.resize(iCount);
-        for (std::uint32_t ii = 0; ii < iCount; ++ii) {
-            if (!r.readU32(lod.indices[ii]) || lod.indices[ii] >= vCount) {
-                if (outError != nullptr) {
-                    *outError = "Out-of-bounds vertex index in CookedMeshLod";
+            for (std::uint32_t vi = 0; vi < vCount; ++vi) {
+                const CookedVertex& v = lod.vertices[vi];
+                if (!std::isfinite(v.position.x) || !std::isfinite(v.position.y) ||
+                    !std::isfinite(v.position.z) || !std::isfinite(v.normal.x) ||
+                    !std::isfinite(v.normal.y) || !std::isfinite(v.normal.z) ||
+                    !std::isfinite(v.tangent.x) || !std::isfinite(v.tangent.y) ||
+                    !std::isfinite(v.tangent.z) || !std::isfinite(v.tangent.w) ||
+                    !std::isfinite(v.uv0.x) || !std::isfinite(v.uv0.y)) {
+                    return false;
                 }
+            }
+            lod.indices.resize(iCount);
+            if (!r.readBytes(lod.indices.data(),
+                             static_cast<std::size_t>(iCount) * sizeof(std::uint32_t))) {
                 return false;
+            }
+            for (std::uint32_t ii = 0; ii < iCount; ++ii) {
+                if (lod.indices[ii] >= vCount) {
+                    if (outError != nullptr) {
+                        *outError = "Out-of-bounds vertex index in CookedMeshLod";
+                    }
+                    return false;
+                }
+            }
+        } else {
+            for (std::uint32_t vi = 0; vi < vCount; ++vi) {
+                CookedVertex& v = lod.vertices[vi];
+                if (!r.readVec3(v.position) || !r.readVec3(v.normal) || !r.readVec4(v.tangent) ||
+                    !r.readVec2(v.uv0)) {
+                    return false;
+                }
+            }
+            lod.indices.resize(iCount);
+            for (std::uint32_t ii = 0; ii < iCount; ++ii) {
+                if (!r.readU32(lod.indices[ii]) || lod.indices[ii] >= vCount) {
+                    if (outError != nullptr) {
+                        *outError = "Out-of-bounds vertex index in CookedMeshLod";
+                    }
+                    return false;
+                }
             }
         }
     }
@@ -1073,11 +1108,12 @@ std::vector<std::uint8_t> CookedTextureData::serialize() const
 }
 
 bool CookedTextureData::deserialize(std::span<const std::uint8_t> fileBytes,
-                                    CookedTextureData& outData, std::string* outError)
+                                    CookedTextureData& outData, std::string* outError,
+                                    bool verifyPayloadHash)
 {
     CookedBinaryHeader hdr{};
     std::span<const std::uint8_t> payload{};
-    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError)) {
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
         return false;
     }
     if (hdr.assetType != AssetType::Texture || hdr.schemaVersion != kCookedTextureSchemaVersion) {
@@ -1237,11 +1273,12 @@ std::vector<std::uint8_t> CookedMaterialData::serialize() const
 }
 
 bool CookedMaterialData::deserialize(std::span<const std::uint8_t> fileBytes,
-                                     CookedMaterialData& outData, std::string* outError)
+                                     CookedMaterialData& outData, std::string* outError,
+                                     bool verifyPayloadHash)
 {
     CookedBinaryHeader hdr{};
     std::span<const std::uint8_t> payload{};
-    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError)) {
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
         return false;
     }
     if (hdr.assetType != AssetType::Material || hdr.schemaVersion != kCookedMaterialSchemaVersion) {
@@ -1320,11 +1357,12 @@ std::vector<std::uint8_t> CookedShaderData::serialize() const
 }
 
 bool CookedShaderData::deserialize(std::span<const std::uint8_t> fileBytes,
-                                   CookedShaderData& outData, std::string* outError)
+                                   CookedShaderData& outData, std::string* outError,
+                                   bool verifyPayloadHash)
 {
     CookedBinaryHeader hdr{};
     std::span<const std::uint8_t> payload{};
-    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError)) {
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
         return false;
     }
     if (hdr.assetType != AssetType::Shader || hdr.schemaVersion != kCookedShaderSchemaVersion) {
@@ -1398,11 +1436,11 @@ std::vector<std::uint8_t> CookedAudioData::serialize() const
 }
 
 bool CookedAudioData::deserialize(std::span<const std::uint8_t> fileBytes, CookedAudioData& outData,
-                                  std::string* outError)
+                                  std::string* outError, bool verifyPayloadHash)
 {
     CookedBinaryHeader hdr{};
     std::span<const std::uint8_t> payload{};
-    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError)) {
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
         return false;
     }
     if (hdr.assetType != AssetType::Audio || hdr.schemaVersion != kCookedAudioSchemaVersion) {
@@ -1779,11 +1817,11 @@ std::vector<std::uint8_t> CookedSceneData::serialize() const
 }
 
 bool CookedSceneData::deserialize(std::span<const std::uint8_t> fileBytes, CookedSceneData& outData,
-                                  std::string* outError)
+                                  std::string* outError, bool verifyPayloadHash)
 {
     CookedBinaryHeader hdr{};
     std::span<const std::uint8_t> payload{};
-    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError)) {
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
         return false;
     }
     if (hdr.assetType != AssetType::Scene || hdr.schemaVersion != kCookedSceneSchemaVersion) {
@@ -1812,7 +1850,7 @@ bool CookedSceneData::deserialize(std::span<const std::uint8_t> fileBytes, Cooke
         std::uint64_t blobSize = 0;
         std::span<const std::uint8_t> blob{};
         if (!r.readU64(blobSize) || !r.readSubSpan(static_cast<std::size_t>(blobSize), blob) ||
-            !CookedTextureData::deserialize(blob, data.embeddedTextures[i], outError)) {
+            !CookedTextureData::deserialize(blob, data.embeddedTextures[i], outError, false)) {
             return false;
         }
     }
@@ -1826,7 +1864,7 @@ bool CookedSceneData::deserialize(std::span<const std::uint8_t> fileBytes, Cooke
         std::uint64_t blobSize = 0;
         std::span<const std::uint8_t> blob{};
         if (!r.readU64(blobSize) || !r.readSubSpan(static_cast<std::size_t>(blobSize), blob) ||
-            !CookedMaterialData::deserialize(blob, data.embeddedMaterials[i], outError)) {
+            !CookedMaterialData::deserialize(blob, data.embeddedMaterials[i], outError, false)) {
             return false;
         }
     }
@@ -1840,7 +1878,7 @@ bool CookedSceneData::deserialize(std::span<const std::uint8_t> fileBytes, Cooke
         std::uint64_t blobSize = 0;
         std::span<const std::uint8_t> blob{};
         if (!r.readU64(blobSize) || !r.readSubSpan(static_cast<std::size_t>(blobSize), blob) ||
-            !CookedMeshData::deserialize(blob, data.embeddedMeshes[i], outError)) {
+            !CookedMeshData::deserialize(blob, data.embeddedMeshes[i], outError, false)) {
             return false;
         }
     }

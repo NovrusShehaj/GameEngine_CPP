@@ -1,6 +1,7 @@
 // engine/include/core/job_system.h
-// Thread-pool parallel-for dispatcher for CPU-parallel frustum culling, LOD
-// selection, and draw-key generation (M3-08).
+// Thread-pool job system supporting both chunked `parallelFor` dispatches and
+// asynchronous background task queues (`enqueue` / `waitIdle`) for CPU-parallel
+// culling (M3-08) and async runtime asset loading (M4-03).
 //
 // Invariant: pure C++20 `core` module; zero GLFW or OpenGL dependencies so
 // headless builds and CPU tests exercise the exact same parallel scheduler.
@@ -10,6 +11,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -41,6 +43,17 @@ public:
     void parallelFor(std::size_t itemCount, std::size_t minGrainSize,
                      const std::function<void(std::size_t begin, std::size_t end)>& body);
 
+    // Enqueues an asynchronous background job executed on a worker thread (M4-03).
+    void enqueue(std::function<void()> task);
+
+    // Blocks until all enqueued async jobs currently in flight or queued have completed.
+    void waitIdle();
+
+    std::size_t pendingTaskCount() const noexcept
+    {
+        return m_inFlightTasks.load(std::memory_order_acquire);
+    }
+
 private:
     void workerLoop();
 
@@ -49,6 +62,7 @@ private:
     std::mutex m_stateMutex;
     std::condition_variable m_wakeWorkers;
     std::condition_variable m_doneCv;
+    std::condition_variable m_idleCv;
 
     bool m_shutdown = false;
     std::uint64_t m_batchGeneration = 0;
@@ -57,6 +71,9 @@ private:
     std::atomic<std::size_t> m_nextIndex{0};
     std::atomic<std::size_t> m_activeChunks{0};
     const std::function<void(std::size_t, std::size_t)>* m_currentBody = nullptr;
+
+    std::deque<std::function<void()>> m_taskQueue;
+    std::atomic<std::size_t> m_inFlightTasks{0};
 };
 
 } // namespace ge

@@ -69,7 +69,7 @@ std::vector<std::uint8_t> packCookedBinaryEnvelope(AssetType type, std::uint32_t
 bool unpackCookedBinaryEnvelope(std::span<const std::uint8_t> fileBytes,
                                 CookedBinaryHeader& outHeader,
                                 std::span<const std::uint8_t>& outPayload,
-                                std::string* outError = nullptr);
+                                std::string* outError = nullptr, bool verifyPayloadHash = true);
 
 // ===========================================================================
 // 1. Cooked Mesh (.gemesh) + meshoptimizer pipeline
@@ -119,7 +119,7 @@ struct CookedMeshData {
 
     std::vector<std::uint8_t> serialize() const;
     static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedMeshData& outData,
-                            std::string* outError = nullptr);
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
 };
 
 // Runs meshoptimizer (vertex remap, vertex cache, overdraw, vertex fetch, and
@@ -151,7 +151,7 @@ struct CookedTextureData {
 
     std::vector<std::uint8_t> serialize() const;
     static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedTextureData& outData,
-                            std::string* outError = nullptr);
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
 };
 
 // Builds a cooked texture (with deterministic linear-light mip generation and
@@ -195,7 +195,7 @@ struct CookedMaterialData {
 
     std::vector<std::uint8_t> serialize() const;
     static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedMaterialData& outData,
-                            std::string* outError = nullptr);
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
 };
 
 // ===========================================================================
@@ -220,7 +220,7 @@ struct CookedShaderData {
 
     std::vector<std::uint8_t> serialize() const;
     static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedShaderData& outData,
-                            std::string* outError = nullptr);
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
 };
 
 // ===========================================================================
@@ -246,7 +246,7 @@ struct CookedAudioData {
 
     std::vector<std::uint8_t> serialize() const;
     static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedAudioData& outData,
-                            std::string* outError = nullptr);
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
 };
 
 // Parses a RIFF/WAVE byte buffer into canonical 16-bit signed PCM, stripping
@@ -305,7 +305,7 @@ struct CookedSceneData {
 
     std::vector<std::uint8_t> serialize() const;
     static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedSceneData& outData,
-                            std::string* outError = nullptr);
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
 };
 
 // ===========================================================================

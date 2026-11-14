@@ -11,9 +11,7 @@
 #include "gecook/cooker.h"
 #include "testing_framework.h"
 
-#if !defined(GE_HEADLESS) || GE_HEADLESS == 0
-#include "resources/asset_manager.h"
-#endif
+#include "assets/asset_system.h"
 
 #include <cmath>
 #include <cstdint>
@@ -691,20 +689,21 @@ TEST_CASE(
 #endif
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
-    // --- Runtime AssetManager loading from cooked binary cache on MockDevice ---
-    // Restore intact cache in cacheDirB and load all asset types via AssetManager
+    // --- Runtime AssetSystem loading from cooked binary cache on MockDevice ---
     auto mockDev = rhi::createMockDevice();
-    AssetManager mgr(*mockDev);
-    REQUIRE(mgr.setCookCacheRoot(cacheDirB));
+    assets::AssetSystem sys(*mockDev);
+    REQUIRE(sys.setCookCacheRoot(cacheDirB));
 
-    auto runtimeMesh = mgr.loadCookedMesh("meshes/sphere.obj");
+    auto runtimeMeshH = sys.loadMesh("meshes/sphere.obj");
+    auto runtimeMesh = runtimeMeshH.get();
     REQUIRE(runtimeMesh != nullptr);
     if (!runtimeMesh) {
         return;
     }
     CHECK(runtimeMesh->lodCount() == 3u);
 
-    auto runtimeTex = mgr.loadTexture("textures/hero_albedo.tga");
+    auto runtimeTexH = sys.loadTexture("textures/hero_albedo.tga");
+    auto runtimeTex = runtimeTexH.get();
     REQUIRE(runtimeTex != nullptr);
     if (!runtimeTex) {
         return;
@@ -712,7 +711,8 @@ TEST_CASE(
     CHECK(runtimeTex->width() == 16u);
     CHECK(runtimeTex->format() == rhi::TextureFormat::BC7_SRGB);
 
-    auto runtimeMat = mgr.loadCookedMaterial("materials/hero.mat");
+    auto runtimeMatH = sys.loadMaterial("materials/hero.mat");
+    auto runtimeMat = runtimeMatH.get();
     REQUIRE(runtimeMat != nullptr);
     if (!runtimeMat) {
         return;
@@ -723,14 +723,16 @@ TEST_CASE(
 
     render::ShaderPermutationSet permSet;
     permSet.setFlag("ALPHA_MASK", true);
-    auto runtimeShader = mgr.loadCookedShader("shaders/hero.shader", permSet);
+    auto runtimeShaderH = sys.loadShader("shaders/hero.shader", "", permSet);
+    auto runtimeShader = runtimeShaderH.get();
     REQUIRE(runtimeShader != nullptr);
     if (!runtimeShader) {
         return;
     }
     CHECK(runtimeShader->program() != nullptr);
 
-    auto runtimeAudio = mgr.loadCookedAudio("audio/ambience.wav");
+    auto runtimeAudioH = sys.loadAudio("audio/ambience.wav");
+    auto runtimeAudio = runtimeAudioH.get();
     REQUIRE(runtimeAudio != nullptr);
     if (!runtimeAudio) {
         return;
@@ -873,10 +875,10 @@ TEST_CASE("M4-02: glTF 2.0 scene offline cooking and KTX2 / HDR texture cooking"
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     auto mockDev = rhi::createMockDevice();
-    AssetManager mgr(*mockDev);
-    REQUIRE(mgr.setCookCacheRoot(outDir));
-    // `loadGltf("levels/mini.gltf")` automatically resolves the cooked `.gescene` binary!
-    auto sceneAsset = mgr.loadGltf("levels/mini.gltf");
+    assets::AssetSystem sys(*mockDev);
+    REQUIRE(sys.setCookCacheRoot(outDir));
+    auto sceneHandle = sys.loadScene("levels/mini.gltf");
+    auto sceneAsset = sceneHandle.get();
     REQUIRE(sceneAsset != nullptr);
     if (!sceneAsset) {
         return;

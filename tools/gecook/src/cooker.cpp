@@ -1,6 +1,7 @@
 // tools/gecook/src/cooker.cpp
 #include "gecook/cooker.h"
 
+#include "assets/pak_archive.h"
 #include "resources/tga_decoder.h"
 
 #include <basisu_transcoder.h>
@@ -2198,6 +2199,14 @@ CookSummary AssetCooker::execute(const CookOptions& options)
         return summary;
     }
 
+    if (!options.outputPakPath.empty()) {
+        std::string pakErr;
+        if (!assets::PakArchiveWriter::buildFromCookCache(
+                options.outputCacheRoot, options.outputPakPath, &summary.packedAssets, &pakErr)) {
+            summary.errors.push_back(pakErr);
+            return summary;
+        }
+    }
     summary.success = summary.errors.empty();
     return summary;
 }
