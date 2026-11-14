@@ -73,6 +73,14 @@ set(GE_RHI_SOURCES
     src/rhi/gl46/gl46_device.cpp
 )
 
+# M5-07: game UI. RmlUi needs a GPU and a window, so this is windowed-only
+# (D-10): a dedicated server has neither and never constructs a GameUI.
+set(GE_UI_SOURCES
+    src/ui/localization.cpp
+    src/ui/rmlui_render_interface.cpp
+    src/ui/game_ui.cpp
+)
+
 set(GE_RENDER_SOURCES
     src/render/shader_system.cpp
     src/render/mesh.cpp
@@ -222,6 +230,7 @@ else()
         ${GE_PLATFORM_SOURCES}
         ${GE_RHI_SOURCES}
         ${GE_RENDER_SOURCES}
+        ${GE_UI_SOURCES}
         $<TARGET_OBJECTS:ge_glad_obj>
         $<TARGET_OBJECTS:ge_vendor_objs>
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
@@ -271,6 +280,23 @@ foreach(_ozz_target ozz_base ozz_geometry ozz_animation)
             $<TARGET_PROPERTY:${_ozz_target},INTERFACE_COMPILE_DEFINITIONS>)
     endif()
 endforeach()
+
+# RmlUi is folded in as object files too, for the same export-set reason.
+if(TARGET rmlui_core)
+    target_sources(engine PRIVATE $<TARGET_OBJECTS:rmlui_core>)
+    # The include path is added directly rather than through the target's
+    # INTERFACE_INCLUDE_DIRECTORIES: RmlUi declares it as a BUILD_INTERFACE
+    # generator expression, which does not resolve when read back through
+    # $<TARGET_PROPERTY:...>.
+    target_include_directories(engine SYSTEM PRIVATE "${GE_RMLUI_SOURCE_DIR}/Include")
+    # RmlUi's FreeType font engine is compiled into rmlui_core, so the engine
+    # needs the FreeType library at link time. Linking it PRIVATE keeps it out
+    # of the installed export set for a static library only if it is also a
+    # system library, which it is.
+    if(TARGET Freetype::Freetype)
+        target_link_libraries(engine PRIVATE Freetype::Freetype)
+    endif()
+endif()
 
 if(TARGET Jolt)
     target_sources(engine PRIVATE $<TARGET_OBJECTS:Jolt>)

@@ -31,6 +31,7 @@ set(GE_RENDER_CPU_TEST_SOURCES
     gl_error_tests.cpp
     m3_cpu_renderer_tests.cpp
     m5_effects_tests.cpp
+    m5_ui_tests.cpp
 )
 
 if(NOT GAMEENGINE_HEADLESS)
