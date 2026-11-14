@@ -208,15 +208,15 @@ void RmlRenderInterface::RenderGeometry(Rml::CompiledGeometryHandle geometryHand
         rhi::ScissorRect rect;
         rect.x = std::max(m_scissor.Left(), 0);
         rect.y = std::max(y, 0);
-        rect.width = std::max(m_scissor.Width(), 0);
-        rect.height = std::max(m_scissor.Height(), 0);
+        rect.width = static_cast<std::uint32_t>(std::max(m_scissor.Width(), 0));
+        rect.height = static_cast<std::uint32_t>(std::max(m_scissor.Height(), 0));
         m_commandList->setScissor(rect);
     } else {
         rhi::ScissorRect rect;
         rect.x = 0;
         rect.y = 0;
-        rect.width = static_cast<int>(m_viewportWidth);
-        rect.height = static_cast<int>(m_viewportHeight);
+        rect.width = m_viewportWidth;
+        rect.height = m_viewportHeight;
         m_commandList->setScissor(rect);
     }
 

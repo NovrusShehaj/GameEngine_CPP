@@ -12,8 +12,6 @@ namespace ge::render
 namespace
 {
 
-constexpr float kTwoPi = 6.28318530718f;
-
 // The envelope a one-shot screen effect follows: fade in fast, hold, fade out.
 float effectEnvelope(const ScreenEffect& effect) noexcept
 {

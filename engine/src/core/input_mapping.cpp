@@ -14,8 +14,6 @@ namespace ge
 namespace
 {
 
-constexpr float kAxisEpsilon = 1.0e-4f;
-
 float applyDeadzoneAndCurve(float value, const AxisCurve& curve) noexcept
 {
     if (!std::isfinite(value)) {

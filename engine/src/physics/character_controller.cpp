@@ -148,7 +148,7 @@ struct CharacterController::Impl
 };
 
 CharacterController::CharacterController(PhysicsWorld& world, const CharacterConfig& config)
-    : m_world(world), m_config(config), m_currentHeight(config.standingHeight)
+    : m_config(config), m_currentHeight(config.standingHeight)
 {
     m_impl = std::make_unique<Impl>();
     m_impl->system = static_cast<JPH::PhysicsSystem*>(world.joltSystemOpaque());

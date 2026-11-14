@@ -209,7 +209,7 @@ DamageResult GameMode::applyDamageTo(Entity target, const DamageInfo& info)
 {
     const DamageResult result = damageEntity(
         m_scene.ecs(), target, info,
-        [this, &info](ECSManager&, Entity victim, const DamageInfo& deathInfo) {
+        [this](ECSManager&, Entity victim, const DamageInfo& deathInfo) {
             ++m_lastStep.kills;
             // A kill by the player scores and counts.
             if (deathInfo.instigator == m_pawn.entity) {

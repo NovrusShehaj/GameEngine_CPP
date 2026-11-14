@@ -203,7 +203,6 @@ public:
 private:
     struct Impl;
 
-    PhysicsWorld& m_world;
     CharacterConfig m_config;
     CharacterState m_state;
     ObjectLayer m_layer = ObjectLayer::Character;

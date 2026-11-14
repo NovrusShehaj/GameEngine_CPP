@@ -338,18 +338,73 @@ gameengine_set_warnings(engine)
 if(NOT GAMEENGINE_HEADLESS)
     target_link_libraries(engine PUBLIC OpenGL::GL ${CMAKE_DL_LIBS})
 
+    # GLFW is an implementation detail of the window layer: core/window.h
+    # forward-declares GLFWwindow, and only the platform sources include a GLFW
+    # header. It is therefore linked by *library path*, not by CMake target.
+    #
+    # Linking the target (even PRIVATE) does not work for a static library:
+    # CMake records the dependency in the export set and then fails with
+    # "requires target glfw that is not in any export set", because neither a
+    # system GLFW found through pkg-config nor a CPM-built one is exported. Using
+    # the resolved library paths keeps the export set clean and still links.
+    # GLFW is linked by its resolved library path, never by target. Two cases:
+    #
+    #  - A CPM-built GLFW is a real target with object files, so it is folded in
+    #    like the other vendor code.
+    #  - A system GLFW is an IMPORTED target (from glfw3Config.cmake) or a plain
+    #    pkg-config library. An imported target has no object files, so it is
+    #    linked through its IMPORTED_LOCATION, which is a path and therefore
+    #    carries no target dependency into the export set.
+    set(_ge_glfw_target "")
     if(TARGET glfw)
-        target_link_libraries(engine PUBLIC glfw)
+        set(_ge_glfw_target glfw)
     elseif(TARGET glfw::glfw)
-        target_link_libraries(engine PUBLIC glfw::glfw)
+        set(_ge_glfw_target glfw::glfw)
+    endif()
+
+    if(_ge_glfw_target)
+        get_target_property(_ge_glfw_imported ${_ge_glfw_target} IMPORTED)
+        if(_ge_glfw_imported)
+            # Imported: link its location (a path), and its include dirs.
+            get_target_property(_ge_glfw_location ${_ge_glfw_target} LOCATION)
+            if(NOT _ge_glfw_location)
+                get_target_property(_ge_glfw_location ${_ge_glfw_target} IMPORTED_LOCATION)
+            endif()
+            if(_ge_glfw_location)
+                target_link_libraries(engine PRIVATE "${_ge_glfw_location}")
+            else()
+                target_link_libraries(engine PRIVATE glfw3)
+            endif()
+            get_target_property(_ge_glfw_includes ${_ge_glfw_target} INTERFACE_INCLUDE_DIRECTORIES)
+            if(_ge_glfw_includes)
+                target_include_directories(engine SYSTEM PRIVATE ${_ge_glfw_includes})
+            endif()
+        else()
+            # A source-built target: fold its objects in.
+            target_sources(engine PRIVATE $<TARGET_OBJECTS:${_ge_glfw_target}>)
+            target_include_directories(engine SYSTEM PRIVATE
+                $<TARGET_PROPERTY:${_ge_glfw_target},INTERFACE_INCLUDE_DIRECTORIES>)
+            target_compile_definitions(engine PRIVATE
+                $<TARGET_PROPERTY:${_ge_glfw_target},INTERFACE_COMPILE_DEFINITIONS>)
+        endif()
     else()
-        target_include_directories(engine SYSTEM PUBLIC ${GLFW3_INCLUDE_DIRS})
-        target_link_libraries(engine PUBLIC ${GLFW3_LIBRARIES})
+        target_link_libraries(engine PRIVATE glfw3)
+        if(GLFW3_INCLUDE_DIRS)
+            target_include_directories(engine SYSTEM PRIVATE ${GLFW3_INCLUDE_DIRS})
+        endif()
     endif()
 endif()
 
+# GLM is header-only and genuinely part of the public interface: core/Transform.h
+# includes <glm/glm.hpp>, so a consumer needs the include path. It is therefore
+# PUBLIC, but wrapped in a BUILD_INTERFACE so the path does not leak into the
+# installed export set. A consumer of the installed package supplies its own GLM
+# (find_package(glm) in GameEngineConfig.cmake.in), which is the correct
+# arrangement: the engine does not ship a vendored copy of a header-only library
+# it does not own.
 if(TARGET glm::glm)
     target_link_libraries(engine PUBLIC glm::glm)
-else()
-    target_include_directories(engine SYSTEM PUBLIC ${GLM_INCLUDE_DIR})
+elseif(GLM_INCLUDE_DIR)
+    target_include_directories(engine SYSTEM PUBLIC
+        $<BUILD_INTERFACE:${GLM_INCLUDE_DIR}>)
 endif()
