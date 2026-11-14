@@ -432,4 +432,51 @@ TEST_CASE(
     CHECK(std::abs(reloadedMatPtr->roughnessFactor - 0.15f) < 1e-5f);
     CHECK(reloadedMatPtr->baseColorTexture == reloadedTexPtr);
 }
+
+// Regression (found by the M4-05 editor hot-reload gate): a renderer holds only
+// MaterialHandles. The material's own texture handles used to die with its GPU
+// finalizer, so the texture's ref count fell to zero, pollHotReload skipped it,
+// and a texture edit never reached the screen. The Part B test above missed it
+// because it also held an explicit TextureHandle.
+TEST_CASE("M4-03: a texture reached only through a live material hot-reloads into it")
+{
+    ScopedTempDir tmp("material_only_hot_reload");
+    const auto srcDir = tmp.dir / "src";
+    const auto cacheDir = tmp.dir / "cache";
+    writeTgaSolid(srcDir / "textures/albedo.tga", 8, 8, 30, 220, 40);
+    writeText(srcDir / "materials/wall.mat",
+              "name = WallMat\nbase_color_texture = ../textures/albedo.tga\n");
+    cook::CookOptions opts{};
+    opts.sourceRoot = srcDir;
+    opts.outputCacheRoot = cacheDir;
+    REQUIRE(cook::AssetCooker::execute(opts).success);
+
+    JobSystem jobs(2);
+    auto mockDev = rhi::createMockDevice();
+    assets::AssetSystem sys(*mockDev, &jobs);
+    REQUIRE(sys.setCookCacheRoot(cacheDir));
+    {
+        auto matH = sys.loadMaterial("materials/wall.mat"); // the only handle held
+        REQUIRE(matH.isReady());
+        const auto initialTex = matH.get()->baseColorTexture;
+        REQUIRE(initialTex != nullptr);
+        CHECK(initialTex->width() == 8u);
+
+        writeTgaSolid(srcDir / "textures/albedo.tga", 16, 16, 25, 60, 240);
+        REQUIRE(cook::AssetCooker::execute(opts).success);
+        CHECK(sys.pollHotReload() >= 1u);
+        const auto reloadedTex = matH.get()->baseColorTexture;
+        REQUIRE(reloadedTex != nullptr);
+        CHECK(reloadedTex != initialTex);
+        CHECK(reloadedTex->width() == 16u);
+
+        // The material keeps its texture resident while the material is alive.
+        CHECK(sys.collectGarbage() == 0u);
+        CHECK(sys.residentTextureCount() == 1u);
+    }
+    // Dropping the material frees it and its texture in one collection.
+    CHECK(sys.collectGarbage() == 2u);
+    CHECK(sys.residentMaterialCount() == 0u);
+    CHECK(sys.residentTextureCount() == 0u);
+}
 #endif

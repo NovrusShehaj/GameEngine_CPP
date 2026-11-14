@@ -8,3 +8,8 @@ leak:libX11
 leak:wayland-client
 leak:_glfwCreateWindowWayland
 leak:Gl46CommandList::drawIndexed
+# GLFW on a Wayland desktop draws window decorations through libdecor's GTK
+# plugin, whose pango/fontconfig font cache is never freed (geeditor windowed,
+# M4-05; every one of the 191 reported stacks was fontconfig, none in engine
+# code). X11/Xvfb, which CI uses, does not load it.
+leak:libfontconfig

@@ -5,7 +5,9 @@ backend-isolated RHI (`ge::rhi`), a declarative FrameGraph, Clustered Forward+
 PBR rendering, cascaded & local-atlas shadows, split-sum IBL, HDR
 post-processing, parallel frustum culling with automatic GPU instancing, Dear
 ImGui / DebugDraw tooling (**M3 — Renderer v1**), and a handle-based async
-runtime asset system, `.gepak` archives, & `gecook` binary cooking pipeline (**M4-01..M4-03**).
+runtime asset system, `.gepak` archives, & `gecook` binary cooking pipeline (**M4-01..M4-03**),
+plus versioned scene/prefab documents, the `geeditor` level editor, Blender level
+authoring, and fuzzed cooked-format loaders (**M4-04..M4-07**).
 The roadmap and per-item evidence live in
 [`.agents/engine-production-plan.md`](.agents/engine-production-plan.md).
 
@@ -13,11 +15,20 @@ The roadmap and per-item evidence live in
 
 - **C++20, CMake 3.25+, Ninja**, pinned middleware via `CPM.cmake` (`D-07`, `D-08`) with `GAMEENGINE_USE_SYSTEM_DEPS=ON` support.
 - **OpenGL 4.6 Core behind `ge::rhi` (`D-02`, `D-03`, `D-04`)**: generated `glad` loader confined strictly to `engine/src/rhi/gl46/`. Automated CTest binary symbol & header checks enforce **zero OpenGL headers or `gl*` symbols outside `rhi/gl46`**. macOS is dropped (`D-02`).
-- **107 CPU tests and 17 real-GL / golden-image tests pass** across GCC 16.2 Debug & Release, Clang 23.1, and Clang 23.1 AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer, including under Mesa `llvmpipe` and NVIDIA/Intel OpenGL 4.6 drivers.
+- **M4 editor and asset regression checks** run through CTest; historical validation is recorded in plan section 8.5.
 - **Offline Asset Database, `gecook`, & Async Runtime `AssetSystem` (`M4-01..M4-03`, `D-12`)**: stable 128-bit GUIDs, `.meta` sidecars, cycle-checked dependency DAG, content-hashed cook cache, deterministic `GECK` binaries (`.gemesh`, `.getex`, `.gemat`, `.geshader`, `.geaudio`, `.gescene`), `.gepak` archives (cold-loading Khronos Sponza in `0.56 s`), reference-counted `AssetHandle<T>` streaming on `JobSystem` with main-thread GPU finalization, and `< 20 ms` live hot reload from the cook cache (replacing `AssetManager`).
 - **Khronos Sponza (262,267 triangles, 69 BC7/BC5-compressed textures) and a 10,000-instance stress scene** render cleanly with 256 dynamic clustered lights and 4-cascade sun shadows, surviving a **600.0 s (10-minute, 30,496-frame) 1080p soak with zero `GL_KHR_debug` errors**.
+- **Scenes, prefabs and the editor (`M4-04`, `M4-05`)**:
+  - Canonical, versioned JSON levels and prefabs with nested prefab overrides.
+  - Save → open → save is byte-identical, including for a level built entirely in `geeditor`.
+  - `geeditor` is a docked Dear ImGui editor with viewport picking, transform gizmos, hierarchy, reflected inspector, asset browser, undo/redo, play-in-editor and a script console.
+  - A texture edit on disk appears in the editor viewport in about 0.06 s.
+- **Level authoring and loader hardening (`M4-06`, `M4-07`)**:
+  - Blender add-on → glTF `ge_*` extras → `gecook` components, colliders, nav input and prefab instances, verified inside Blender (`bpy` 5.3.0).
+  - Source-format parsers exist only in `tools/importers`, enforced by `runtime_parser_isolation`.
+  - All 13 cooked-format and source readers survive 10 CPU-minutes of libFuzzer + ASan + UBSan each.
 - **Dedicated-server build (`-DGAMEENGINE_HEADLESS=ON`, `D-10`)** builds `libengine.a` and `gecook` with zero OpenGL or window symbols.
-- **Installed package (`cmake --install`)** installs `libengine.a`, `bin/gecook`, and public headers consumable out of tree via `find_package(GameEngine 0.3)`.
+- **Installed package (`cmake --install`)** installs `libengine.a`, `bin/gecook`, public headers consumable out of tree via `find_package(GameEngine 0.3)`.
 
 ## What works
 
@@ -37,6 +48,10 @@ The roadmap and per-item evidence live in
 | Scene Rendering (`M3-08`) | Extracted `RenderWorld` snapshot isolating simulation from rendering, job-parallel frustum culling, distance/scale LOD selection, front-to-back / back-to-front draw sorting, automatic hardware GPU instancing |
 | Tools (`M3-09`) | RHI-native Dear ImGui profiler & pipeline tuning overlay, 3D/2D `DebugDraw` (lines, AABBs, spheres, frustums, axes, grids, 8x8 bitmap text), RenderDoc `KHR_debug` scopes, PNG `Screenshot` capture |
 | Asset Pipeline & Runtime (`M4-01..M4-03`) | `AssetDatabase` (GUIDs, `.meta`, DAG, cook cache), `gecook --pak` (`meshoptimizer`, BC7/BC5/HDR, shaders, PCM16, scenes), `.gepak` archives, and async ref-counted `AssetSystem` + hot reload |
+| Scenes & Prefabs (`M4-04`) | Reflection registry, canonical JSON `ge.level` / `ge.prefab` documents, nested prefab overrides by diff, per-component versions with upgrade steps, cooked `.gelevel` / `.geprefab` entity tables |
+| Editor (`M4-05`) | `geeditor`: docked shell, offscreen viewport with click picking and translate/rotate/scale gizmos, drag-and-drop hierarchy, reflected inspector with override markers and revert, asset browser with drag-to-place, undo/redo with drag merging, play-in-editor, auto-cook + hot reload, script console (`--script`, `--headless`) |
+| Level Authoring (`M4-06`) | Blender add-on (`tools/blender/ge_level_tools`), glTF `ge_*` custom-property contract, collision and nav-mesh bake hooks ([`docs/LEVEL_AUTHORING.md`](docs/LEVEL_AUTHORING.md)) |
+| Loader Fuzzing (`M4-07`) | 13 libFuzzer targets, `scripts/run_fuzz_campaign.py`; 60 s per loader per push, 600 s nightly |
 
 ## Build
 
@@ -70,6 +85,14 @@ Cook source assets incrementally into versioned binary artifacts with `gecook`:
 ./build/dev-debug/tools/gecook/gecook --output build/cooked_cache --verify
 ```
 
+Open a project in the editor. The project root is scanned for source assets and cooked into `<project>/.gecache`. Run an automation script windowed or with no window:
+
+```bash
+./build/dev-debug/tools/geeditor/geeditor --project path/to/project [--open levels/arena.level]
+./build/dev-debug/tools/geeditor/geeditor --project path/to/project --headless \
+    --script tests/fixtures/editor_project/build_arena.gescript
+```
+
 Fetch Khronos Sponza (`assets/sponza/Sponza.gltf`) and run the 1080p Sponza + 10,000-instance benchmark & `KHR_debug` soak harness:
 
 ```bash
@@ -82,7 +105,9 @@ python3 scripts/fetch_sponza.py
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `GAMEENGINE_BUILD_TESTS` | ON | Build CPU, Golden GL, symbol isolation, and benchmark targets |
-| `GAMEENGINE_BUILD_TOOLS` | ON (top-level) | Build offline CLI tools (`gecook`) |
+| `GAMEENGINE_BUILD_TOOLS` | ON (top-level) | Build the tools: `gecook`, `geeditor` (windowed builds), and the importers |
+| `GAMEENGINE_ENABLE_EDITOR` | OFF | Build `geeditor` even when tools are otherwise off; implies `GAMEENGINE_BUILD_TOOLS` |
+| `GE_BLENDER_PYTHON` / `GE_BLENDER_EXECUTABLE` | empty | Python with `bpy`, or a Blender binary, for the `blender` CTest label |
 | `GAMEENGINE_BUILD_DEMO` | ON | Build the interactive M3 demo; forced off in headless builds |
 | `GAMEENGINE_HEADLESS` | OFF | Dedicated-server build: no window, GL, or GLFW (`D-10`) |
 | `GAMEENGINE_USE_SYSTEM_DEPS` | OFF | Prefer system-installed packages before CPM fetch (`D-08`) |
@@ -93,10 +118,13 @@ python3 scripts/fetch_sponza.py
 ## Repository layout
 
 ```
-engine/include/{assets,core,ecs,rhi,render,resources}  public headers (installed)
-engine/src/{assets,core,ecs,rhi,render,resources}      implementation (`rhi/gl46` sole GL boundary)
-tools/gecook                                           offline asset cooker library & CLI (`M4-02`)
-docs/adr/                                              architecture decision records (D-02..D-12)
+engine/include/<module>/                         public headers (installed); modules: assets, core, ecs, render, rhi, scene
+engine/src/<module>/                             implementation (`rhi/gl46` sole GL boundary)
+tools/importers                                  source-format parsers, linked by tools only (`D-12`)
+tools/gecook                                     offline asset cooker library & CLI (`M4-02`, `M4-06`)
+tools/geeditor                                   editor core library + Dear ImGui application (`M4-05`)
+tools/blender                                    Blender level-authoring add-on (`M4-06`)
+docs/adr/                                        architecture decision records
 games/demo                                       M3 Forward+ PBR demo executable
 tests/                                           CPU, Real-GL, Golden PNGs (`tests/golden/`), Sponza soak
 tests/{consumer,install_consumer}                add_subdirectory & find_package consumers

@@ -31,10 +31,16 @@ find_package(GameEngine 0.3 CONFIG REQUIRED)
 target_link_libraries(mygame PRIVATE GameEngine::engine)
 ```
 
-Configure the consumer with `-DCMAKE_PREFIX_PATH=/path/to/prefix`. Third-party
-implementations (`glad`, `fastgltf`, `stb`, `MikkTSpace`, `Basis Universal`,
-`Dear ImGui`) are compiled as private object libraries directly into
-`libengine.a` and never leak into public headers or `GameEngineTargets.cmake`.
+Configure the consumer with `-DCMAKE_PREFIX_PATH=/path/to/prefix`. The runtime's
+third-party code (`glad`, `stb_image_write`, `MikkTSpace`, `meshoptimizer`,
+`Dear ImGui`) is compiled as
+private object libraries into `libengine.a` and never appears in public headers.
+The installed `GameEngineConfig.cmake` finds the system libraries the static
+library still links against: OpenGL, GLFW and glm.
+
+Source-format parsers (`fastgltf`, `stb_image`, Basis Universal, zstd, the TGA and
+WAV readers) are not in `libengine.a` at all (`D-12`). They live in the tools'
+`importers` library. A game loads cooked data produced by `gecook`.
 
 ## Headless Dedicated-Server Consumers (`D-10`)
 
@@ -46,11 +52,13 @@ target_link_libraries(myserver PRIVATE GameEngine::engine)
 
 Defines `GE_HEADLESS=1` and excludes windowing, `rhi/gl46`, and `render/`,
 producing a binary with zero OpenGL or GLFW symbol references while keeping
-`core`, `ecs`, `Scene`, `JobSystem`, and `rhi::createMockDevice()` available.
+`core`, `ecs`, `Scene`, `JobSystem` and `rhi::createMockDevice()` available.
 
 ## What is installed
 
 - `bin/gecook` (when `GAMEENGINE_BUILD_TOOLS=ON`)
 - `lib/libengine.a`
-- `include/{assets,core,ecs,rhi,render,resources}` (including `ecs/ECSManager.inl`; zero OpenGL or third-party vendor header dependencies)
+- `include/{assets,core,ecs,rhi,render,scene}` (including
+  `ecs/ECSManager.inl`; zero OpenGL or third-party vendor
+  header dependencies)
 - `lib/cmake/GameEngine/{GameEngineConfig.cmake,GameEngineConfigVersion.cmake,GameEngineTargets.cmake}`

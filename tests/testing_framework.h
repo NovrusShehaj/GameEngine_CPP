@@ -7,6 +7,8 @@
 #pragma once
 
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <string>
 #include <vector>
@@ -52,11 +54,21 @@ struct Registrar {
     }
 };
 
+// GE_TEST_FILTER=<substring> runs only the cases whose name contains it (local
+// iteration; CI never sets it, so every case always runs there).
 inline int runAll()
 {
-    std::printf("[testing] running %zu test cases\n", records().size());
+    const char* filter = std::getenv("GE_TEST_FILTER");
+    if (filter != nullptr && *filter == '\0') {
+        filter = nullptr;
+    }
+    std::printf("[testing] running %zu test cases%s%s\n", records().size(),
+                filter != nullptr ? " filtered by " : "", filter != nullptr ? filter : "");
     int failingCases = 0;
     for (const auto& record : records()) {
+        if (filter != nullptr && std::strstr(record.name, filter) == nullptr) {
+            continue;
+        }
         currentFailed() = false;
         try {
             record.fn();

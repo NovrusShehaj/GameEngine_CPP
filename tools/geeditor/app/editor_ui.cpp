@@ -77,6 +77,14 @@ const char* typeLabel(assets::AssetType t)
     }
 }
 
+// ImGui's flag types are signed int enums; combine them through unsigned
+// arithmetic instead of signed bitwise operators.
+template <typename... Flags>
+constexpr int imguiFlags(Flags... flags)
+{
+    return static_cast<int>((0u | ... | static_cast<unsigned>(flags)));
+}
+
 constexpr const char* kAssetPayload = "GE_ASSET";
 constexpr const char* kEntityPayload = "GE_ENTITY";
 
@@ -117,6 +125,10 @@ EditorUi::EditorUi(EditorContext& ctx, rhi::IDevice& device, JobSystem& jobs,
     rc.height = 360;
     rc.msaaSamples = 1;
     m_renderer = std::make_unique<render::SceneRenderer>(device, jobs, rc);
+    // The viewport loads exactly what the in-process cook writes.
+    if (!assets.setCookCacheRoot(ctx.config().cacheRoot)) {
+        log("! cannot use cook cache " + ctx.config().cacheRoot.string());
+    }
     m_editBinder = std::make_unique<render::SceneAssetBinder>(assets, ctx.registry());
     Logger::setListener([this](LogLevel level, const std::string& msg) {
         if (level >= LogLevel::Info) {
@@ -332,25 +344,30 @@ void EditorUi::renderViewport()
                     const glm::dvec3 wp = scene.worldPosition(e);
                     glm::dvec3 mn(1e300);
                     glm::dvec3 mx(-1e300);
-                    for (int i = 0; i < 8; ++i) {
-                        const glm::vec3 c((i & 1) ? local.max.x : local.min.x,
-                                          (i & 2) ? local.max.y : local.min.y,
-                                          (i & 4) ? local.max.z : local.min.z);
+                    for (unsigned i = 0; i < 8u; ++i) {
+                        const glm::vec3 c((i & 1u) != 0u ? local.max.x : local.min.x,
+                                          (i & 2u) != 0u ? local.max.y : local.min.y,
+                                          (i & 4u) != 0u ? local.max.z : local.min.z);
                         const glm::dvec3 w = wp + glm::dvec3(glm::mat3(m) * c);
                         mn = glm::min(mn, w);
                         mx = glm::max(mx, w);
                     }
-                    render::AABB box;
-                    box.min = glm::vec3(mn - m_viewCamera.position());
-                    box.max = glm::vec3(mx - m_viewCamera.position());
-                    // DebugDraw boxes are camera-relative like everything it draws.
-                    dd.addLine(mn, glm::dvec3(mx.x, mn.y, mn.z), glm::vec4(1, 0.85f, 0.2f, 1));
-                    dd.addLine(mn, glm::dvec3(mn.x, mx.y, mn.z), glm::vec4(1, 0.85f, 0.2f, 1));
-                    dd.addLine(mn, glm::dvec3(mn.x, mn.y, mx.z), glm::vec4(1, 0.85f, 0.2f, 1));
-                    dd.addLine(mx, glm::dvec3(mn.x, mx.y, mx.z), glm::vec4(1, 0.85f, 0.2f, 1));
-                    dd.addLine(mx, glm::dvec3(mx.x, mn.y, mx.z), glm::vec4(1, 0.85f, 0.2f, 1));
-                    dd.addLine(mx, glm::dvec3(mx.x, mx.y, mn.z), glm::vec4(1, 0.85f, 0.2f, 1));
-                    (void)box;
+                    // The 12 edges of the world-space box.
+                    const glm::vec4 boxColor(1.0f, 0.85f, 0.2f, 1.0f);
+                    const auto corner = [&](unsigned i) {
+                        return glm::dvec3((i & 1u) != 0u ? mx.x : mn.x,
+                                          (i & 2u) != 0u ? mx.y : mn.y,
+                                          (i & 4u) != 0u ? mx.z : mn.z);
+                    };
+                    for (unsigned a = 0; a < 8u; ++a) {
+                        for (unsigned bit = 1u; bit < 8u; bit <<= 1u) {
+                            if ((a & bit) != 0u) {
+                                continue;
+                            }
+                            const unsigned b = a | bit;
+                            dd.addLine(corner(a), corner(b), boxColor);
+                        }
+                    }
                 }
             }
         }
@@ -497,7 +514,7 @@ void EditorUi::drawMenuBar()
     }
     if (ImGui::BeginMenu("Create")) {
         const IdPath parent = m_ctx.primarySelection().value_or(IdPath{});
-        const auto create = [&](const char* name, std::vector<std::string> comps) {
+        const auto create = [&](const char* name, const std::vector<std::string>& comps) {
             reportResult(m_ctx.createEntity(name, {}, comps, nullptr, &err), err, "create");
         };
         if (ImGui::MenuItem("Empty")) {
@@ -634,11 +651,20 @@ void EditorUi::drawViewport(float dt)
     ensureViewportTarget(w, h);
     const ImVec2 imageMin = ImGui::GetCursorScreenPos();
     // GL textures have a bottom-left origin: flip V.
-    ImGui::Image(ImTextureRef(static_cast<ImTextureID>(m_viewportTexId)),
-                 ImVec2(static_cast<float>(w), static_cast<float>(h)), ImVec2(0, 1), ImVec2(1, 0));
+    const ImVec2 imageSize(static_cast<float>(w), static_cast<float>(h));
+    ImGui::Image(ImTextureRef(static_cast<ImTextureID>(m_viewportTexId)), imageSize, ImVec2(0, 1),
+                 ImVec2(1, 0));
+    // An invisible button over the image owns the mouse while any button is
+    // held, so a drag in the viewport never turns into a window move/undock and
+    // the viewport stays "hovered" for the whole drag.
+    ImGui::SetCursorScreenPos(imageMin);
+    ImGui::InvisibleButton("##viewport_input", imageSize,
+                           imguiFlags(ImGuiButtonFlags_MouseButtonLeft,
+                                      ImGuiButtonFlags_MouseButtonRight,
+                                      ImGuiButtonFlags_MouseButtonMiddle));
     m_viewport.min = toGlm(imageMin);
-    m_viewport.size = glm::vec2(static_cast<float>(w), static_cast<float>(h));
-    m_viewport.hovered = ImGui::IsItemHovered();
+    m_viewport.size = glm::vec2(imageSize.x, imageSize.y);
+    m_viewport.hovered = ImGui::IsItemHovered() || ImGui::IsItemActive();
 
     // Asset drag-and-drop placement.
     if (ImGui::BeginDragDropTarget()) {
@@ -693,8 +719,8 @@ void EditorUi::drawViewport(float dt)
     }
 
     // Gizmo for the primary selection.
-    const auto sel = m_ctx.primarySelection();
-    Entity selected = sel ? m_ctx.findEntity(*sel) : Entity{};
+    const IdPath selPath = m_ctx.primarySelection().value_or(IdPath{});
+    const Entity selected = selPath.empty() ? Entity{} : m_ctx.findEntity(selPath);
     Scene& scene = m_ctx.activeScene();
     GizmoHandle hot = GizmoHandle::None;
     if (selected.isValid()) {
@@ -729,7 +755,7 @@ void EditorUi::drawViewport(float dt)
                         localPos = inv * (out.position - scene.worldPosition(parent));
                     }
                     std::string err;
-                    reportResult(m_ctx.setTransform(*sel, localPos, out.rotation, out.scale,
+                    reportResult(m_ctx.setTransform(selPath, localPos, out.rotation, out.scale,
                                                     m_gizmoMergeKey, &err),
                                  err, "transform");
                 }
@@ -776,13 +802,14 @@ void EditorUi::drawHierarchyNode(const IdPath& path)
     const std::vector<IdPath> children = m_ctx.childrenOf(path);
     const bool owned = m_ctx.isPrefabOwned(path);
     const bool root = m_ctx.isPrefabInstanceRoot(path);
-    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth |
-                               ImGuiTreeNodeFlags_DefaultOpen;
+    ImGuiTreeNodeFlags flags =
+        imguiFlags(ImGuiTreeNodeFlags_OpenOnArrow, ImGuiTreeNodeFlags_SpanAvailWidth,
+                   ImGuiTreeNodeFlags_DefaultOpen);
     if (children.empty()) {
-        flags |= ImGuiTreeNodeFlags_Leaf;
+        flags = imguiFlags(flags, ImGuiTreeNodeFlags_Leaf);
     }
     if (m_ctx.isSelected(path)) {
-        flags |= ImGuiTreeNodeFlags_Selected;
+        flags = imguiFlags(flags, ImGuiTreeNodeFlags_Selected);
     }
     const std::string label =
         (root ? "[P] " : "") + m_ctx.displayName(path) + "##" + scene::idPathToString(path);
@@ -1119,14 +1146,13 @@ void EditorUi::drawInspector()
         ImGui::End();
         return;
     }
-    const auto sel = m_ctx.primarySelection();
-    const Entity e = sel ? m_ctx.findEntity(*sel) : Entity{};
+    const IdPath path = m_ctx.primarySelection().value_or(IdPath{});
+    const Entity e = path.empty() ? Entity{} : m_ctx.findEntity(path);
     if (!e.isValid()) {
         ImGui::TextDisabled("Select an entity to inspect it.");
         ImGui::End();
         return;
     }
-    const IdPath path = *sel;
     ECSManager& ecs = m_ctx.activeScene().ecs();
     ImGui::Text("Entity %s", scene::idPathToString(path).c_str());
     if (m_ctx.isPrefabInstanceRoot(path)) {
@@ -1252,8 +1278,8 @@ void EditorUi::drawAssetBrowser()
     const auto entries = listAssets(m_ctx.database(), m_assetFilter,
                                     typeValues[std::clamp(m_assetTypeFilter, 0, 8)]);
     if (ImGui::BeginTable("assets", 3,
-                          ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
-                              ImGuiTableFlags_Resizable)) {
+                          imguiFlags(ImGuiTableFlags_RowBg, ImGuiTableFlags_ScrollY,
+                                     ImGuiTableFlags_Resizable))) {
         ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 70.0f);
         ImGui::TableSetupColumn("Path");
         ImGui::TableSetupColumn("Cooked", ImGuiTableColumnFlags_WidthFixed, 55.0f);
@@ -1349,9 +1375,9 @@ void EditorUi::drawStatusBar()
     const float h = ImGui::GetFrameHeight();
     ImGui::SetNextWindowPos(ImVec2(vp->Pos.x, vp->Pos.y + vp->Size.y - h));
     ImGui::SetNextWindowSize(ImVec2(vp->Size.x, h));
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
-                                   ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+    const ImGuiWindowFlags flags = imguiFlags(
+        ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings,
+        ImGuiWindowFlags_NoDocking, ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 2));
     if (ImGui::Begin("##status", nullptr, flags)) {
         ImGui::Text("%s %s%s | %zu entities | undo %zu/%zu | %s | %.0f FPS",

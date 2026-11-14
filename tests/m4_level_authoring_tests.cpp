@@ -750,6 +750,11 @@ TEST_CASE("m4-04 cooked formats reject schema and component version mismatches")
     auto bytes = lvl.serialize();
     // Envelope schema field (offset 8): a level cooked by a future build.
     std::vector<std::uint8_t> future = bytes;
+    // GCC 16's -Wnull-dereference reports a false positive on this subscript in
+    // Release builds (it cannot see that `bytes` is non-empty after a successful
+    // serialize). The explicit size check both silences it and documents the
+    // precondition the test relies on.
+    REQUIRE(future.size() > 8);
     future[8] = static_cast<std::uint8_t>(assets::kCookedLevelSchemaVersion + 1u);
     assets::CookedLevelData out;
     std::string err;

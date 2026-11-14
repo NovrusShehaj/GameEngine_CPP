@@ -1,0 +1,43 @@
+# geeditor end-to-end (M4-05 exit gate): build a level from nothing through the
+# editor's own commands, save it, reopen it, save it again, and require the two
+# files to be byte-identical. Run by CTest both windowed (one line per rendered
+# frame) and with --headless.
+
+# A prefab: a crate with a spinning lid.
+new_prefab Crate
+place meshes/crate.obj at=0,0,0
+rename $last Crate
+add $last Collider
+create Lid parent=1 with=Rotator
+set $last Transform.position [0, 0.5, 0]
+set $last Rotator.degreesPerSecond 90
+save prefabs/crate.prefab
+
+# The level.
+new_level Arena
+create Sun with=Light
+set $last Light.type "Directional"
+set $last Light.intensity 3.75
+place meshes/crate.obj at=0,0,0
+rename $last Floor
+set $last Transform.scale [20, 0.2, 20]
+add $last NavArea
+instantiate prefabs/crate.prefab at=2,0.6,0
+set 3/2 Name.value "Level Lid"
+place models/tri.gltf at=-4,0,0
+create Spawn with=SpawnPoint
+set $last SpawnPoint.team 2
+set $last Transform.position [1, 0, -7.5]
+duplicate $last
+delete $last
+undo
+assert_dirty 1
+save levels/arena.level
+assert_dirty 0
+
+# Round trip.
+open levels/arena.level
+assert_dirty 0
+save levels/arena_resaved.level
+assert_file_eq levels/arena.level levels/arena_resaved.level
+echo arena round trip OK

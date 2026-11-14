@@ -1,6 +1,6 @@
 # Architecture
 
-Current engine structure and invariants through **M3 (Renderer v1)** and **M4-01..M4-03 (Asset Database, `gecook`, `.gepak` Archives & Runtime `AssetSystem`)**. Milestone
+Current engine structure and invariants through **M3 (Renderer v1)**, **M4 (asset pipeline and editor: M4-01..M4-07)**. Milestone
 plans and status live in
 [`.agents/engine-production-plan.md`](../.agents/engine-production-plan.md), and
 architecture decision records live in [`docs/adr/`](adr/).
@@ -18,15 +18,22 @@ rhi/         IDevice, ICommandList, resources, MockDevice;
 render/      ShaderSystem, Mesh, Material, KTX2/BC7/BC5, GltfImporter, FrameGraph,
              ClusteredLightManager, ShadowRenderer, IblGenerator, PostProcessor,
              RenderWorld, SceneRenderer, DebugDraw, Screenshot, ImGuiLayer
-resources/   Hardened TGA decoder (pure CPU; legacy AssetManager removed in M4-03)
+scene/       reflection registry, canonical JSON documents (levels, prefabs,
+             nested overrides), cooked entity tables, model instantiation
 platform     window.cpp (GLFW 4.6 Core), Application (loop + RHI + JobSystem)
-tools/gecook offline incremental deterministic asset cooker (`meshoptimizer`,
-             KTX2/BC7/BC5/HDR, glTF/OBJ, shader permutations, WAV PCM16, scenes)
+
+tools/importers  every source-format parser (fastgltf, simdjson, Basis, zstd,
+                 stb_image, TGA, WAV); linked by tools and tests, never by the engine
+tools/gecook     offline incremental deterministic cooker (meshoptimizer, BC7/BC5/HDR,
+                 glTF/OBJ, shaders, PCM16, levels/prefabs, collision + nav bake hooks)
+tools/geeditor   geeditor_core (document, undo/redo, picking, gizmos, play-in-editor,
+                 script console) + geeditor_ui (Dear ImGui docking shell)
 ```
 
-Two build-enforced invariants keep the boundaries honest:
+Three build-enforced invariants keep the boundaries honest:
 1. **`GAMEENGINE_HEADLESS=ON` (`D-10`)** omits platform, `rhi/gl46`, and `render/`, producing a `libengine.a` verified by `nm` to reference **zero** OpenGL or window symbols.
 2. **RHI Isolation (`D-03`, `gl_symbol_isolation` CTest + source include scan)** inspects every compiled `.o` object outside `engine/src/rhi/gl46/` with `nm -u` and scans all `.h/.cpp/.inl` files to guarantee **zero `<GL/...>` / `glad.h` includes and zero `gl*` / `glad_*` symbol references outside `rhi/gl46`**. Even `window.cpp`, `Application.cpp`, and `imgui_layer.cpp` compile with `GLFW_INCLUDE_NONE` and `ImGui_ImplGlfw_InitForOther`.
+3. **Cooker-only parsing (`D-12`, `runtime_parser_isolation` CTest)** fails if `libengine.a` defines or references any fastgltf, simdjson, simdutf, Basis, zstd, `stb_image`, TGA or WAV symbol, or if any engine source includes their headers. The runtime loads only cooked GECK data ([ADR 0016](adr/0016-level-authoring-and-cooker-only-parsing.md)).
 
 ## RHI (`ge::rhi` & `rhi/gl46`)
 
@@ -57,3 +64,19 @@ Per-frame execution order inside `SceneRenderer::renderFrame(const RenderWorld&)
 - **Identity & Sidecars (`M4-01`)**: `AssetDatabase` assigns every source asset a stable 128-bit `AssetGuid` persisted in `<asset>.meta`, surviving renames/moves and rejecting duplicate GUID collisions or dependency cycles.
 - **Incremental Cascade Cache & `GECK` Binaries (`M4-01`, `M4-02`)**: `CookCache` computes recursive SHA-256 artifact keys over source bytes, canonical `.meta` settings, schema version, and upstream dependency keys, restoring reverted edits from `blobs/`. Every `.gemesh`, `.getex`, `.gemat`, `.geshader`, `.geaudio`, and `.gescene` carries a 68-byte SHA-256-authenticated header.
 - **`.gepak` Archives & Async Runtime `AssetSystem` (`M4-03`)**: `PakArchive` packs 64-byte-aligned `GECK` payloads behind a SHA-256-verified TOC with lock-free parallel `pread` support. `AssetSystem` (replacing `AssetManager`) returns reference-counted `AssetHandle<T>`s, decodes files/paks off-thread on `JobSystem`, finalizes RHI GPU uploads on the main thread via `processMainThreadQueue()`, evicts zero-ref slots via `collectGarbage()`, and hot-reloads updated cook-cache artifacts in place via `pollHotReload()` (propagating reloaded textures directly into live `Material`s).
+
+## Scenes, Prefabs, and Level Authoring (`M4-04`, `M4-06`)
+
+- **One reflection registry** describes every component. JSON, the binary component stream, the editor inspector and prefab diffs all read it ([ADR 0014](adr/0014-scene-prefab-documents-and-overrides.md)).
+- **Documents are canonical JSON** (`ge.level` / `ge.prefab`, format 2, per-component `$version` with upgrade steps). A prefab instance stores only its diff against the prefab. Save → open → save is byte-identical.
+- **The runtime loads cooked entity tables** (`.gelevel`, `.geprefab`), flattened parents-first by `gecook`. Artifact keys are salted with the component-registry signature and the bake-hook signature.
+- **Blender → glTF extras (`ge_*`) → `gecook`** turns custom properties into components, colliders, nav input and prefab instances ([`LEVEL_AUTHORING.md`](LEVEL_AUTHORING.md)).
+
+## Editor (`M4-05`)
+
+`geeditor_core` owns all editor behaviour and is tested on the CPU. `geeditor_ui` is a Dear ImGui docking shell over it ([ADR 0015](adr/0015-geeditor-architecture.md)):
+
+- Entities are addressed by document path.
+- Structural edits are document snapshots. Property edits merge per drag.
+- Play-in-editor runs in a separate world.
+- The viewport is an offscreen `SceneRenderer` target fed by the same `AssetSystem` the game uses. A source watcher cooks edits in-process and hot-reloads them.

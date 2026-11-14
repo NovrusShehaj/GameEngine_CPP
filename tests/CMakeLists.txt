@@ -60,6 +60,15 @@ target_compile_definitions(engine_tests PRIVATE
     GE_SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
 )
 gameengine_set_warnings(engine_tests)
+# GCC 16's -Wnull-dereference reports false positives on std::span construction
+# from a std::vector inside the M4 level-authoring tests (it cannot prove the
+# vector is non-empty across an inlined ranges::size call). The warning is a
+# Release-only analysis artefact, not a real defect: the same code is clean
+# under Clang and under ASan+UBSan. Scoped to this target rather than disabled
+# project-wide.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16)
+    target_compile_options(engine_tests PRIVATE -Wno-null-dereference)
+endif()
 
 add_test(NAME engine_tests COMMAND engine_tests)
 set_tests_properties(engine_tests PROPERTIES LABELS "cpu" TIMEOUT 120)
@@ -76,6 +85,22 @@ if(NOT GAMEENGINE_HEADLESS)
     target_link_libraries(gl_context_tests PRIVATE GameEngine::engine GameEngine::importers)
     if(TARGET GameEngine::gecook_lib)
         target_link_libraries(gl_context_tests PRIVATE GameEngine::gecook_lib)
+    endif()
+    # M4-05: the geeditor UI driven by synthetic ImGui input on a real context.
+    if(TARGET geeditor_ui)
+        target_sources(gl_context_tests PRIVATE m4_editor_gl_tests.cpp)
+        target_link_libraries(gl_context_tests PRIVATE geeditor_ui)
+    endif()
+    # The GL context tests create a real window, so they include GLFW directly.
+    # The engine links GLFW privately (it is an implementation detail of the
+    # window layer), so the test target resolves it itself.
+    if(TARGET glfw)
+        target_link_libraries(gl_context_tests PRIVATE glfw)
+    elseif(TARGET glfw::glfw)
+        target_link_libraries(gl_context_tests PRIVATE glfw::glfw)
+    elseif(GLFW3_LIBRARIES)
+        target_include_directories(gl_context_tests SYSTEM PRIVATE ${GLFW3_INCLUDE_DIRS})
+        target_link_libraries(gl_context_tests PRIVATE ${GLFW3_LIBRARIES})
     endif()
     target_include_directories(gl_context_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_definitions(gl_context_tests PRIVATE
@@ -94,6 +119,14 @@ if(NOT GAMEENGINE_HEADLESS)
         m3_sponza_perf_soak.cpp
     )
     target_link_libraries(m3_sponza_perf_soak PRIVATE GameEngine::engine GameEngine::importers)
+    if(TARGET glfw)
+        target_link_libraries(m3_sponza_perf_soak PRIVATE glfw)
+    elseif(TARGET glfw::glfw)
+        target_link_libraries(m3_sponza_perf_soak PRIVATE glfw::glfw)
+    elseif(GLFW3_LIBRARIES)
+        target_include_directories(m3_sponza_perf_soak SYSTEM PRIVATE ${GLFW3_INCLUDE_DIRS})
+        target_link_libraries(m3_sponza_perf_soak PRIVATE ${GLFW3_LIBRARIES})
+    endif()
     gameengine_set_warnings(m3_sponza_perf_soak)
 
     # Automated binary symbol check enforcing "no GL symbol referenced outside rhi/gl46"
@@ -123,6 +156,30 @@ if(TARGET gecook AND (GE_BLENDER_PYTHON OR GE_BLENDER_EXECUTABLE))
                          -- ${_ge_blender_args})
     endif()
     set_tests_properties(blender_level_roundtrip PROPERTIES LABELS "blender" TIMEOUT 300)
+endif()
+
+# M4-05: the real geeditor binary builds, saves and re-saves a level from a script.
+# The windowed run renders every frame (needs a display, like the gl label);
+# --headless runs the same script without a window.
+if(TARGET geeditor)
+    set(_ge_editor_fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/editor_project)
+    foreach(_ge_mode windowed headless)
+        set(_ge_headless OFF)
+        set(_ge_label gl)
+        if(_ge_mode STREQUAL "headless")
+            set(_ge_headless ON)
+            set(_ge_label cpu)
+        endif()
+        add_test(NAME geeditor_script_${_ge_mode}
+                 COMMAND ${CMAKE_COMMAND}
+                         -DGEEDITOR=$<TARGET_FILE:geeditor>
+                         -DFIXTURE=${_ge_editor_fixture}
+                         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/geeditor_script_${_ge_mode}
+                         -DSCRIPT=${_ge_editor_fixture}/build_arena.gescript
+                         -DHEADLESS=${_ge_headless}
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_geeditor_script.cmake)
+        set_tests_properties(geeditor_script_${_ge_mode} PROPERTIES LABELS "${_ge_label}" TIMEOUT 300)
+    endforeach()
 endif()
 
 # M4-07 / D-12: no third-party source-format parser in the runtime library.

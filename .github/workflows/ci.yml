@@ -2,9 +2,12 @@ name: ci
 
 on:
   push:
-    branches: [main, "m0-m1-*", "m3-*"]
+    branches: [main, "m0-m1-*", "m3-*", "m4-*", "m5-*", "m6-*", "m7-*"]
   pull_request:
   workflow_dispatch:
+  # Nightly: the full M4-07 fuzz budget (10 CPU-minutes per loader).
+  schedule:
+    - cron: "0 7 * * *"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -262,10 +265,13 @@ jobs:
       # M4-07: every cooked-format loader is fuzzed, not only the two M1 readers.
       # The campaign runner runs each fuzzer for a fixed wall time, fails on a
       # non-zero exit, a crash/leak/timeout artifact, or any sanitizer report.
-      - name: Run fuzz campaign (60 s per loader)
+      # 60 s per loader on every push; the nightly schedule runs the exit-gate
+      # budget of 600 s per loader (about 35 minutes on a 4-vCPU runner).
+      - name: Run fuzz campaign
         run: |
           python3 scripts/run_fuzz_campaign.py \
-            --build build-fuzz --seconds 60 --jobs 4 \
+            --build build-fuzz \
+            --seconds ${{ github.event_name == 'schedule' && 600 || 60 }} --jobs 4 \
             --json fuzz-results.json
 
       - name: Upload fuzz results
@@ -332,7 +338,48 @@ jobs:
           "$GITHUB_WORKSPACE/build/tools/geeditor/geeditor" \
             --project "$project" --headless --script "$RUNNER_TEMP/session.edscript"
 
+      # M4-05 exit gate through the real binary: a script builds a prefab and a
+      # level from nothing, saves, reopens, re-saves, and the files must match
+      # byte for byte (the windowed variant runs in the gl job under Xvfb).
+      - name: Editor-built level round trip
+        run: ctest --test-dir build --output-on-failure -R geeditor_script_headless
+
       # M4-06: the glTF ge_* custom-property contract the Blender add-on writes
       # is cooked and asserted by the CPU suite.
       - name: Level authoring tests
         run: ctest --test-dir build --output-on-failure -L cpu -R engine_tests
+
+  # ---------------------------------------------------------------------------
+  # M4-06: the Blender add-on itself, run inside Blender (the bpy module):
+  # build a level in Blender, export it with the add-on, cook it with gecook,
+  # and check every ge_* property arrived.
+  # ---------------------------------------------------------------------------
+  blender:
+    name: Blender level authoring round trip (bpy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ libglfw3-dev libglm-dev libgl1-mesa-dev \
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6
+
+      - name: Install bpy (pinned, D-08)
+        run: python -m pip install bpy==5.3.0
+
+      - name: Build gecook
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGE_BLENDER_PYTHON="$(command -v python)"
+          cmake --build build --parallel --target gecook
+
+      - name: Blender round trip
+        run: ctest --test-dir build --output-on-failure -L blender

@@ -459,8 +459,10 @@ std::size_t AssetSystem::collectGarbageLocked()
     evicted += purgeZeroRefEntries(m_modelData);
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     evicted += purgeZeroRefEntries(m_meshes);
-    evicted += purgeZeroRefEntries(m_textures);
+    // Materials before textures: an evicted material releases its texture
+    // handles, so those textures can go in the same pass.
     evicted += purgeZeroRefEntries(m_materials);
+    evicted += purgeZeroRefEntries(m_textures);
     evicted += purgeZeroRefEntries(m_shaders);
     evicted += purgeZeroRefEntries(m_scenes);
 #endif
@@ -1186,6 +1188,7 @@ MaterialHandle AssetSystem::requestMaterialAsync(const AssetGuid& guid)
                     {
                         std::lock_guard<std::mutex> rlock(cb->mutex);
                         cb->lastMaterialSpec = *decoded;
+                        cb->dependencies = std::move(deps);
                     }
                     completeControlBlock(cb, std::move(mat), sha, watched);
                 });
@@ -1201,6 +1204,10 @@ MaterialHandle AssetSystem::requestMaterialAsync(const AssetGuid& guid)
             {
                 std::lock_guard<std::mutex> rlock(cb->mutex);
                 cb->lastMaterialSpec = *decoded;
+                // Without this the texture handles die with this lambda, the
+                // textures' ref counts drop to zero, and a texture edit never
+                // hot-reloads into a material that is on screen.
+                cb->dependencies = std::move(deps);
             }
             completeControlBlock(cb, std::move(mat), sha, watched);
         });
@@ -1277,15 +1284,19 @@ MaterialHandle AssetSystem::requestMaterialAsync(const std::string& path)
         std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
 
         enqueueGpuFinalizer([this, cb, decoded = std::move(decoded), sha, watched]() {
-            auto resolver = [this](const AssetGuid& texGuid, std::string_view texPath,
+            auto held = std::make_shared<std::vector<TextureHandle>>();
+            auto resolver = [this,
+                             held](const AssetGuid& texGuid, std::string_view texPath,
                                    render::TextureColorSpace cs) -> std::shared_ptr<rhi::ITexture> {
                 if (texGuid.valid()) {
                     if (auto h = loadTexture(texGuid)) {
+                        held->push_back(h);
                         return h.get();
                     }
                 }
                 if (!texPath.empty()) {
                     if (auto h = loadTexture(std::string(texPath), cs)) {
+                        held->push_back(h);
                         return h.get();
                     }
                 }
@@ -1295,6 +1306,7 @@ MaterialHandle AssetSystem::requestMaterialAsync(const std::string& path)
             {
                 std::lock_guard<std::mutex> rlock(cb->mutex);
                 cb->lastMaterialSpec = *decoded;
+                cb->dependencies = std::move(held);
             }
             completeControlBlock(cb, std::move(mat), sha, watched);
         });
@@ -1993,16 +2005,20 @@ std::size_t AssetSystem::pollHotReload()
             if (existingMat && hasChangedCookedPayload(watched, prevTime, prevSha, bytes, hdr)) {
                 CookedMaterialData decoded{};
                 if (CookedMaterialData::deserialize(bytes, decoded)) {
+                    auto held = std::make_shared<std::vector<TextureHandle>>();
                     auto resolver =
-                        [this](const AssetGuid& texGuid, std::string_view texPath,
+                        [this,
+                         held](const AssetGuid& texGuid, std::string_view texPath,
                                render::TextureColorSpace cs) -> std::shared_ptr<rhi::ITexture> {
                         if (texGuid.valid()) {
                             if (auto h = loadTexture(texGuid)) {
+                                held->push_back(h);
                                 return h.get();
                             }
                         }
                         if (!texPath.empty()) {
                             if (auto h = loadTexture(std::string(texPath), cs)) {
+                                held->push_back(h);
                                 return h.get();
                             }
                         }
@@ -2027,6 +2043,7 @@ std::size_t AssetSystem::pollHotReload()
                     {
                         std::lock_guard<std::mutex> rlock(cb->mutex);
                         cb->lastMaterialSpec = decoded;
+                        cb->dependencies = std::move(held);
                     }
                     completeControlBlock(cb, existingMat, hdr.payloadSha256, watched);
                     ++reloaded;

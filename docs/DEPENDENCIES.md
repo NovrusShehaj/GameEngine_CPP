@@ -20,8 +20,16 @@ Managed reproducibly via `cmake/CPM.cmake` (`v0.43.2`) and `cmake/Dependencies.c
 | `nothings/stb` | `9600522de53973336fa033a289858a4354cbb04c` | MIT / Public Domain | `stb_image` (PNG/JPG/HDR) & `stb_image_write` (PNG screenshots) |
 | `mmikk/MikkTSpace` | `3e895b49d05ea07e4c2133156cfa94369e19e409` | Zlib | Orthonormal tangent-space generation |
 | `BinomialLLC/basis_universal` | `v2_50` (`transcoder` + `zstddeclib`) | Apache-2.0 | KTX2 UASTC/ETC1S transcoding to GPU BC7 / BC5 |
-| `ocornut/imgui` | `v1.93.0` | MIT | In-engine frame stats profiler & pipeline controls UI |
+| `ocornut/imgui` | `v1.93.0-docking` | MIT | In-engine frame stats profiler & pipeline controls UI; `geeditor`'s docked shell (`M4-05`) |
 
 ## System Package Mode (`D-08`)
 
 Pass `-DGAMEENGINE_USE_SYSTEM_DEPS=ON` to prefer distro-installed packages before falling back to CPM. Set `CPM_SOURCE_CACHE` (defaults to `.cpmcache/`) to share fetched archives across build presets.
+
+## Tool-only and test-only dependencies
+
+`tools/importers` holds the source-format parsers (fastgltf, simdjson, simdutf, Basis Universal, zstd, `stb_image`). Only `gecook`, `geeditor` and the tests link it; `libengine.a` never does (`D-12`, enforced by the `runtime_parser_isolation` CTest).
+
+| Package | Pin | Licence | Role |
+| --- | --- | --- | --- |
+| Blender `bpy` (PyPI) | `5.3.0` (Python 3.13) | GPL-2.0-or-later | Test only: runs the level-authoring add-on inside Blender (`blender` CTest label, CI `blender` job). Not linked, not shipped. |

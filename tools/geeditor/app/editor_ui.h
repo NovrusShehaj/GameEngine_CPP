@@ -121,6 +121,15 @@ public:
     {
         return *m_editBinder;
     }
+    // The offscreen 3D view (GL bottom-left origin); null before the first frame.
+    rhi::IFramebuffer* viewportTarget() const noexcept
+    {
+        return m_viewportTarget.get();
+    }
+    glm::uvec2 viewportTargetSize() const noexcept
+    {
+        return {m_targetW, m_targetH};
+    }
     // Picks at a pixel inside the viewport (viewport-local coordinates).
     std::optional<PickHit> pickAt(const glm::vec2& viewportPixel);
 

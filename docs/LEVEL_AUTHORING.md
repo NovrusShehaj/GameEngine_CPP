@@ -91,3 +91,18 @@ ctest --test-dir build -L cpu -R engine_tests
 The `m4-06` cases cover the collision and nav hooks, the `ge_*` → component
 contract against a real glTF file, cook failure on invalid properties, hook
 replacement provenance, and a level cook that bakes colliders and nav entities.
+
+The add-on itself is tested inside Blender. `tests/blender/blender_level_roundtrip.py`
+builds a level in Blender, exports it with the add-on's operator, cooks it with
+`gecook --describe`, and checks every `ge_*` property arrived (16 checks). Point
+CMake at a Python with the `bpy` module, or at a Blender executable, and run the
+`blender` label:
+
+```bash
+python3.13 -m venv .venv-bpy && .venv-bpy/bin/pip install bpy==5.3.0
+cmake --preset dev-debug -DGE_BLENDER_PYTHON=$PWD/.venv-bpy/bin/python
+# or: -DGE_BLENDER_EXECUTABLE=/path/to/blender
+ctest --preset dev-debug -L blender
+```
+
+CI's `blender` job runs exactly this with `bpy==5.3.0`.

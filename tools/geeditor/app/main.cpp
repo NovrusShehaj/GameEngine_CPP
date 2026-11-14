@@ -7,7 +7,8 @@
 // ties the editor into the engine frame loop, and the exit codes CI relies on.
 //
 // Usage:
-//   geeditor [--project <dir>] [--cache <dir>] [--script <file>] [--headless]
+//   geeditor [--project <dir>] [--cache <dir>] [--open <doc>] [--script <file>]
+//            [--frames <n>] [--headless]
 //
 // `--headless` never creates a window: it opens the project, cooks, optionally
 // runs a script, and exits. That is the shape CI uses, because a hosted runner
@@ -18,7 +19,7 @@
 #include "core/window.h"
 #include "editor/editor_context.h"
 #include "render/imgui_layer.h"
-#include "render/scene_renderer.h"
+#include "render/shader_system.h"
 
 #include "editor_ui.h" // app/ is an include dir of this target, not the editor/ namespace
 
@@ -35,6 +36,8 @@ struct Options {
     std::filesystem::path projectRoot = ".";
     std::filesystem::path cacheRoot; // empty: <projectRoot>/.gecache
     std::filesystem::path script;    // empty: no automation
+    std::filesystem::path open;      // document to open at startup
+    long long frames = 0;            // > 0: quit after this many rendered frames
     bool headless = false;
     bool showHelp = false;
     std::string error;
@@ -66,6 +69,21 @@ Options parseArguments(int argc, char** argv)
             if (!takeValue(options.script)) {
                 return options;
             }
+        } else if (argument == "--open") {
+            if (!takeValue(options.open)) {
+                return options;
+            }
+        } else if (argument == "--frames") {
+            std::filesystem::path value;
+            if (!takeValue(value)) {
+                return options;
+            }
+            try {
+                options.frames = std::stoll(value.string());
+            } catch (const std::exception&) {
+                options.error = "--frames needs a number";
+                return options;
+            }
         } else if (argument == "--headless") {
             options.headless = true;
         } else if (argument == "--help" || argument == "-h") {
@@ -84,7 +102,10 @@ void printUsage()
     std::printf("geeditor - GameEngine editor (M4-05)\n\n"
                 "  --project <dir>   project root scanned for source assets (default: .)\n"
                 "  --cache <dir>     cook cache directory (default: <project>/.gecache)\n"
-                "  --script <file>   run an editor automation script\n"
+                "  --open <doc>      open a .level or .prefab document at startup\n"
+                "  --script <file>   run an editor automation script (one line per frame);\n"
+                "                    the editor exits when it ends (code 1 if a line failed)\n"
+                "  --frames <n>      quit after n rendered frames (smoke tests)\n"
                 "  --headless        no window; open, cook, run the script, exit\n"
                 "  -h, --help        show this message\n");
 }
@@ -96,21 +117,19 @@ class EditorApplication final : public ge::Application
 {
 public:
     EditorApplication(const Options& options, std::unique_ptr<ge::editor::EditorContext> context)
-        : Application(makeConfig()), m_context(std::move(context))
+        : Application(makeConfig(options)), m_context(std::move(context)),
+          m_frameLimit(options.frames)
     {
-        ge::render::SceneRendererConfig renderConfig;
-        renderConfig.width = window().framebufferWidth();
-        renderConfig.height = window().framebufferHeight();
-        renderConfig.msaaSamples = 4;
-
-        m_renderer =
-            std::make_unique<ge::render::SceneRenderer>(rhiDevice(), jobSystem(), renderConfig);
+        // The ImGui pass only needs a shader system; the 3D view has its own
+        // renderer inside EditorUi, sized to the viewport panel.
+        m_shaders = std::make_unique<ge::render::ShaderSystem>(rhiDevice());
 
         ge::render::ImGuiLayerOptions imguiOptions;
         imguiOptions.docking = true;
         imguiOptions.keyboardNav = true;
-        m_imgui = std::make_unique<ge::render::ImGuiLayer>(rhiDevice(), m_renderer->shaders(),
-                                                           &window(), imguiOptions);
+        imguiOptions.iniFilename = (m_context->config().projectRoot / ".geeditor.ini").string();
+        m_imgui = std::make_unique<ge::render::ImGuiLayer>(rhiDevice(), *m_shaders, &window(),
+                                                           imguiOptions);
 
         m_assets = std::make_unique<ge::assets::AssetSystem>(rhiDevice(), &jobSystem());
 
@@ -124,15 +143,15 @@ public:
         }
     }
 
-    // Teardown order: UI (viewport textures, font atlas), then the ImGui layer,
-    // then the renderer and assets. All of them must die while the RHI device
+    // Teardown order: UI (viewport textures, renderer, binders), then the ImGui
+    // layer, then shaders and assets. All of them must die while the RHI device
     // and its context are still alive, which they are: this body runs before
     // ~Application.
     ~EditorApplication() override
     {
         m_ui.reset();
         m_imgui.reset();
-        m_renderer.reset();
+        m_shaders.reset();
         m_assets.reset();
     }
 
@@ -155,7 +174,6 @@ protected:
     void update(double stepDelta) override
     {
         m_ui->update(stepDelta);
-        m_assets->processMainThreadQueue(4);
     }
 
     void render(double /*alpha*/) override
@@ -179,7 +197,10 @@ protected:
         }
         // Automation: once the script has run its last line, close the window so
         // a CI invocation terminates instead of waiting for a user.
-        if (m_exitAfterScript && scriptFinished()) {
+        if (m_exitAfterScript && (scriptFinished() || scriptFailed())) {
+            quit();
+        }
+        if (m_frameLimit > 0 && ++m_frames >= m_frameLimit) {
             quit();
         }
     }
@@ -192,30 +213,35 @@ protected:
     }
 
 private:
-    static Config makeConfig()
+    static Config makeConfig(const Options& options)
     {
         Config config;
         config.title = "geeditor";
         config.width = 1600;
         config.height = 900;
-        config.vsync = true;
+        // Automation runs unthrottled. It needs no frame pacing, and with vsync
+        // a compositor that is not presenting the window (another workspace)
+        // may stall the swap; one unexplained 240 s timeout was seen locally.
+        config.vsync = options.script.empty() && options.frames == 0;
         config.debugContext = true;
         return config;
     }
 
     std::unique_ptr<ge::editor::EditorContext> m_context;
-    std::unique_ptr<ge::render::SceneRenderer> m_renderer;
+    std::unique_ptr<ge::render::ShaderSystem> m_shaders;
     std::unique_ptr<ge::render::ImGuiLayer> m_imgui;
     std::unique_ptr<ge::assets::AssetSystem> m_assets;
     std::unique_ptr<ge::editor::EditorUi> m_ui;
     bool m_exitAfterScript = false;
+    long long m_frameLimit = 0;
+    long long m_frames = 0;
 };
 
 // Headless path: no window, no device. Cooks the project and optionally runs a
 // script, which is exactly what the CI gate needs.
-int runHeadless(const Options& options, ge::editor::EditorContext& context)
+int runHeadless(const Options& options, ge::editor::EditorContext& context,
+                const ge::cook::CookSummary& summary)
 {
-    const ge::cook::CookSummary summary = context.cook(false);
     std::printf("geeditor --headless: total=%zu cooked=%zu up-to-date=%zu errors=%zu\n",
                 summary.totalAssets, summary.cookedAssets, summary.upToDateAssets,
                 summary.errors.size());
@@ -268,9 +294,22 @@ int main(int argc, char** argv)
             return 1;
         }
         GE_LOG_INFO("geeditor: project opened at " << config.projectRoot.string());
+        if (!options.open.empty() && !context->openDocument(options.open, &error)) {
+            std::fprintf(stderr, "geeditor: cannot open '%s': %s\n", options.open.string().c_str(),
+                         error.c_str());
+            return 1;
+        }
 
+        // Both modes start from an up-to-date cook cache: the viewport and the
+        // runtime load cooked data only (D-12).
+        const ge::cook::CookSummary summary = context->cook(false);
         if (options.headless) {
-            return runHeadless(options, *context);
+            return runHeadless(options, *context, summary);
+        }
+        if (!summary.success) {
+            for (const std::string& cookError : summary.errors) {
+                GE_LOG_ERROR("geeditor: cook error: " << cookError);
+            }
         }
 
         EditorApplication application(options, std::move(context));

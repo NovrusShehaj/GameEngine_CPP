@@ -79,6 +79,11 @@ struct AssetControlBlock {
     Sha256Digest lastPayloadSha256{};
     std::string permutationKey;
     CookedMaterialData lastMaterialSpec{};
+
+    // Handles to the assets this entry references (a material's textures). They
+    // keep those entries alive, and therefore hot-reload-watched, for as long as
+    // this entry lives. Replaced whenever the entry is re-hydrated.
+    std::shared_ptr<const void> dependencies;
 };
 
 } // namespace detail
