@@ -1734,12 +1734,16 @@ private:
             ++m_stats->stateCacheHits;
         }
 
-        if (b.blendEnable &&
-            (!m_initialized || m_blend.srcColorFactor != b.srcColorFactor ||
-             m_blend.dstColorFactor != b.dstColorFactor ||
-             m_blend.srcAlphaFactor != b.srcAlphaFactor ||
-             m_blend.dstAlphaFactor != b.dstAlphaFactor || m_blend.colorBlendOp != b.colorBlendOp ||
-             m_blend.alphaBlendOp != b.alphaBlendOp)) {
+        // The factors are written whenever the cache is not initialized, even
+        // with blending off: GL's default function is ONE/ZERO while the cache
+        // starts from BlendState{}, so skipping them here let a later standard
+        // alpha pipeline match a cached function GL never had (M6 replay HUD).
+        if (!m_initialized || (b.blendEnable && (m_blend.srcColorFactor != b.srcColorFactor ||
+                                                 m_blend.dstColorFactor != b.dstColorFactor ||
+                                                 m_blend.srcAlphaFactor != b.srcAlphaFactor ||
+                                                 m_blend.dstAlphaFactor != b.dstAlphaFactor ||
+                                                 m_blend.colorBlendOp != b.colorBlendOp ||
+                                                 m_blend.alphaBlendOp != b.alphaBlendOp))) {
             glBlendFuncSeparate(mapBlendFactor(b.srcColorFactor), mapBlendFactor(b.dstColorFactor),
                                 mapBlendFactor(b.srcAlphaFactor), mapBlendFactor(b.dstAlphaFactor));
             glBlendEquationSeparate(mapBlendOp(b.colorBlendOp), mapBlendOp(b.alphaBlendOp));

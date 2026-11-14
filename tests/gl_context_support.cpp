@@ -20,7 +20,7 @@ GLFWwindow* g_window = nullptr;
 bool g_session = false;
 std::unique_ptr<ge::rhi::IDevice> g_device;
 
-void* procAddress(const char* name)
+void* glProcAddress(const char* name)
 {
     return reinterpret_cast<void*>(glfwGetProcAddress(name));
 }
@@ -61,7 +61,7 @@ bool createContext()
         ge::rhi::DeviceConfig cfg;
         cfg.enableDebugCallback = true;
         cfg.enableErrorChecking = false;
-        g_device = ge::rhi::createGl46Device(procAddress, cfg);
+        g_device = ge::rhi::createGl46Device(glProcAddress, cfg);
     } catch (const std::exception& err) {
         std::fprintf(stderr, "[gl] failed to create GL 4.6 RHI device: %s\n", err.what());
         glfwMakeContextCurrent(nullptr);
@@ -110,6 +110,11 @@ bool hasContext()
 ge::rhi::IDevice& device()
 {
     return *g_device;
+}
+
+ge::rhi::ProcAddressFn procAddress()
+{
+    return glProcAddress;
 }
 
 int runAll()

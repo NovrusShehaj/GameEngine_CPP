@@ -331,3 +331,10 @@ if(NOT GAMEENGINE_HEADLESS)
         endif()
     endif()
 endif()
+
+# M6: ENet 1.3.18 (MIT), private transport; OpenSSL 3 supplies audited AEAD,
+# HMAC and CSPRNG primitives. OpenSSL is supplied by the platform SDK.
+find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
+CPMAddPackage(NAME enet GITHUB_REPOSITORY lsalzman/enet
+    GIT_TAG 2662c0de09e36f2a2030ccc2c528a3e4c9e8138a DOWNLOAD_ONLY YES)
+set(GE_ENET_SOURCE_DIR "${enet_SOURCE_DIR}")

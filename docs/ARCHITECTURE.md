@@ -1,6 +1,6 @@
 # Architecture
 
-Current engine structure and invariants through **M3 (Renderer v1)**, **M4 (asset pipeline and editor: M4-01..M4-07)**. Milestone
+Current engine structure and invariants through **M3 (Renderer v1)**, **M4 (asset pipeline and editor: M4-01..M4-07)**, and the **M6** networking and match layers (status: plan section 8.7). Milestone
 plans and status live in
 [`.agents/engine-production-plan.md`](../.agents/engine-production-plan.md), and
 architecture decision records live in [`docs/adr/`](adr/).
@@ -80,3 +80,24 @@ Per-frame execution order inside `SceneRenderer::renderFrame(const RenderWorld&)
 - Structural edits are document snapshots. Property edits merge per drag.
 - Play-in-editor runs in a separate world.
 - The viewport is an offscreen `SceneRenderer` target fed by the same `AssetSystem` the game uses. A source watcher cooks edits in-process and hot-reloads them.
+
+## Networking and the competitive match (`M6`)
+
+`net/` and the shooter parts of `gameplay/` build in both the windowed and the headless library, so the dedicated server links the same simulation the client predicts with ([ADR 0017](adr/0017-headless-network-match-and-authenticated-enet.md), [ADR 0018](adr/0018-capstone-a-netcode-and-client.md), [`NETWORKING.md`](NETWORKING.md)).
+
+```
+net/transport      INetTransport over private ENet 1.3.18; NetworkSimulator (latency, jitter, loss, reorder)
+net/security       per-account HMAC handshake, Ed25519 server identity, X25519 + ChaCha20-Poly1305 records
+net/protocol       strict v2 message codecs (hello … snapshot, input bundles, acks, RPC text)
+net/replication    reflected-component schema, quantizing codecs, bit-packed deltas against ACKed
+                   baselines, per-viewer audience/relevance filters, priority accumulator + byte budget
+net/session        DedicatedServer (fixed 64/128 Hz tick, console, RCON, rotation, reconnect, demos)
+                   and NetworkClient (clock sync, prediction, reconciliation, interpolation)
+net/lag_compensation  200 ms history of posed hitbox capsules; rewound, wall-occluded traces
+net/demo           versioned recordings of every applied tick, replayed and checked by state hash
+gameplay/fps_*     the map (cooked level → MapData → Jolt world, waypoints), the pawn step, bots
+gameplay/competitive_match   rounds, teams, economy, plant/defuse, damage; one deterministic applyTick
+games/capstone_fps geserver, geclients, gedemo (headless and windowed) and gefps (windowed client)
+```
+
+Two rules keep prediction exact. The server and the client advance a pawn with the same function (`gameplay::stepPawn`: M5 Jolt `CharacterController` restore → update → capture, integer aim angles, an integer spread RNG, Jolt built `CROSS_PLATFORM_DETERMINISTIC`). And every server change to a pawn outside the command stream (spawn, death, purchase, freeze, a skipped command) bumps a per-player epoch, so a client can tell a legitimate override from a desynchronization and counts only the latter as a prediction error.

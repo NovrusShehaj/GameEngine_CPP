@@ -408,3 +408,40 @@ elseif(GLM_INCLUDE_DIR)
     target_include_directories(engine SYSTEM PUBLIC
         $<BUILD_INTERFACE:${GLM_INCLUDE_DIR}>)
 endif()
+
+# M6 networking sources and private ENet objects in both build variants.
+# ENet 1.3.18 computes three offsets through a null struct pointer. That is
+# undefined C and Clang UBSan catches it on the first received UDP packet.
+# Generate a patched build copy; never modify the pinned dependency cache.
+file(READ "${GE_ENET_SOURCE_DIR}/protocol.c" _ge_enet_protocol)
+string(REPLACE "(size_t) & ((ENetProtocolHeader *) 0) -> sentTime"
+    "offsetof(ENetProtocolHeader, sentTime)" _ge_enet_protocol "${_ge_enet_protocol}")
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/enet_protocol.c"
+    CONTENT "#include <stddef.h>\n${_ge_enet_protocol}")
+add_library(ge_enet_objs OBJECT
+    "${GE_ENET_SOURCE_DIR}/callbacks.c" "${GE_ENET_SOURCE_DIR}/compress.c"
+    "${GE_ENET_SOURCE_DIR}/host.c" "${GE_ENET_SOURCE_DIR}/list.c"
+    "${GE_ENET_SOURCE_DIR}/packet.c" "${GE_ENET_SOURCE_DIR}/peer.c"
+    "${CMAKE_CURRENT_BINARY_DIR}/enet_protocol.c" "${GE_ENET_SOURCE_DIR}/unix.c"
+    "${GE_ENET_SOURCE_DIR}/win32.c")
+target_include_directories(ge_enet_objs SYSTEM PRIVATE "${GE_ENET_SOURCE_DIR}/include")
+if(NOT WIN32)
+    target_compile_definitions(ge_enet_objs PRIVATE HAS_FCNTL=1 HAS_POLL=1
+        HAS_GETADDRINFO=1 HAS_GETNAMEINFO=1 HAS_INET_PTON=1 HAS_INET_NTOP=1
+        HAS_MSGHDR_FLAGS=1 HAS_SOCKLEN_T=1)
+else()
+    target_link_libraries(engine PRIVATE winmm ws2_32)
+endif()
+set_target_properties(ge_enet_objs PROPERTIES POSITION_INDEPENDENT_CODE ON
+    C_CLANG_TIDY "" CXX_CLANG_TIDY "")
+if(NOT MSVC)
+    target_compile_options(ge_enet_objs PRIVATE -w)
+endif()
+target_sources(engine PRIVATE $<TARGET_OBJECTS:ge_enet_objs>
+    src/net/transport.cpp src/net/security.cpp src/net/protocol.cpp
+    src/net/simulation.cpp src/net/replication.cpp src/net/fps_replication.cpp
+    src/net/lag_compensation.cpp src/net/session.cpp src/net/demo.cpp src/net/client_bot.cpp
+    src/gameplay/humanoid.cpp src/gameplay/fps_map.cpp src/gameplay/fps_pawn.cpp
+    src/gameplay/fps_bot.cpp src/gameplay/competitive_match.cpp)
+target_include_directories(engine SYSTEM PRIVATE "${GE_ENET_SOURCE_DIR}/include")
+target_link_libraries(engine PRIVATE OpenSSL::Crypto)

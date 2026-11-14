@@ -37,7 +37,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build g++ clang \
+            cmake ninja-build libssl-dev g++ clang \
             libglfw3-dev libglm-dev libgl1-mesa-dev libglu1-mesa-dev \
             mesa-utils xvfb
 
@@ -79,7 +79,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build clang \
+            cmake ninja-build libssl-dev clang \
             libglfw3-dev libglm-dev libgl1-mesa-dev \
             xvfb
 
@@ -119,7 +119,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build g++ libglm-dev
+            cmake ninja-build libssl-dev g++ libglm-dev
 
       - name: Configure
         run: |
@@ -156,7 +156,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+            cmake ninja-build libssl-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Build and install
         run: |
@@ -212,7 +212,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build clang clang-tidy \
+            cmake ninja-build libssl-dev clang clang-tidy \
             libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Configure with compile commands
@@ -247,7 +247,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build clang libglm-dev
+            cmake ninja-build libssl-dev clang libglm-dev
 
       - name: Build fuzzers
         env:
@@ -295,7 +295,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+            cmake ninja-build libssl-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Build engine and tools (including geeditor)
         run: |
@@ -368,7 +368,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build g++ libglfw3-dev libglm-dev libgl1-mesa-dev \
+            cmake ninja-build libssl-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev \
             libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6
 
       - name: Install bpy (pinned, D-08)

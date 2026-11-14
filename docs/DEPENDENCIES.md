@@ -33,3 +33,10 @@ Pass `-DGAMEENGINE_USE_SYSTEM_DEPS=ON` to prefer distro-installed packages befor
 | Package | Pin | Licence | Role |
 | --- | --- | --- | --- |
 | Blender `bpy` (PyPI) | `5.3.0` (Python 3.13) | GPL-2.0-or-later | Test only: runs the level-authoring add-on inside Blender (`blender` CTest label, CI `blender` job). Not linked, not shipped. |
+
+
+M6 adds private ENet 1.3.18 (MIT), commit
+`2662c0de09e36f2a2030ccc2c528a3e4c9e8138a`, fetched by CPM, and platform OpenSSL
+3 (Apache-2.0; `libssl-dev` on Debian/Ubuntu). Both are required in headless
+builds. See [ADR 0017](adr/0017-headless-network-match-and-authenticated-enet.md)
+for the OpenSSL system-version policy and the narrow ENet UBSan patch.

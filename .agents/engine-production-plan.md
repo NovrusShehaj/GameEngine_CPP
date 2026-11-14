@@ -262,6 +262,8 @@ Goal: a competitive multiplayer shooter that plays correctly under real network 
 | M6-08 | Competitive game mode: rounds, teams, economy, objectives, scoreboard, bots sufficient to fill a server. One original map. |
 | M6-09 | Soak and load infrastructure: scripted bot clients in CI running full matches headless. |
 
+**Current implementation status:** `Code-complete (unverified)`: M6-01 … M6-09 implemented, and Capstone A playable and rendered over the network. Gate results and evidence are in section 8.7.
+
 **Exit gates (Capstone A):** 10 clients complete a full match against a dedicated server at 100 ms latency and 2% loss with no desync; server tick under 2 ms at 64 Hz with 10 players; under 64 kbit/s downstream per client on average; client holds ≥ 240 fps at 1080p on the reference machine on the capstone map; 24-hour server soak with bots, no crash and flat memory; protocol fuzzing 1 CPU-hour clean.
 
 ### M7 — Open world and Capstone B (6–9 months)
@@ -312,7 +314,7 @@ Update in the same PR as the work. Evidence column takes a CI URL or a commit co
 | M3 Renderer v1 | `Code-complete (unverified)` — M3-01..M3-10 implemented and verified locally across GCC/Clang/ASan+UBSan/llvmpipe/NVIDIA 4.6 | 97 CPU + 15 real-GL/golden tests pass; Khronos Sponza (262k tris, BC7/BC5) + 10k-instance + 256 dynamic lights + 4-cascade sun shadows pass golden checks and a 600.0 s (30,496-frame) 1080p soak with 0 `KHR_debug` errors; `nm` verifies 0 GL symbols outside `rhi/gl46`. CI URL + desktop GTX 1660 reference FPS gate pending. See 8.4. |
 | M4 Asset pipeline and editor | `Code-complete (unverified)` — M4-01..M4-07 implemented; all four exit gates met locally on the final code; no CI run URL yet | 412 CPU + 19 real-GL test cases pass GCC Debug/Release, Clang Release and Clang ASan+UBSan (headless: 310 CPU cases). `EditorUi` is driven on real GL with synthetic input (docked layout, click picking, gizmo drag as one undo step, Ctrl+Z). An editor-built level round-trips byte-identically through the real `geeditor` binary, windowed and headless. A texture edit reaches the editor viewport in 0.056 s, after fixing a hot-reload defect that made gate 2 fail for textures used through materials. Sponza pak cold load 0.619 s (Release). 13 loaders × 601 s fuzzed on the final code (205.8M executions, 0 findings). Blender add-on round trip passes inside Blender (bpy 5.3.0, 16/16 checks). See 8.5. |
 | M5 Gameplay runtime | `Code-complete (unverified)` — M5-01..M5-09 implemented and verified locally; the Capstone 0 exit gates are **not** met | 412 CPU + 19 real-GL tests pass GCC/Clang/ASan+UBSan/headless, of which 269 are M5's; Jolt, ozz, miniaudio and RmlUi pinned and integrated; headless `libengine.a` still has 0 GL/GLFW symbols. No shooting-range level, no 30-minute soak and no mouse-to-photon measurement yet. See 8.6. |
-| M6 Networking and Capstone A | `Not started` | — |
+| M6 Networking and Capstone A | `Code-complete (unverified)` — M6-01..M6-09 implemented; Capstone A is a rendered, playable 5v5 over the network; gates for convergence, bandwidth and fuzzing are met locally, the 24-hour soak is running, the tick and 240 fps gates are not met on this laptop | 30/30 M6 cases plus 412 CPU cases pass GCC/Clang/ASan+UBSan+LSan/headless; full matches at 64 and 128 Hz under 100 ms / 2% loss end with 0 prediction errors and 10/10 converged worlds, at most 30.4 kbit/s per client; GCC server with Clang clients matches exactly. Server tick max 5.35 ms (p99.9 1.95 ms) on the shared laptop; P520 166 fps at 1080p. No hosted CI, no Windows. See 8.7. |
 | M7 Open world and Capstone B | `Not started` | — |
 | M8 Ship quality | `Not started` | — |
 
@@ -696,6 +698,74 @@ Both are recorded as next actions in section 10.
 
 ---
 
+### 8.7 M6 evidence (M6-01 … M6-09, 2026-11-14)
+
+**Status: `Code-complete (unverified)`.** Every work package is implemented and exercised locally, and Capstone A is a playable, rendered 5v5 game over the network. Three exit gates are met on this machine: convergence, bandwidth and protocol fuzzing. The 24-hour soak is running (started 2026-11-14 10:35 −05:00) and has no result yet. The server-tick gate is not met on this laptop, and the 240 fps gate is not met here; its reference machine is unchosen. Nothing has run on hosted CI or on Windows. Under section 2 none of this is `Verified`.
+
+The first M6 pass (a ground-plane simulation, ADR 0017) was replaced, not extended. ADR 0018 records the Capstone A design. `docs/NETWORKING.md` documents the programs, protocol and tools. The first pass's evidence is kept, labelled, in `docs/evidence/superseded-m6-headless-slice/`; none of its numbers describe the current code.
+
+**What was built.**
+
+| ID | Status | Implemented and exercised | Still open |
+| --- | --- | --- | --- |
+| M6-01 | `Code-complete (unverified)` | ENet 1.3.18 behind `INetTransport`, plus a seeded latency/jitter/loss/reorder simulator. Handshake v2: each account has its own key, and the server proves an Ed25519 identity that clients can pin. Ephemeral X25519, ChaCha20-Poly1305 records with per-channel, per-direction nonces, and 64-packet replay windows. An unknown account gets a decoy challenge. | Hosted CI. Independent protocol review (M8-06). There is no stateless address cookie below ENet, so ENet allocates a peer (at most 32) before the application handshake. |
+| M6-02 | `Code-complete (unverified)` | `geserver` (headless and windowed): fixed 64 or 128 Hz tick with bounded catch-up. A stdin console on its own thread. RCON over the encrypted reliable channel with a separate key. Map rotation over any list of `--map` arguments; the soak rotates `switchyard` and `depot`. Reconnect within 60 s resumes the slot, and bots fill empty slots. SIGINT/SIGTERM shut down gracefully. | The Windows console path is written but has never been compiled. No Windows build. |
+| M6-03 | `Code-complete (unverified)` | `ReplicationSchema` over reflected components: per-field codecs (exact, fixed-point, angle, integer, bool) and audiences (everyone, team, owner). Bit-packed deltas against ACKed baselines. A per-connection byte budget from `--kbps` with a priority accumulator, so deferral never loses an update. Relevance is line of sight on the real 3D map, using a living teammate's eyes for a dead viewer. Spectators get a delayed world. | — |
+| M6-04 | `Code-complete (unverified)` | One deterministic pawn step for server and client: M5 Jolt `CharacterController` restore → update → capture, M5 weapons, integer aim. Redundant command bundles, server-paced command consumption, and hole skipping announced through an override epoch. Prediction errors are counted, not inferred. Clock sync, plus adaptive interpolation (35–250 ms) that never extrapolates. `gefps` renders all of it. | — |
+| M6-05 | `Code-complete (unverified)` | 200 ms of history holding 11 posed capsules per player (head, chest, stomach, pelvis, arms, legs) from the humanoid rig: speed, crouch, gait phase and aim pitch. Shots are traced at the claimed view time, clamped to the window, and occluded by the static Jolt world. The client draws exactly these capsules. | The rig is procedural, because M5-04 cannot load an animation at run time (8.6). |
+| M6-06 | `Code-complete (unverified)` | Strict decoders (whole packet consumed, ranges, flags, id order) and bounded queues. Token buckets on commands and RPC. One command per tick, or two while draining a backlog. Rejection of authentication failures and replays. A libFuzzer harness covering the decoders, an unauthenticated server, an authenticated server (seal, replay, forge) and a hostile server facing a real `NetworkClient`. One measured CPU-hour ran clean (below). | Independent adversarial review. |
+| M6-07 | `Code-complete (unverified)` | Demo v3 records the roster changes, the start, and every tick's purchases, commands and overrides, each followed by the state hash, with a checksum per frame. `gedemo` replays a recording through the real match code and fails on the first divergent hash, a corrupted frame or truncation. `gefps --demo` is a graphical replay viewer (pause, seek over 5 s checkpoints, speed, follow any player, first or third person, free camera). `gefps --spectate` gives a delayed live view. | Recordings replay on the build that made them. Cross-compiler and cross-platform replay are not claimed. |
+| M6-08 | `Code-complete (unverified)` | Two original maps authored as M4 level documents through geeditor's script console (`content/authoring/*.gescript`) and cooked into `capstone.gepak` at build time. Rounds with buy, live, planted and round-end phases; first to five wins. Economy: win, objective-win and loss rewards with a loss-streak bonus, per-weapon kill rewards and a plant reward. Three weapons plus armour, plant and defuse with progress, and server bots. `gefps` draws the map through the M3/M4 renderer and shows the HUD, scoreboard, buy menu, kill feed and net graph. | The HUD uses Dear ImGui because M5-07's `GameUI` cannot draw (8.6). No audio device backend (M5). |
+| M6-09 | `Code-complete (unverified)` | `run_network_match.py` (10 clients through a UDP impairment proxy below ENet), `run_server_soak.py`, `run_protocol_fuzz.py`, and `.github/workflows/network.yml`: 64/128 Hz matches, a cross-compiler match, protocol fuzz, a smoke soak, a manual 24-hour soak and a Windows build job. | No hosted CI run yet. The 24-hour soak is running locally (below). |
+
+**Verification matrix (final code, Linux x86-64, i7-8665U).**
+
+| Configuration | Result |
+| --- | --- |
+| GCC 16.2 Release, windowed, `-Werror` | 9/9 CTest: 412/412 CPU, 30/30 M6, 20/20 real-GL, `capstone_client_smoke` (live play and replay screenshots decoded and checked) |
+| Clang 23.1 Release, `-Werror` | 9/9 CTest, same suites |
+| GCC 16.2 Debug, `-Werror` | 10/10 CTest, including `blender_level_roundtrip`. The M4 Sponza cold-load budget fails when the machine is loaded and passes when the run is alone. |
+| Clang 23.1 Debug, ASan + UBSan + LSan | 9/9 CTest: 412/412 CPU and 30/30 M6, with no leak and no UB. `gl_context_tests` hit its 360 s CTest timeout while the fuzz campaign held four cores, then passed alone in 210 s; the quiet run took 213 s. |
+| GCC 16.2 Release, headless | 4/4 CTest: 310/310 CPU and 30/30 M6. `libengine.a` has 0 `gl*`/`glad_*`/`glfw*` among 6,346 undefined symbols. |
+| Installed package (windowed and headless) | All 73 installed headers compile in isolation. `install_consumer` now also completes an authenticated handshake and opens a sealed record, so the package's OpenSSL dependency is linked and exercised. |
+| clang-tidy 23 (repository `.clang-tidy`) | 0 findings over the 26 M6 source files, after fixing 37 |
+
+**Exit gates (Capstone A).**
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| 10 clients complete a full match at 100 ms latency and 2% loss, no desync | **Met locally.** Full first-to-five matches at 64 Hz (262 s) and 128 Hz (614 s), through a UDP proxy below ENet adding 100 ms round trip, ±10 ms jitter, 2% loss and 5% reordering: 0 prediction errors (the 202 and 273 corrections each followed an announced server override), 10/10 final client worlds identical to what the server sent, and each recording replayed to its final hash by `gedemo` (16,770 and 78,549 frames). A GCC server against Clang clients also played a full match with 0 prediction errors and 10/10 matching worlds. | `m6-match-64.json`, `m6-match-128.json`, `m6-match-64-gcc-server-clang-clients.json` |
+| Server tick under 2 ms at 64 Hz with 10 players | **Not met on this laptop.** With the server pinned to its own core and the load on the others: p99 1.05 ms, p99.9 1.95 ms, mean 0.42 ms, but max 5.35 ms (128 Hz: p99 0.85, p99.9 1.45, max 5.19 ms). Unpinned, it is worse (p99 2.75, max 6.16 ms). | below |
+| Under 64 kbit/s downstream per client | **Met.** On the wire (IPv4/UDP framing and ENet retransmissions included), the worst client averaged 30.4 kbit/s at 64 Hz and 25.0 kbit/s at 128 Hz, against a 60 kbit/s budget. | match JSONs |
+| Client ≥ 240 fps at 1080p on the reference machine | **Not met here; reference machine unchosen.** 1920×1080 render, competitive preset, live match: Quadro P520 (PRIME) 166 fps mean, 143 fps 1% low, 2.8 ms GPU per frame; the frame is bound by PRIME presentation (5.5 ms in swap). Intel UHD 620: 95 fps, 77 fps 1% low, 9.0 ms GPU. | `m6-fps-nvidia-p520.json`, `m6-fps-intel-uhd620.json` |
+| 24-hour soak with bots, no crash, flat memory | **Running, no result yet.** Started 2026-11-14 10:35 −05:00 on the final code: one persistent `geserver` at 64 Hz rotating `switchyard` and `depot`, bots plus 4 real encrypted clients, console `status` every 5 minutes. It fails on any early exit, an unclean shutdown, or a drift over 4 MiB between the median RSS of the first and last tenths after a 10-minute warmup. The report is rewritten every 5 minutes. | `m6-soak-24h.json` |
+| Protocol fuzzing, 1 CPU-hour, clean | **Met.** 3,614 measured child CPU-seconds (getrusage), 4 jobs, 911 s wall, 472,919 executions, corpus grown from the v2 seeds to 2,227 inputs; no crash, leak, timeout, OOM or sanitizer report (ASan + UBSan + LSan). | `m6-fuzz-1cpu-hour.json` |
+
+**Why the tick gate fails here.** The code fits the budget; this machine cannot show it:
+
+- **Where the time goes.** The server records its 64 slowest ticks, splitting poll, simulation, snapshot and ENet flush, plus the thread's CPU time for each tick. Across both pinned runs (95,319 ticks), 53 ticks exceeded 2 ms of wall time, and only 5 of those used more than 2 ms of CPU (worst 2.85 ms). The slowest tick at each rate spent 0.71 ms and 0.84 ms of CPU against about 5 ms of wall time: the thread was waiting, not working.
+- **Isolation benchmark.** It runs the same tick work (10 bots, capture, relevance, encode, hash) in one process on CPU 0 (`docs/evidence/m6-tick-isolation/`). Kept busy, the tick is p50 0.23 ms and max 1.17 ms, with 0 of 7,680 ticks over 2 ms. Paced at a real 64 Hz, with a sleep between ticks as the server does, max is 4.13 ms and 3 ticks exceed 2 ms. Nothing changes but the sleep: an idle laptop core wakes slowly, and on this machine the 10 client processes share the server's L3 cache.
+- **What a pass needs.** The gate needs a host configured like a game server (performance governor, shallow C-states, players not on the server host). Configuring that needs root, and the reference machine is still unchosen. Spinning the server thread to keep the core awake would pass the number without changing the code, so it was not done.
+
+**Defects found while building and verifying M6.** Each was caught by a failing test or a failing gate run, then fixed:
+
+1. **A real prediction error under loss and reordering.** When every copy of a command was lost, the server skipped the hole silently, and the client's prediction diverged. Skips are now announced through the override epoch, after a quarter-second wait for a late copy. Regression: the forced-blackout case in `m6_network_tests`, which failed first.
+2. **Spectators never received a baseline.** They sent no commands, so they never ACKed a snapshot. They now send `Ack` messages, and the spectator test covers it.
+3. **Budget starvation.** An entity larger than the per-snapshot budget was deferred forever. The top-priority entity is now always sent, within a hard cap that keeps the sealed record in one datagram. Regression: the starvation case.
+4. **Demo corruption could go undetected, and recording stopped at the finish.** Every frame now carries a checksum, and recording runs until the file is closed. Regressions: the corruption and replay cases.
+5. **Map rotation filled the server with bots before the humans rejoined.** The order is fixed, and the rotation case covers it.
+6. **Snapshots after the match ended were paced by the frozen match tick,** so the server sent none or one every tick depending on parity. Pacing now uses the server's own tick count. Regression: a post-finish rate assertion of 24–40 snapshots per second, which failed first.
+7. **Warmup commands were not consumed,** so a client that joined early started the match with a backlog and input gaps. Warmup ticks now run, with pawns frozen.
+8. **Server-tick spikes from the code.** A dead viewer re-traced visibility per teammate (now cached per observer). `nearestWaypoint` cast up to 60 rays (it now tests the nearest waypoints first). The finished phase sent a burst of snapshots (removed).
+9. **`geserver` hung at exit when stdin was a pipe,** because a `std::getline` thread held the stdio lock. The POSIX console now polls and reads its own descriptor and is joined at shutdown. Found by the match runner.
+10. **`gefps` hung in `eglSwapBuffers` on Wayland** with vsync on and the window not yet presented. Automated runs (benchmark, screenshot, autoplay) force vsync off.
+11. **M3 blend-state cache defect** (recorded in 8.4), found through the replay HUD.
+12. **Tooling.** `run_protocol_fuzz.py` crashed when parsing libFuzzer's final stats (the key contains `::`), which would also have failed the CI fuzz job. The fuzz harness aborted on its own handshake-proof selection. Both are fixed, and the full campaign ran on the fixed tools.
+
+**Still open for M6.** Hosted CI run URLs for `ci.yml` and `network.yml`. A Windows build and run. The reference machine, for the 240 fps and server-tick gates. Independent protocol review (M8-06). Player-to-player collision (deliberately absent; ADR 0018). An RmlUi HUD and animation clips, once M5-04 and M5-07 are fixed.
+
+---
+
 ## 9. Risks
 
 | Risk | Mitigation |
@@ -716,3 +786,9 @@ Both are recorded as next actions in section 10.
 3. M5: write the miniaudio `AudioBackend` implementation so audio plays through a real device. The mixer is tested; the device is not.
 4. M5: add a real-GL test for the GPU particle path, and pick the reference machine so the 30-minute soak and the frame-time gate can be measured.
 5. M4: once CI runs, record the run URLs for the new `blender` job and the nightly 600 s fuzz schedule. Both pass locally.
+
+6. M6: check the 24-hour soak report (`docs/evidence/m6-soak-24h.json`, rewritten every five minutes) when it finishes, and record the result in 8.7.
+7. Choose the reference machine (it also gates M3 and M5), then measure the Capstone A 240 fps gate there, and the server-tick gate on a host set up as a game server (performance governor, players on other machines): `run_network_match.py --server-cpus/--load-cpus` and `gefps --benchmark`.
+8. M6 on Windows: build `geserver`, `geclients` and `gefps` with MSVC (the `windows` job in `network.yml`), compile the Windows console path for the first time, and check cross-platform prediction with a Linux server and Windows clients.
+9. M5-04: add a cooked skeleton/clip format and a runtime loader, so games can play ozz animations, then move Capstone A's procedural rig onto `AnimationPlayer`.
+10. M5-07: make `GameUI` draw (`Rml::Initialise`, system interface, a cooked font, data models), then move the Capstone A HUD from Dear ImGui to RmlUi (ADR 0018).

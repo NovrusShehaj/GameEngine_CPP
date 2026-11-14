@@ -1,0 +1,909 @@
+{
+  "ok": false,
+  "failures": [
+    "max tick 5.203 ms"
+  ],
+  "clients": 10,
+  "tick_rate": 64,
+  "server_build": "/home/nov/Github/GameEngine_CPP/build/headless",
+  "client_build": "/home/nov/Github/GameEngine_CPP/build/clang-release",
+  "rounds_to_win": 5,
+  "round_seconds": 105,
+  "round_trip_ms": 100,
+  "loss": 0.02,
+  "jitter_ms": 10,
+  "reorder": 0.05,
+  "seed": 61,
+  "dropped_datagrams": 2935,
+  "server_cpus": [
+    0
+  ],
+  "load_cpus": [
+    1,
+    2,
+    3,
+    5,
+    6,
+    7
+  ],
+  "match_seconds": 144.22,
+  "prediction_errors": 0,
+  "explained_corrections": 188,
+  "max_tick_ms": 5.20345,
+  "p999_tick_ms": 2.3,
+  "p99_tick_ms": 1.05,
+  "mean_tick_ms": 0.436167,
+  "downstream_kbit_per_second": 32.572,
+  "max_client_downstream_kbit_per_second": 35.032,
+  "wire_downstream_bytes": 5871933,
+  "server_peak_rss_kib": 24956,
+  "rss_samples": [
+    [
+      0.03,
+      13424
+    ],
+    [
+      1.03,
+      15404
+    ],
+    [
+      2.03,
+      19372
+    ],
+    [
+      3.03,
+      22248
+    ],
+    [
+      4.03,
+      22320
+    ],
+    [
+      5.03,
+      22392
+    ],
+    [
+      6.03,
+      22396
+    ],
+    [
+      7.03,
+      22396
+    ],
+    [
+      8.03,
+      22396
+    ],
+    [
+      9.03,
+      22484
+    ],
+    [
+      10.03,
+      22792
+    ],
+    [
+      11.03,
+      23108
+    ],
+    [
+      12.03,
+      23772
+    ],
+    [
+      13.03,
+      24424
+    ],
+    [
+      14.03,
+      24592
+    ],
+    [
+      15.03,
+      24684
+    ],
+    [
+      16.04,
+      24704
+    ],
+    [
+      17.04,
+      24704
+    ],
+    [
+      18.04,
+      24704
+    ],
+    [
+      19.04,
+      24704
+    ],
+    [
+      20.04,
+      24704
+    ],
+    [
+      21.04,
+      24704
+    ],
+    [
+      22.04,
+      24704
+    ],
+    [
+      23.04,
+      24704
+    ],
+    [
+      24.04,
+      24704
+    ],
+    [
+      25.04,
+      24704
+    ],
+    [
+      26.04,
+      24704
+    ],
+    [
+      27.04,
+      24704
+    ],
+    [
+      28.04,
+      24704
+    ],
+    [
+      29.04,
+      24704
+    ],
+    [
+      30.04,
+      24704
+    ],
+    [
+      31.04,
+      24704
+    ],
+    [
+      32.04,
+      24704
+    ],
+    [
+      33.04,
+      24704
+    ],
+    [
+      34.04,
+      24704
+    ],
+    [
+      35.05,
+      24704
+    ],
+    [
+      36.05,
+      24704
+    ],
+    [
+      37.05,
+      24704
+    ],
+    [
+      38.05,
+      24704
+    ],
+    [
+      39.05,
+      24784
+    ],
+    [
+      40.05,
+      24912
+    ],
+    [
+      41.05,
+      24928
+    ],
+    [
+      42.05,
+      24956
+    ],
+    [
+      43.05,
+      24956
+    ],
+    [
+      44.05,
+      24956
+    ],
+    [
+      45.05,
+      24956
+    ],
+    [
+      46.05,
+      24956
+    ],
+    [
+      47.05,
+      24956
+    ],
+    [
+      48.05,
+      24956
+    ],
+    [
+      49.05,
+      24956
+    ],
+    [
+      50.05,
+      24956
+    ],
+    [
+      51.05,
+      24956
+    ],
+    [
+      52.05,
+      24956
+    ],
+    [
+      53.05,
+      24956
+    ],
+    [
+      54.05,
+      24956
+    ],
+    [
+      55.05,
+      24956
+    ],
+    [
+      56.06,
+      24956
+    ],
+    [
+      57.06,
+      24956
+    ],
+    [
+      58.06,
+      24956
+    ],
+    [
+      59.06,
+      24956
+    ],
+    [
+      60.06,
+      24956
+    ],
+    [
+      61.06,
+      24956
+    ],
+    [
+      62.06,
+      24956
+    ],
+    [
+      63.06,
+      24956
+    ],
+    [
+      64.06,
+      24956
+    ],
+    [
+      65.06,
+      24956
+    ],
+    [
+      66.06,
+      24956
+    ],
+    [
+      67.06,
+      24956
+    ],
+    [
+      68.06,
+      24956
+    ],
+    [
+      69.06,
+      24956
+    ],
+    [
+      70.06,
+      24956
+    ],
+    [
+      71.06,
+      24956
+    ],
+    [
+      72.07,
+      24956
+    ],
+    [
+      73.07,
+      24956
+    ],
+    [
+      74.07,
+      24956
+    ],
+    [
+      75.07,
+      24956
+    ],
+    [
+      76.07,
+      24956
+    ],
+    [
+      77.07,
+      24956
+    ],
+    [
+      78.07,
+      24956
+    ],
+    [
+      79.07,
+      24956
+    ],
+    [
+      80.07,
+      24956
+    ],
+    [
+      81.07,
+      24956
+    ],
+    [
+      82.07,
+      24956
+    ],
+    [
+      83.07,
+      24956
+    ],
+    [
+      84.07,
+      24956
+    ],
+    [
+      85.07,
+      24956
+    ],
+    [
+      86.07,
+      24956
+    ],
+    [
+      87.07,
+      24956
+    ],
+    [
+      88.07,
+      24956
+    ],
+    [
+      89.07,
+      24956
+    ],
+    [
+      90.07,
+      24956
+    ],
+    [
+      91.08,
+      24956
+    ],
+    [
+      92.08,
+      24956
+    ],
+    [
+      93.08,
+      24956
+    ],
+    [
+      94.08,
+      24956
+    ],
+    [
+      95.08,
+      24956
+    ],
+    [
+      96.08,
+      24956
+    ],
+    [
+      97.08,
+      24956
+    ],
+    [
+      98.08,
+      24956
+    ],
+    [
+      99.08,
+      24956
+    ],
+    [
+      100.08,
+      24956
+    ],
+    [
+      101.08,
+      24956
+    ],
+    [
+      102.08,
+      24956
+    ],
+    [
+      103.08,
+      24956
+    ],
+    [
+      104.08,
+      24956
+    ],
+    [
+      105.08,
+      24956
+    ],
+    [
+      106.09,
+      24956
+    ],
+    [
+      107.09,
+      24956
+    ],
+    [
+      108.09,
+      24956
+    ],
+    [
+      109.09,
+      24956
+    ],
+    [
+      110.09,
+      24956
+    ],
+    [
+      111.09,
+      24956
+    ],
+    [
+      112.09,
+      24956
+    ],
+    [
+      113.09,
+      24956
+    ],
+    [
+      114.09,
+      24956
+    ],
+    [
+      115.09,
+      24956
+    ],
+    [
+      116.09,
+      24956
+    ],
+    [
+      117.09,
+      24956
+    ],
+    [
+      118.09,
+      24956
+    ],
+    [
+      119.09,
+      24956
+    ],
+    [
+      120.09,
+      24956
+    ],
+    [
+      121.09,
+      24956
+    ],
+    [
+      122.09,
+      24956
+    ],
+    [
+      123.1,
+      24956
+    ],
+    [
+      124.1,
+      24956
+    ],
+    [
+      125.1,
+      24956
+    ],
+    [
+      126.1,
+      24956
+    ],
+    [
+      127.1,
+      24956
+    ],
+    [
+      128.1,
+      24956
+    ],
+    [
+      129.1,
+      24956
+    ],
+    [
+      130.1,
+      24956
+    ],
+    [
+      131.1,
+      24956
+    ],
+    [
+      132.1,
+      24956
+    ],
+    [
+      133.1,
+      24956
+    ],
+    [
+      134.1,
+      24956
+    ],
+    [
+      135.1,
+      24956
+    ],
+    [
+      136.1,
+      24956
+    ],
+    [
+      137.1,
+      24956
+    ],
+    [
+      138.1,
+      24956
+    ],
+    [
+      139.1,
+      24956
+    ],
+    [
+      140.1,
+      24956
+    ],
+    [
+      141.11,
+      24956
+    ],
+    [
+      142.11,
+      24956
+    ],
+    [
+      143.11,
+      24956
+    ],
+    [
+      144.11,
+      24956
+    ]
+  ],
+  "wall_seconds": 144.451,
+  "server": {
+    "ticks": 9230,
+    "max_tick_ms": 5.20345,
+    "p50_tick_ms": 0.45,
+    "p99_tick_ms": 1.05,
+    "p999_tick_ms": 2.3,
+    "mean_tick_ms": 0.436167,
+    "inputs": 88877,
+    "duplicate_inputs": 233791,
+    "input_gaps": 3,
+    "rejected": 0,
+    "snapshots": 45971,
+    "deferred": 15122,
+    "sent_bytes": 3898062,
+    "maps": 1,
+    "reports_matched": 10,
+    "reports_mismatched": 0,
+    "reports_unknown": 0,
+    "attackers": 5,
+    "defenders": 1,
+    "finished": true,
+    "slow_ticks": [
+      {
+        "tick": 329,
+        "phase": 1,
+        "ms": 2.27562,
+        "poll_ms": 2.20947,
+        "simulate_ms": 0.059654,
+        "snapshot_ms": 0.000278,
+        "flush_ms": 0.000259,
+        "cpu_ms": 0.06554
+      },
+      {
+        "tick": 2842,
+        "phase": 4,
+        "ms": 2.63069,
+        "poll_ms": 2.17317,
+        "simulate_ms": 0.034724,
+        "snapshot_ms": 0.403817,
+        "flush_ms": 0.058456,
+        "cpu_ms": 0.434417
+      },
+      {
+        "tick": 2950,
+        "phase": 4,
+        "ms": 2.2256,
+        "poll_ms": 1.74035,
+        "simulate_ms": 0.028073,
+        "snapshot_ms": 0.451099,
+        "flush_ms": 0.053193,
+        "cpu_ms": 0.451078
+      },
+      {
+        "tick": 3002,
+        "phase": 4,
+        "ms": 2.11837,
+        "poll_ms": 0.612935,
+        "simulate_ms": 0.727027,
+        "snapshot_ms": 0.773684,
+        "flush_ms": 0.047502,
+        "cpu_ms": 0.53297
+      },
+      {
+        "tick": 3082,
+        "phase": 1,
+        "ms": 4.19076,
+        "poll_ms": 1.05503,
+        "simulate_ms": 0.451809,
+        "snapshot_ms": 2.68123,
+        "flush_ms": 0.068512,
+        "cpu_ms": 3.12001
+      },
+      {
+        "tick": 3084,
+        "phase": 1,
+        "ms": 5.20345,
+        "poll_ms": 0.84793,
+        "simulate_ms": 0.385315,
+        "snapshot_ms": 3.96793,
+        "flush_ms": 0.474368,
+        "cpu_ms": 3.96965
+      },
+      {
+        "tick": 4536,
+        "phase": 1,
+        "ms": 2.786,
+        "poll_ms": 0.088625,
+        "simulate_ms": 0.032532,
+        "snapshot_ms": 2.66173,
+        "flush_ms": 0.033152,
+        "cpu_ms": 0.669837
+      },
+      {
+        "tick": 6530,
+        "phase": 2,
+        "ms": 2.62979,
+        "poll_ms": 0.087684,
+        "simulate_ms": 0.042727,
+        "snapshot_ms": 2.49395,
+        "flush_ms": 0.047933,
+        "cpu_ms": 0.680532
+      },
+      {
+        "tick": 7110,
+        "phase": 1,
+        "ms": 3.45901,
+        "poll_ms": 0.331808,
+        "simulate_ms": 0.071709,
+        "snapshot_ms": 3.04263,
+        "flush_ms": 0.066097,
+        "cpu_ms": 1.07068
+      },
+      {
+        "tick": 7570,
+        "phase": 2,
+        "ms": 2.88082,
+        "poll_ms": 0.228715,
+        "simulate_ms": 0.094443,
+        "snapshot_ms": 1.30783,
+        "flush_ms": 0.077872,
+        "cpu_ms": 1.38642
+      },
+      {
+        "tick": 7686,
+        "phase": 2,
+        "ms": 2.83746,
+        "poll_ms": 2.19838,
+        "simulate_ms": 0.044574,
+        "snapshot_ms": 0.587747,
+        "flush_ms": 0.034321,
+        "cpu_ms": 0.623023
+      },
+      {
+        "tick": 8632,
+        "phase": 4,
+        "ms": 2.59015,
+        "poll_ms": 0.077286,
+        "simulate_ms": 0.035605,
+        "snapshot_ms": 2.47094,
+        "flush_ms": 0.034323,
+        "cpu_ms": 0.482067
+      }
+    ]
+  },
+  "client_reports": [
+    {
+      "player": 4,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4115,
+      "snapshot_bytes": 194967,
+      "decode_failures": 0,
+      "commands": 8906,
+      "corrections": 20,
+      "explained_corrections": 20,
+      "prediction_errors": 0,
+      "interp_delay_ms": 82.5868,
+      "rtt_ms": 128.817
+    },
+    {
+      "player": 8,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4134,
+      "snapshot_bytes": 194244,
+      "decode_failures": 0,
+      "commands": 8863,
+      "corrections": 20,
+      "explained_corrections": 20,
+      "prediction_errors": 0,
+      "interp_delay_ms": 94.0511,
+      "rtt_ms": 114.959
+    },
+    {
+      "player": 10,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4117,
+      "snapshot_bytes": 193051,
+      "decode_failures": 0,
+      "commands": 8870,
+      "corrections": 20,
+      "explained_corrections": 20,
+      "prediction_errors": 0,
+      "interp_delay_ms": 93.3204,
+      "rtt_ms": 116.716
+    },
+    {
+      "player": 5,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4088,
+      "snapshot_bytes": 268752,
+      "decode_failures": 0,
+      "commands": 8889,
+      "corrections": 16,
+      "explained_corrections": 16,
+      "prediction_errors": 0,
+      "interp_delay_ms": 92.9918,
+      "rtt_ms": 121.084
+    },
+    {
+      "player": 7,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4124,
+      "snapshot_bytes": 259923,
+      "decode_failures": 0,
+      "commands": 8864,
+      "corrections": 20,
+      "explained_corrections": 20,
+      "prediction_errors": 0,
+      "interp_delay_ms": 146.93,
+      "rtt_ms": 108.34
+    },
+    {
+      "player": 9,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4086,
+      "snapshot_bytes": 268778,
+      "decode_failures": 0,
+      "commands": 8878,
+      "corrections": 17,
+      "explained_corrections": 17,
+      "prediction_errors": 0,
+      "interp_delay_ms": 89.1728,
+      "rtt_ms": 111.423
+    },
+    {
+      "player": 6,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4098,
+      "snapshot_bytes": 203687,
+      "decode_failures": 0,
+      "commands": 8879,
+      "corrections": 21,
+      "explained_corrections": 21,
+      "prediction_errors": 0,
+      "interp_delay_ms": 100.637,
+      "rtt_ms": 120.876
+    },
+    {
+      "player": 2,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4105,
+      "snapshot_bytes": 190693,
+      "decode_failures": 0,
+      "commands": 8911,
+      "corrections": 22,
+      "explained_corrections": 22,
+      "prediction_errors": 0,
+      "interp_delay_ms": 84.3355,
+      "rtt_ms": 116.309
+    },
+    {
+      "player": 1,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4143,
+      "snapshot_bytes": 253173,
+      "decode_failures": 0,
+      "commands": 8910,
+      "corrections": 16,
+      "explained_corrections": 16,
+      "prediction_errors": 0,
+      "interp_delay_ms": 91.5935,
+      "rtt_ms": 133.037
+    },
+    {
+      "player": 3,
+      "report": "match",
+      "sequence": 4462,
+      "snapshots": 4096,
+      "snapshot_bytes": 252917,
+      "decode_failures": 0,
+      "commands": 8910,
+      "corrections": 16,
+      "explained_corrections": 16,
+      "prediction_errors": 0,
+      "interp_delay_ms": 95.797,
+      "rtt_ms": 121.622
+    }
+  ]
+}

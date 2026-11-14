@@ -108,8 +108,8 @@ struct CharacterInput {
     glm::vec3 moveDirection{0.0f};
     bool sprint = false;
     bool crouch = false;
-    bool jumpPressed = false;  // edge, this step
-    bool jumpHeld = false;     // level
+    bool jumpPressed = false; // edge, this step
+    bool jumpHeld = false;    // level
     // Look angles, radians. Yaw about +Y, pitch about the local right axis.
     float yaw = 0.0f;
     float pitch = 0.0f;
@@ -117,10 +117,10 @@ struct CharacterInput {
 
 // Read-only state a HUD or camera reads after update().
 struct CharacterState {
-    glm::dvec3 position{0.0};   // capsule centre, world space
+    glm::dvec3 position{0.0}; // capsule centre, world space
     glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    glm::vec3 velocity{0.0f};   // world space
-    float eyeHeight = 1.62f;    // current, crouch-interpolated
+    glm::vec3 velocity{0.0f}; // world space
+    float eyeHeight = 1.62f;  // current, crouch-interpolated
     bool onGround = false;
     bool onSteepSlope = false;
     bool crouching = false;
@@ -133,6 +133,38 @@ struct CharacterState {
     // Horizontal speed, for footstep timing and animation blend.
     float horizontalSpeed = 0.0f;
 };
+
+// The complete state update() consumes, captured after a step and restored
+// before the next one (M6-04). With it a step is a pure function of
+// (motion, input, static world): a dedicated server and a predicting client
+// that restore the same motion and apply the same input reach bit-identical
+// results, so a prediction error is measurable rather than approximate.
+//
+// Jolt is built single precision, so the capsule position is a float vector;
+// the controller's double-precision CharacterState::position is derived from it.
+struct CharacterMotion {
+    glm::vec3 position{0.0f};     // capsule centre
+    glm::vec3 velocity{0.0f};     // CharacterState::velocity (vertical = jump/gravity)
+    glm::vec3 joltVelocity{0.0f}; // the CharacterVirtual's own velocity after the move
+    float verticalVelocity = 0.0f;
+    float timeSinceGrounded = 0.0f;
+    float jumpBufferRemaining = 0.0f;
+    float currentHeight = 1.80f;
+    float eyeHeight = 1.62f;
+    float yaw = 0.0f;
+    bool onGround = false;
+    bool onSteepSlope = false;
+    bool crouching = false;
+    bool jumping = false;
+    bool sprinting = false;
+    bool jumpHeldLastStep = false;
+
+    bool operator==(const CharacterMotion&) const = default;
+};
+
+// Bitwise comparison (-0.0 differs from 0.0, NaN payloads compare): the test
+// for "the client predicted exactly what the server simulated".
+bool bitwiseEqual(const CharacterMotion& a, const CharacterMotion& b) noexcept;
 
 class CharacterController
 {
@@ -162,6 +194,16 @@ public:
 
     // Teleport. Resets velocity unless `keepVelocity`.
     void teleport(const glm::dvec3& feetPosition, bool keepVelocity = false);
+
+    // --- Deterministic networking (M6-04) -------------------------------
+    // The state the next update() will consume.
+    CharacterMotion captureMotion() const;
+    // Puts the controller into `motion` exactly, including the capsule shape
+    // and Jolt's contact set (refreshed at the restored position). Returns
+    // false for a non-finite or impossible state, leaving the controller as
+    // it was. A networked step is always restoreMotion -> update ->
+    // captureMotion, on the server and on the predicting client alike.
+    bool restoreMotion(const CharacterMotion& motion);
 
     // --- State -------------------------------------------------------------
     const CharacterState& state() const noexcept
@@ -215,6 +257,8 @@ private:
     float m_jumpBufferRemaining = 0.0f;
     float m_verticalVelocity = 0.0f;
     bool m_jumpHeldLastStep = false;
+    // The look yaw the capsule was last rotated to (radians).
+    float m_yaw = 0.0f;
     // Current capsule height, lerped toward the target during a crouch.
     float m_currentHeight = 1.80f;
 };

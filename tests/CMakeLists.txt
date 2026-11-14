@@ -212,3 +212,27 @@ add_test(NAME consumer_subdirectory
                  -DCPM_SOURCE_CACHE=${CPM_SOURCE_CACHE}
                  -DGAMEENGINE_HEADLESS=${GAMEENGINE_HEADLESS})
 set_tests_properties(consumer_subdirectory PROPERTIES LABELS "cpu" TIMEOUT 240)
+
+# M6: Capstone A networking and match tests. They load the real cooked map,
+# so they need the content gecook produces (GAMEENGINE_BUILD_TOOLS).
+if(TARGET capstone_content)
+    add_executable(m6_network_tests m6_main.cpp m6_network_tests.cpp)
+    target_link_libraries(m6_network_tests PRIVATE GameEngine::engine OpenSSL::Crypto)
+    target_compile_definitions(m6_network_tests PRIVATE GE_CAPSTONE_PAK="${GE_CAPSTONE_PAK}")
+    add_dependencies(m6_network_tests capstone_content)
+    gameengine_set_warnings(m6_network_tests)
+    add_test(NAME m6_network_tests COMMAND m6_network_tests)
+    set_tests_properties(m6_network_tests PROPERTIES LABELS "cpu;network" TIMEOUT 1200)
+else()
+    message(WARNING "m6_network_tests needs gecook (GAMEENGINE_BUILD_TOOLS=ON) to cook the capstone map")
+endif()
+
+# M6-08: the graphical client on a real GL context: play against a bot server,
+# then replay the recording in the demo viewer; both frames must show the map.
+if(TARGET gefps AND TARGET capstone_content)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME capstone_client_smoke
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_capstone_client.py
+                     --bin $<TARGET_FILE_DIR:gefps>)
+    set_tests_properties(capstone_client_smoke PROPERTIES LABELS "gl;network" TIMEOUT 300)
+endif()

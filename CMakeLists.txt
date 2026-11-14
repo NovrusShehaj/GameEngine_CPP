@@ -50,6 +50,8 @@ add_subdirectory(engine)
 if(GAMEENGINE_BUILD_TOOLS OR GAMEENGINE_BUILD_TESTS OR GAMEENGINE_BUILD_FUZZERS)
     add_subdirectory(tools)
 endif()
+# After tools: the capstone cooks its content with gecook.
+add_subdirectory(games/capstone_fps)
 if(GAMEENGINE_BUILD_DEMO)
     add_subdirectory(games)
 endif()
@@ -75,6 +77,21 @@ install(TARGETS engine
 # Explicit supported-header list: installed headers must compile on their own
 # without third-party vendor headers or OpenGL headers.
 set(GAMEENGINE_PUBLIC_HEADERS
+    net/transport.h
+    net/security.h
+    net/protocol.h
+    net/simulation.h
+    net/replication.h
+    net/fps_replication.h
+    net/lag_compensation.h
+    net/session.h
+    net/client_bot.h
+    net/demo.h
+    gameplay/competitive_match.h
+    gameplay/fps_bot.h
+    gameplay/fps_map.h
+    gameplay/fps_pawn.h
+    gameplay/humanoid.h
     gameplay/gameplay_types.h
     gameplay/health.h
     gameplay/weapons.h

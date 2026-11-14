@@ -1,0 +1,5 @@
+# Capstone A blockout material (original content).
+name = asphalt
+base_color = 0.2, 0.21, 0.22, 1
+roughness = 0.95
+metallic = 0.0

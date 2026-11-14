@@ -25,6 +25,7 @@ import tempfile
 import time
 
 FUZZERS = [
+    "fuzz_network_protocol",
     "fuzz_cooked_mesh",
     "fuzz_cooked_texture",
     "fuzz_cooked_material",

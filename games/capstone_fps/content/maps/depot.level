@@ -1,0 +1,1290 @@
+{
+  "format": "ge.level",
+  "format_version": 2,
+  "name": "Depot",
+  "entities": [
+    {
+      "id": 1,
+      "parent": [],
+      "components": {
+        "Light": {
+          "$version": 1,
+          "type": "Directional",
+          "color": [0.95, 0.97, 1],
+          "intensity": 3,
+          "range": 15,
+          "innerCone": 0.34906584,
+          "outerCone": 0.61086524,
+          "direction": [0.3995, -0.799, -0.4494],
+          "castsShadows": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "Sun"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [28, 0.25, 20],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["765b4a67-b2f9-5798-8fe4-9d3fb534595c"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "Ground"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, -0.25, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [56, 0.5, 40]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [29, 3, 0.5],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["3aff32b5-8f1b-557a-a788-6b477dd2b047"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "WallNorth"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, 3, -20.5],
+          "rotation": [0, 0, 0, 1],
+          "scale": [58, 6, 1]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [29, 3, 0.5],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["3aff32b5-8f1b-557a-a788-6b477dd2b047"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "WallSouth"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, 3, 20.5],
+          "rotation": [0, 0, 0, 1],
+          "scale": [58, 6, 1]
+        }
+      }
+    },
+    {
+      "id": 5,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [0.5, 3, 20],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["3aff32b5-8f1b-557a-a788-6b477dd2b047"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "WallWest"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-28.5, 3, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 6, 40]
+        }
+      }
+    },
+    {
+      "id": 6,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [0.5, 3, 20],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["3aff32b5-8f1b-557a-a788-6b477dd2b047"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "WallEast"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [28.5, 3, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 6, 40]
+        }
+      }
+    },
+    {
+      "id": 7,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [5, 2.5, 3],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["a4524710-f4ab-500c-ae19-e988f8a750d2"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "BayNorth"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, 2.5, -9],
+          "rotation": [0, 0, 0, 1],
+          "scale": [10, 5, 6]
+        }
+      }
+    },
+    {
+      "id": 8,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [5, 2.5, 3],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["a4524710-f4ab-500c-ae19-e988f8a750d2"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "BaySouth"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, 2.5, 9],
+          "rotation": [0, 0, 0, 1],
+          "scale": [10, 5, 6]
+        }
+      }
+    },
+    {
+      "id": 9,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [1.25, 1.3, 3],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["ae760093-898c-59c3-ab4c-8697f972fd97"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "ContainerW"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-12, 1.3, -4],
+          "rotation": [0, 0, 0, 1],
+          "scale": [2.5, 2.6, 6]
+        }
+      }
+    },
+    {
+      "id": 10,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [1.25, 1.3, 3],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["e21d5b85-3f54-5d04-9b61-ad71e2a77149"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "ContainerE"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [12, 1.3, 5],
+          "rotation": [0, 0, 0, 1],
+          "scale": [2.5, 2.6, 6]
+        }
+      }
+    },
+    {
+      "id": 11,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [3, 1.3, 1.25],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["466bc09e-470d-51a2-a01c-9686c426d3cb"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "ContainerNE"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [11, 1.3, -13],
+          "rotation": [0, 0, 0, 1],
+          "scale": [6, 2.6, 2.5]
+        }
+      }
+    },
+    {
+      "id": 12,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [0.6, 0.6, 0.6],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["cf27340e-2805-5cf2-9c5d-d460ea9b76b4"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "CrateMid"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, 0.6, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1.2, 1.2, 1.2]
+        }
+      }
+    },
+    {
+      "id": 13,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [0.6, 0.6, 0.6],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["cf27340e-2805-5cf2-9c5d-d460ea9b76b4"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "CrateMid_2"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, 1.8, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1.2, 1.2, 1.2]
+        }
+      }
+    },
+    {
+      "id": 14,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [0.6, 0.6, 0.6],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["cf27340e-2805-5cf2-9c5d-d460ea9b76b4"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "CrateWest"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-17, 0.6, 9],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1.2, 1.2, 1.2]
+        }
+      }
+    },
+    {
+      "id": 15,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [0.6, 0.6, 0.6],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["cf27340e-2805-5cf2-9c5d-d460ea9b76b4"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "CrateEast"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [17, 0.6, -8],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1.2, 1.2, 1.2]
+        }
+      }
+    },
+    {
+      "id": 16,
+      "parent": [],
+      "components": {
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["b0bc6531-5dd8-58bb-92d0-2477bea32de7"],
+          "castsShadows": false,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "SitePad"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [12, 0.01, -13],
+          "rotation": [0, 0, 0, 1],
+          "scale": [10, 0.02, 8]
+        }
+      }
+    },
+    {
+      "id": 17,
+      "parent": [],
+      "components": {
+        "Collider": {
+          "$version": 1,
+          "shape": "Box",
+          "center": [0, 0, 0],
+          "halfExtents": [3, 0.6, 0.3],
+          "radius": 0.5,
+          "halfHeight": 0.5,
+          "layer": 0,
+          "isStatic": true,
+          "isTrigger": false,
+          "bakedSource": null,
+          "bakedShapeIndex": -1
+        },
+        "MeshRenderer": {
+          "$version": 1,
+          "mesh": "050110f3-9d87-55dc-87cb-c65ab7bd7a37",
+          "materials": ["765b4a67-b2f9-5798-8fe4-9d3fb534595c"],
+          "castsShadows": true,
+          "visible": true
+        },
+        "Name": {
+          "$version": 1,
+          "value": "SiteWall"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [12, 0.6, -17.5],
+          "rotation": [0, 0, 0, 1],
+          "scale": [6, 1.2, 0.6]
+        }
+      }
+    },
+    {
+      "id": 18,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "BombsiteA"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [12, 1.5, -13],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        },
+        "TriggerVolume": {
+          "$version": 1,
+          "halfExtents": [5, 1.5, 4],
+          "tag": "bombsite"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "AttackerSpawn1"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 1,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-24, 0, -4],
+          "rotation": [0, -0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 20,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "AttackerSpawn2"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 1,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-24, 0, -2],
+          "rotation": [0, -0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 21,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "AttackerSpawn3"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 1,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-24, 0, 0],
+          "rotation": [0, -0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 22,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "AttackerSpawn4"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 1,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-24, 0, 2],
+          "rotation": [0, -0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 23,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "AttackerSpawn5"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 1,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-24, 0, 4],
+          "rotation": [0, -0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 24,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "DefenderSpawn1"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 2,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [24, 0, -4],
+          "rotation": [0, 0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 25,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "DefenderSpawn2"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 2,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [24, 0, -2],
+          "rotation": [0, 0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 26,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "DefenderSpawn3"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 2,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [24, 0, 0],
+          "rotation": [0, 0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 27,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "DefenderSpawn4"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 2,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [24, 0, 2],
+          "rotation": [0, 0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 28,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "DefenderSpawn5"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 2,
+          "tag": "spawn"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [24, 0, 4],
+          "rotation": [0, 0.7071068, 0, 0.7071068],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 29,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint00"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-24, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 30,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint01"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-19, 0, -6],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 31,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint02"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-19, 0, 4],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 32,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint03"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-12, 0, -12],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 33,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint04"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-12, 0, 6],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 34,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint05"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-7, 0, -14],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 35,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint06"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-7, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 36,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint07"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-6, 0, 14],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 37,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint08"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, 0, -15],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 38,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint09"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [0, 0, 15],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 39,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint10"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [6, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 40,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint11"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [6, 0, -15],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 41,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint12"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [7, 0, 14],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 42,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint13"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [12, 0, -8],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 43,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint14"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [16, 0, -14],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 44,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint15"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [8, 0, -9],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 45,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint16"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [17, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 46,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint17"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [17, 0, 12],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 47,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint18"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [24, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 48,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint19"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [22, 0, -9],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 49,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint20"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [6, 0, -5],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 50,
+      "parent": [],
+      "components": {
+        "Name": {
+          "$version": 1,
+          "value": "Waypoint21"
+        },
+        "SpawnPoint": {
+          "$version": 1,
+          "team": 0,
+          "tag": "waypoint"
+        },
+        "Transform": {
+          "$version": 1,
+          "position": [-6, 0, 5],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    }
+  ]
+}

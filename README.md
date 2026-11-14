@@ -15,7 +15,7 @@ The roadmap and per-item evidence live in
 
 - **C++20, CMake 3.25+, Ninja**, pinned middleware via `CPM.cmake` (`D-07`, `D-08`) with `GAMEENGINE_USE_SYSTEM_DEPS=ON` support.
 - **OpenGL 4.6 Core behind `ge::rhi` (`D-02`, `D-03`, `D-04`)**: generated `glad` loader confined strictly to `engine/src/rhi/gl46/`. Automated CTest binary symbol & header checks enforce **zero OpenGL headers or `gl*` symbols outside `rhi/gl46`**. macOS is dropped (`D-02`).
-- **M4 editor and asset regression checks** run through CTest; historical validation is recorded in plan section 8.5.
+- **412 CPU test cases, 20 real-GL / golden-image test cases and 30 M6 network cases pass** with GCC 16.2 (Debug and Release), Clang 23.1 Release, and Clang 23.1 ASan + UBSan + LeakSanitizer on Mesa OpenGL 4.6. The headless build passes its 310 CPU cases and the 30 network cases.
 - **Offline Asset Database, `gecook`, & Async Runtime `AssetSystem` (`M4-01..M4-03`, `D-12`)**: stable 128-bit GUIDs, `.meta` sidecars, cycle-checked dependency DAG, content-hashed cook cache, deterministic `GECK` binaries (`.gemesh`, `.getex`, `.gemat`, `.geshader`, `.geaudio`, `.gescene`), `.gepak` archives (cold-loading Khronos Sponza in `0.56 s`), reference-counted `AssetHandle<T>` streaming on `JobSystem` with main-thread GPU finalization, and `< 20 ms` live hot reload from the cook cache (replacing `AssetManager`).
 - **Khronos Sponza (262,267 triangles, 69 BC7/BC5-compressed textures) and a 10,000-instance stress scene** render cleanly with 256 dynamic clustered lights and 4-cascade sun shadows, surviving a **600.0 s (10-minute, 30,496-frame) 1080p soak with zero `GL_KHR_debug` errors**.
 - **Scenes, prefabs and the editor (`M4-04`, `M4-05`)**:
@@ -28,7 +28,7 @@ The roadmap and per-item evidence live in
   - Source-format parsers exist only in `tools/importers`, enforced by `runtime_parser_isolation`.
   - All 13 cooked-format and source readers survive 10 CPU-minutes of libFuzzer + ASan + UBSan each.
 - **Dedicated-server build (`-DGAMEENGINE_HEADLESS=ON`, `D-10`)** builds `libengine.a` and `gecook` with zero OpenGL or window symbols.
-- **Installed package (`cmake --install`)** installs `libengine.a`, `bin/gecook`, public headers consumable out of tree via `find_package(GameEngine 0.3)`.
+- **Installed package (`cmake --install`)** installs `libengine.a`, `bin/gecook`, the Capstone A programs with their cooked `capstone.gepak`, and public headers consumable out of tree via `find_package(GameEngine 0.3)`.
 
 ## What works
 
@@ -52,6 +52,7 @@ The roadmap and per-item evidence live in
 | Editor (`M4-05`) | `geeditor`: docked shell, offscreen viewport with click picking and translate/rotate/scale gizmos, drag-and-drop hierarchy, reflected inspector with override markers and revert, asset browser with drag-to-place, undo/redo with drag merging, play-in-editor, auto-cook + hot reload, script console (`--script`, `--headless`) |
 | Level Authoring (`M4-06`) | Blender add-on (`tools/blender/ge_level_tools`), glTF `ge_*` custom-property contract, collision and nav-mesh bake hooks ([`docs/LEVEL_AUTHORING.md`](docs/LEVEL_AUTHORING.md)) |
 | Loader Fuzzing (`M4-07`) | 13 libFuzzer targets, `scripts/run_fuzz_campaign.py`; 60 s per loader per push, 600 s nightly |
+| Networking & Capstone A (`M6`) | ENet transport with per-account authenticated encryption, dedicated server (64/128 Hz, console, RCON, rotation, reconnect), schema-driven delta replication with a per-client byte budget and line-of-sight relevance, exact client prediction over the M5 Jolt character, lag-compensated animated hitboxes, demos with deterministic replay, and the `gefps` client with HUD, spectator and replay viewer ([`docs/NETWORKING.md`](docs/NETWORKING.md)) |
 
 ## Build
 
@@ -118,7 +119,8 @@ python3 scripts/fetch_sponza.py
 ## Repository layout
 
 ```
-engine/include/<module>/                         public headers (installed); modules: animation, assets, audio, core, ecs, gameplay, physics, render, rhi, scene, ui
+engine/include/<module>/                         public headers (installed); modules: animation, assets,
+                                                 audio, core, ecs, gameplay, physics, render, rhi, scene, ui
 engine/src/<module>/                             implementation (`rhi/gl46` sole GL boundary)
 tools/importers                                  source-format parsers, linked by tools only (`D-12`)
 tools/gecook                                     offline asset cooker library & CLI (`M4-02`, `M4-06`)
@@ -145,3 +147,14 @@ scripts/fetch_sponza.py                          fetches Khronos Sponza glTF 2.0
 ## License
 
 MIT. See `LICENSE` and `docs/DEPENDENCIES.md`.
+
+
+Capstone A (M6), an original 5v5 round-based shooter, builds as `geserver`
+(dedicated server, headless or windowed), `geclients` (scripted network
+players), `gedemo` (replay verification) and `gefps` (the rendered client:
+play, spectate, replay viewer, benchmark). See [NETWORKING.md](docs/NETWORKING.md)
+for setup, accounts, RCON and the measurement tools. M6 is
+`Code-complete (unverified)`: some exit gates are met on this machine and
+others are still open (no hosted CI, no Windows build, the 240 fps
+reference-machine gate). Section 8.7 of the
+[plan](.agents/engine-production-plan.md) records each gate and its evidence.

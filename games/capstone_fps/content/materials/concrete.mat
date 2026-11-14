@@ -1,0 +1,5 @@
+# Capstone A blockout material (original content).
+name = concrete
+base_color = 0.55, 0.54, 0.5, 1
+roughness = 0.9
+metallic = 0.0

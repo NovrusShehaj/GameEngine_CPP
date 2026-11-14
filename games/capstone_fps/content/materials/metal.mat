@@ -1,0 +1,5 @@
+# Capstone A blockout material (original content).
+name = metal
+base_color = 0.45, 0.47, 0.5, 1
+roughness = 0.4
+metallic = 0.8
