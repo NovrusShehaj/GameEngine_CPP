@@ -129,8 +129,6 @@ ge::ECSManager::destroyEntityImmediate(ge::Entity)
 ge::ECSManager::findEntity(unsigned int) const
 ge::ECSManager::flushDeferred()
 ge::ECSManager::isAlive(ge::Entity) const
-ge::ECSManager::refreshMembership(unsigned int)
-ge::ECSManager::syncSystemMembership(unsigned int, std::bitset<64ul> const&)
 ge::ECSManager::updateSystems(float)
 ge::Event::~Event()
 ge::Input::consumeCaptureRequest()

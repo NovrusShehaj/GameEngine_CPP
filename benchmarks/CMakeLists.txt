@@ -10,6 +10,10 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 
 if(GAMEENGINE_BUILD_TESTS)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME m2_benchmark_report_gate
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/m2_benchmark_test.py")
+    set_tests_properties(m2_benchmark_report_gate PROPERTIES LABELS "cpu" TIMEOUT 30)
     # The allocation gate is deterministic, so every build checks it. Timing
     # gates need a quiet Release build: run `ge_bench --gates` by hand or in
     # the benchmark CI job.

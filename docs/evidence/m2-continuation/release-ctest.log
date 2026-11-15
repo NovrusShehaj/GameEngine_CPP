@@ -1,0 +1,50 @@
+Internal ctest changing into directory: /home/nov/Github/GameEngine_CPP/build/release
+Test project /home/nov/Github/GameEngine_CPP/build/release
+      Start  1: engine_tests
+ 1/19 Test  #1: engine_tests ......................   Passed    0.49 sec
+      Start  2: gl_context_tests
+ 2/19 Test  #2: gl_context_tests ..................   Passed   24.57 sec
+      Start  3: gl_symbol_isolation
+ 3/19 Test  #3: gl_symbol_isolation ...............   Passed    1.22 sec
+      Start  4: geeditor_script_windowed
+ 4/19 Test  #4: geeditor_script_windowed ..........   Passed    0.95 sec
+      Start  5: geeditor_script_headless
+ 5/19 Test  #5: geeditor_script_headless ..........   Passed    0.02 sec
+      Start  6: runtime_parser_isolation
+ 6/19 Test  #6: runtime_parser_isolation ..........   Passed    0.58 sec
+      Start  7: consumer_subdirectory
+ 7/19 Test  #7: consumer_subdirectory .............   Passed    0.29 sec
+      Start  8: m7_capture_smoke
+ 8/19 Test  #8: m7_capture_smoke ..................   Passed    0.02 sec
+      Start  9: m7_capture_rejects_bad_duration
+ 9/19 Test  #9: m7_capture_rejects_bad_duration ...   Passed    0.00 sec
+      Start 10: m6_network_tests
+10/19 Test #10: m6_network_tests ..................   Passed    5.99 sec
+      Start 11: capstone_client_smoke
+11/19 Test #11: capstone_client_smoke .............   Passed   40.82 sec
+      Start 12: m8_crash_reporting
+12/19 Test #12: m8_crash_reporting ................   Passed    2.31 sec
+      Start 13: m8_api_surface
+13/19 Test #13: m8_api_surface ....................   Passed    0.19 sec
+      Start 14: m8_first_game_tutorial
+14/19 Test #14: m8_first_game_tutorial ............   Passed    9.04 sec
+      Start 15: m8_localization_coverage
+15/19 Test #15: m8_localization_coverage ..........   Passed    0.05 sec
+      Start 16: m8_server_mods
+16/19 Test #16: m8_server_mods ....................   Passed   34.77 sec
+      Start 17: m8_optimization_pipeline
+17/19 Test #17: m8_optimization_pipeline ..........   Passed    1.49 sec
+      Start 18: m2_benchmark_report_gate
+18/19 Test #18: m2_benchmark_report_gate ..........   Passed    0.60 sec
+      Start 19: m2_ecs_allocation_gate
+19/19 Test #19: m2_ecs_allocation_gate ............   Passed    0.07 sec
+
+100% tests passed, 0 tests failed out of 19
+
+Label Time Summary:
+cpu         =   9.50 sec*proc (12 tests)
+gl          =  75.38 sec*proc (4 tests)
+network     =  81.58 sec*proc (3 tests)
+shipping    =  38.76 sec*proc (4 tests)
+
+Total Test time (real) = 123.46 sec

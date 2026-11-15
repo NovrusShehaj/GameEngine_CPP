@@ -40,6 +40,8 @@ public:
     // Splits `[0, itemCount)` into chunks of at least `minGrainSize` and executes
     // `body(begin, end)` across worker threads plus the calling thread, blocking
     // until all chunks complete.
+    // Nested calls execute serially to avoid waiting on occupied workers.
+    // Exceptions cancel unstarted chunks and are rethrown after active work ends.
     void parallelFor(std::size_t itemCount, std::size_t minGrainSize,
                      const std::function<void(std::size_t begin, std::size_t end)>& body);
 
@@ -65,19 +67,11 @@ private:
     void workerLoop();
 
     std::vector<std::thread> m_workers;
-    std::mutex m_dispatchMutex;
     std::mutex m_stateMutex;
     std::condition_variable m_wakeWorkers;
-    std::condition_variable m_doneCv;
     std::condition_variable m_idleCv;
 
     bool m_shutdown = false;
-    std::uint64_t m_batchGeneration = 0;
-    std::size_t m_itemCount = 0;
-    std::size_t m_grainSize = 64;
-    std::atomic<std::size_t> m_nextIndex{0};
-    std::atomic<std::size_t> m_activeChunks{0};
-    const std::function<void(std::size_t, std::size_t)>* m_currentBody = nullptr;
 
     std::deque<std::function<void()>> m_taskQueue;
     std::atomic<std::size_t> m_inFlightTasks{0};
@@ -119,7 +113,6 @@ private:
     struct Task {
         std::function<void()> fn;
         std::vector<TaskId> dependencies;
-        std::vector<TaskId> dependents;
     };
     std::vector<Task> m_tasks;
 };

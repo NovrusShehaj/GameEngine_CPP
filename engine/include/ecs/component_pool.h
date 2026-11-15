@@ -32,6 +32,11 @@ namespace ge
 class IComponentPool
 {
 public:
+    IComponentPool() = default;
+    IComponentPool(const IComponentPool&) = default;
+    IComponentPool& operator=(const IComponentPool&) = default;
+    IComponentPool(IComponentPool&&) = default;
+    IComponentPool& operator=(IComponentPool&&) = default;
     virtual ~IComponentPool() = default;
 
     virtual void removeElement(EntityIndex index) = 0;

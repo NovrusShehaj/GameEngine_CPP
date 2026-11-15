@@ -82,27 +82,20 @@ void SystemScheduler::run(ECSManager& ecs, JobSystem* jobs, float dt)
         };
 
         ecs.lockStructure(true);
-        if (jobs == nullptr || jobs->workerCount() == 0 || stage.size() == 1) {
-            for (Entry* entry : stage) {
-                runOne(*entry);
-            }
-        } else {
-            // All but the first go to the pool; this thread runs the first,
-            // then waits for the rest of this stage only.
-            std::condition_variable done;
-            std::size_t remaining = stage.size() - 1;
-            for (std::size_t i = 1; i < stage.size(); ++i) {
-                jobs->enqueue([&, entry = stage[i]] {
+        try {
+            if (jobs == nullptr) {
+                for (Entry* entry : stage) {
                     runOne(*entry);
-                    const std::lock_guard<std::mutex> lock(mutex);
-                    if (--remaining == 0) {
-                        done.notify_one();
+                }
+            } else {
+                jobs->parallelFor(stage.size(), 1, [&](std::size_t begin, std::size_t end) {
+                    for (std::size_t i = begin; i < end; ++i) {
+                        runOne(*stage[i]);
                     }
                 });
             }
-            runOne(*stage[0]);
-            std::unique_lock<std::mutex> lock(mutex);
-            done.wait(lock, [&remaining] { return remaining == 0; });
+        } catch (...) {
+            failure = std::current_exception();
         }
         ecs.lockStructure(false);
 

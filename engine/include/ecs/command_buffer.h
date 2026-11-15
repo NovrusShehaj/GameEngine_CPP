@@ -37,6 +37,7 @@ public:
     };
 
     CommandBuffer() = default;
+    ~CommandBuffer() = default;
     CommandBuffer(CommandBuffer&&) noexcept = default;
     CommandBuffer& operator=(CommandBuffer&&) noexcept = default;
     CommandBuffer(const CommandBuffer&) = delete;
@@ -117,6 +118,11 @@ public:
 
 private:
     struct Command {
+        Command() = default;
+        Command(const Command&) = default;
+        Command& operator=(const Command&) = default;
+        Command(Command&&) = default;
+        Command& operator=(Command&&) = default;
         virtual ~Command() = default;
         virtual void apply(ECSManager& ecs, std::vector<Entity>& created) = 0;
     };

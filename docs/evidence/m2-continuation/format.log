@@ -1,0 +1,2 @@
+clang-format --dry-run --Werror: 333 project files
+exit=0

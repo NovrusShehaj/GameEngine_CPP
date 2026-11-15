@@ -150,6 +150,7 @@ public:
         DeferredApply() = default;
 
         template <typename Fn>
+            requires(!std::is_same_v<std::remove_cvref_t<Fn>, DeferredApply>)
         explicit DeferredApply(Fn&& fn)
             : m_self(std::make_unique<Model<std::decay_t<Fn>>>(std::forward<Fn>(fn)))
         {
@@ -175,6 +176,11 @@ public:
 
     private:
         struct Concept {
+            Concept() = default;
+            Concept(const Concept&) = default;
+            Concept& operator=(const Concept&) = default;
+            Concept(Concept&&) = default;
+            Concept& operator=(Concept&&) = default;
             virtual ~Concept() = default;
             virtual void invoke(ECSManager& manager) = 0;
         };
@@ -197,7 +203,7 @@ private:
 
     struct PendingChange {
         // Deferred structural edit, applied after the current update pass.
-        enum class Kind { AddComponent, RemoveComponent, DestroyEntity } kind;
+        enum class Kind : std::uint8_t { AddComponent, RemoveComponent, DestroyEntity } kind;
         Entity entity{};
         ComponentTypeId typeId = 0;
         // Typed applier built at enqueue time; owns the constructed payload.

@@ -294,3 +294,26 @@ TEST_CASE("M2-05 scheduler rethrows a system's exception and drops that stage's 
     CHECK(ecs.isAlive(e));
     CHECK(!ecs.structureLocked());
 }
+
+TEST_CASE("M2-05 scheduler can run inside a one-worker pool task")
+{
+    ECSManager ecs;
+    const Entity e = ecs.createEntity();
+    ecs.addComponent<Position>(e);
+    ecs.addComponent<Health>(e);
+    SystemScheduler scheduler;
+    scheduler.add("move", SystemAccess().write<Position>(),
+                  [e](ECSManager& world, CommandBuffer&, float) {
+                      world.tryGetComponent<Position>(e)->x = 3.0f;
+                  });
+    scheduler.add("heal", SystemAccess().write<Health>(),
+                  [e](ECSManager& world, CommandBuffer&, float) {
+                      world.tryGetComponent<Health>(e)->value = 9;
+                  });
+    JobSystem jobs(1);
+    jobs.enqueue([&] { scheduler.run(ecs, &jobs, 0.1f); });
+    jobs.waitIdle();
+    CHECK(ecs.tryGetComponent<Position>(e)->x == 3.0f);
+    CHECK(ecs.tryGetComponent<Health>(e)->value == 9);
+    CHECK(!ecs.structureLocked());
+}

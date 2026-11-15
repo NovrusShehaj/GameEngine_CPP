@@ -121,6 +121,8 @@ public:
     ~LinearAllocator();
     LinearAllocator(const LinearAllocator&) = delete;
     LinearAllocator& operator=(const LinearAllocator&) = delete;
+    LinearAllocator(LinearAllocator&&) = delete;
+    LinearAllocator& operator=(LinearAllocator&&) = delete;
 
     // nullptr when the block is exhausted (the caller decides what to do).
     void* allocate(std::size_t size, std::size_t alignment = alignof(std::max_align_t)) noexcept;
@@ -164,8 +166,8 @@ private:
 
 // Fixed-size object pool. Chunks of `chunkObjects` are allocated on demand and
 // never move, so pointers stay valid until destroy(). Not thread-safe.
-// Destroying the pool with live objects is reported and their destructors do
-// not run.
+// Destroying the pool releases its storage, but live objects' destructors do
+// not run. Call destroy() for every object before destroying the pool.
 template <typename T>
 class PoolAllocator
 {
@@ -182,6 +184,8 @@ public:
     }
     PoolAllocator(const PoolAllocator&) = delete;
     PoolAllocator& operator=(const PoolAllocator&) = delete;
+    PoolAllocator(PoolAllocator&&) = delete;
+    PoolAllocator& operator=(PoolAllocator&&) = delete;
 
     template <typename... Args>
     T* create(Args&&... args)
@@ -191,7 +195,16 @@ public:
         }
         Slot* slot = m_free;
         Slot* next = slot->next;
-        T* object = new (static_cast<void*>(slot)) T(std::forward<Args>(args)...); // may throw
+        T* object = nullptr;
+        try {
+            // Placement construction uses the pool's existing owned storage.
+            // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+            object = new (static_cast<void*>(slot)) T(std::forward<Args>(args)...);
+        } catch (...) {
+            // A constructor can overwrite the union's link before it throws.
+            slot->next = next;
+            throw;
+        }
         m_free = next;
         ++m_live;
         return object;
@@ -226,6 +239,9 @@ private:
 
     void grow()
     {
+        if (m_chunkObjects > static_cast<std::size_t>(-1) / sizeof(Slot)) {
+            throw std::bad_array_new_length();
+        }
         auto* chunk = static_cast<Slot*>(
             memory::allocate(m_tag, m_chunkObjects * sizeof(Slot), alignof(Slot)));
         try {

@@ -1,0 +1,4 @@
+[testing] running 21 test cases filtered by throwing constructors restore
+  CHECK failed: pool.capacity() == 2 (/home/nov/Github/GameEngine_CPP/tests/m2_memory_tests.cpp:188)
+[FAIL] M2-03 throwing constructors restore the pool free list
+[testing] 1 failing test case(s)

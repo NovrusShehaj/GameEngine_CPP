@@ -149,9 +149,8 @@ TEST_CASE("M2-04 parallel loop exceptions reach the caller and the pool remains 
     JobSystem jobs(3);
     bool threw = false;
     try {
-        jobs.parallelFor(100, 1, [](std::size_t, std::size_t) {
-            throw std::runtime_error("parallel failure");
-        });
+        jobs.parallelFor(
+            100, 1, [](std::size_t, std::size_t) { throw std::runtime_error("parallel failure"); });
     } catch (const std::runtime_error&) {
         threw = true;
     }

@@ -1,0 +1,3 @@
+nm -uC build/headless/engine/libengine.a
+GL/GLFW/audio-device unresolved symbol matches: 0
+

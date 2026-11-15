@@ -17,7 +17,7 @@ policy, Lua mods and a first-game tutorial. The roadmap and per-item evidence li
 
 - **C++20, CMake 3.25+, Ninja**, pinned middleware via `CPM.cmake` (`D-07`, `D-08`) with `GAMEENGINE_USE_SYSTEM_DEPS=ON` support.
 - **OpenGL 4.6 Core behind `ge::rhi` (`D-02`, `D-03`, `D-04`)**: generated `glad` loader confined strictly to `engine/src/rhi/gl46/`. Automated CTest binary symbol & header checks enforce **zero OpenGL headers or `gl*` symbols outside `rhi/gl46`**. macOS is dropped (`D-02`).
-- **492 CPU test cases, 20 real-GL / golden-image test cases and 31 network cases pass** with GCC 16.2 (Debug, Release and the LTO `shipping` preset), Clang 23.1 Release, and Clang 23.1 ASan + UBSan + LeakSanitizer on Mesa OpenGL 4.6. The headless build passes its 381 CPU cases and the 31 network cases.
+- **Historical M8 validation (before the M2 core rewrite): 492 CPU test cases, 20 real-GL / golden-image test cases and 31 network cases passed** with GCC 16.2 (Debug, Release and the LTO `shipping` preset), Clang 23.1 Release, and Clang 23.1 ASan + UBSan + LeakSanitizer on Mesa OpenGL 4.6. That headless build passed 381 CPU cases and 31 network cases. Current continuation results and remaining validation are recorded in [the M2 evidence](docs/evidence/m2-continuation/README.md).
 - **Offline Asset Database, `gecook`, & Async Runtime `AssetSystem` (`M4-01..M4-03`, `D-12`)**: stable 128-bit GUIDs, `.meta` sidecars, cycle-checked dependency DAG, content-hashed cook cache, deterministic `GECK` binaries (`.gemesh`, `.getex`, `.gemat`, `.geshader`, `.geaudio`, `.gescene`), `.gepak` archives (cold-loading Khronos Sponza in `0.56 s`), reference-counted `AssetHandle<T>` streaming on `JobSystem` with main-thread GPU finalization, and `< 20 ms` live hot reload from the cook cache (replacing `AssetManager`).
 - **Khronos Sponza (262,267 triangles, 69 BC7/BC5-compressed textures) and a 10,000-instance stress scene** render cleanly with 256 dynamic clustered lights and 4-cascade sun shadows, surviving a **600.0 s (10-minute, 30,496-frame) 1080p soak with zero `GL_KHR_debug` errors**.
 - **Scenes, prefabs and the editor (`M4-04`, `M4-05`)**:
@@ -40,7 +40,7 @@ policy, Lua mods and a first-game tutorial. The roadmap and per-item evidence li
 | Window / context | GLFW 3.4+ OpenGL 4.6 Core context, framebuffer-size events, focus/minimize handling, vsync |
 | Main loop | Poll -> fixed-step update -> interpolated render -> swap; bounded catch-up |
 | Input | Engine key/mouse enums, pressed/released edges, UTF-8 text input, cursor capture, raw mouse motion |
-| ECS & Jobs | Generational handles (16,384 entity capacity), deferred structural edits, `JobSystem` (`parallelFor` + async worker task queue) |
+| ECS & Jobs | Growable generational handles and component types, paged sparse-set pools, multi-component views, command buffers and read/write-set scheduling; parallel-for, async jobs, dependency graphs and a main-thread queue |
 | Scene & Camera | ECS-backed quaternion transforms, cached world matrices, double-precision world coordinates with camera-relative GPU matrices (`D-13`) |
 | RHI (`ge::rhi`) | OpenGL 4.6 Core backend (`rhi/gl46`) with DSA immutable buffers/textures, persistent-mapped coherent buffers, `KHR_debug` object/pass labels, program interface reflection, redundant-bind state cache, and CPU `MockDevice` |
 | Shaders (`M3-02`) | Recursive `#include` preprocessor (cycle & traversal safe), `#define` permutations, link-time uniform/UBO/SSBO reflection cache, timestamp-tracked hot reload |
@@ -110,7 +110,8 @@ python3 scripts/fetch_sponza.py
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `GAMEENGINE_BUILD_TESTS` | ON | Build CPU, Golden GL, symbol isolation, and benchmark targets |
+| `GAMEENGINE_BUILD_TESTS` | ON | Build CPU, Golden GL and symbol-isolation tests |
+| `GAMEENGINE_BUILD_BENCHMARKS` | ON (top-level) | Build `ge_bench`; registers allocation and report-validation tests when tests are enabled |
 | `GAMEENGINE_BUILD_TOOLS` | ON (top-level) | Build the tools: `gecook`, `geeditor` (windowed builds), and the importers |
 | `GAMEENGINE_ENABLE_EDITOR` | OFF | Build `geeditor` even when tools are otherwise off; implies `GAMEENGINE_BUILD_TOOLS` |
 | `GE_BLENDER_PYTHON` / `GE_BLENDER_EXECUTABLE` | empty | Python with `bpy`, or a Blender binary, for the `blender` CTest label |
@@ -144,7 +145,7 @@ scripts/fetch_sponza.py                          fetches Khronos Sponza glTF 2.0
 
 | Platform | Status |
 | --- | --- |
-| Linux x86-64 (GCC, Clang) | Primary; Debug, Release, and ASan+UBSan build and pass all CPU & OpenGL 4.6 suites |
+| Linux x86-64 (GCC, Clang) | Primary; historical full matrix and current M2 continuation results are linked above |
 | Linux x86-64 headless | Builds and passes with zero GL/GLFW symbols |
 | Windows x86-64 (MSVC) | Unverified locally (CI pending) |
 | macOS | Dropped at M3 (`D-02`: macOS caps OpenGL at 4.1) |

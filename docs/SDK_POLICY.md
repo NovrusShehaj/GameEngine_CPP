@@ -34,6 +34,11 @@ lacks anything in it, so a patch cannot remove API by accident. Additions pass,
 are listed, and are recorded with `scripts/api_surface.py record` when the next
 minor version ships. The record comes from a windowed GCC build without LTO.
 
+The symbol scan is conservative: it can also capture private implementation
+members. The M2 ECS rewrite removed two such entries from this baseline,
+`ECSManager::refreshMembership` and the old `syncSystemMembership` overload.
+Both were private; their removal does not waive checks for public API changes.
+
 ## ABI
 
 This is a static C++20 SDK, not a stable ABI. Build games and modules with the

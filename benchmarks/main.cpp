@@ -5,7 +5,8 @@
 //   ge_bench [--json FILE] [--repeat N] [--quick] [--gates]
 //
 // Each benchmark reports the best of --repeat runs in milliseconds. --quick
-// shrinks the workloads 10x for a smoke run (timings are then not comparable).
+// shrinks the iteration/job workloads 10x for a smoke run (timings are then
+// not comparable). The 100k-entity allocation gate always runs at full size.
 // --gates exits 2 unless the M2 gates hold on this machine:
 //   * 1,000,000 entities x 3 components iterate in under 5 ms, single-threaded
 //   * creating and destroying 100,000 entities per frame performs no heap
@@ -16,7 +17,9 @@
 #include "ecs/command_buffer.h"
 #include "ecs/scheduler.h"
 
+#include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -27,12 +30,18 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <malloc.h>
+#endif
+
 namespace
 {
 std::atomic<std::uint64_t> g_allocations{0};
 }
 
 // Counting allocator for this program only: every operator new lands here.
+// These replacement operators must allocate raw storage without recursing.
+// NOLINTBEGIN(cppcoreguidelines-owning-memory)
 void* operator new(std::size_t size)
 {
     g_allocations.fetch_add(1, std::memory_order_relaxed);
@@ -62,6 +71,50 @@ void operator delete[](void* p, std::size_t) noexcept
     std::free(p);
 }
 
+void* operator new(std::size_t size, std::align_val_t alignment)
+{
+    const auto align = static_cast<std::size_t>(alignment);
+    const std::size_t bytes = size != 0 ? size : 1;
+    if (bytes > static_cast<std::size_t>(-1) - (align - 1)) {
+        throw std::bad_alloc();
+    }
+    g_allocations.fetch_add(1, std::memory_order_relaxed);
+#ifdef _WIN32
+    void* p = _aligned_malloc(bytes, align);
+#else
+    void* p = std::aligned_alloc(align, (bytes + align - 1) / align * align);
+#endif
+    if (p != nullptr) {
+        return p;
+    }
+    throw std::bad_alloc();
+}
+void* operator new[](std::size_t size, std::align_val_t alignment)
+{
+    return ::operator new(size, alignment);
+}
+void operator delete(void* p, std::align_val_t) noexcept
+{
+#ifdef _WIN32
+    _aligned_free(p);
+#else
+    std::free(p);
+#endif
+}
+void operator delete[](void* p, std::align_val_t alignment) noexcept
+{
+    ::operator delete(p, alignment);
+}
+void operator delete(void* p, std::size_t, std::align_val_t alignment) noexcept
+{
+    ::operator delete(p, alignment);
+}
+void operator delete[](void* p, std::size_t, std::align_val_t alignment) noexcept
+{
+    ::operator delete(p, alignment);
+}
+// NOLINTEND(cppcoreguidelines-owning-memory)
+
 namespace
 {
 
@@ -78,7 +131,7 @@ struct Mass {
 struct Result {
     std::string name;
     double ms = 0.0;
-    std::uint64_t allocations = 0; // inside the timed region of the best run
+    std::uint64_t allocations = 0; // maximum across every repetition
     double checksum = 0.0;
 };
 
@@ -106,14 +159,14 @@ Result measure(const std::string& name, int repeat, const std::function<void()>&
         double checksum = 0.0;
         const double ms = milliseconds([&] { checksum = timed(); });
         const std::uint64_t allocations = g_allocations.load() - before;
+        result.allocations = std::max(result.allocations, allocations);
         if (ms < result.ms) {
             result.ms = ms;
-            result.allocations = allocations;
             result.checksum = checksum;
         }
     }
-    std::printf("%-34s %10.3f ms  %8llu allocs\n", name.c_str(), result.ms,
-                static_cast<unsigned long long>(result.allocations));
+    std::printf("%-34s %10.3f ms  %8llu allocs  checksum %.3f\n", name.c_str(), result.ms,
+                static_cast<unsigned long long>(result.allocations), result.checksum);
     std::fflush(stdout);
     return result;
 }
@@ -130,8 +183,10 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[i], "--json") == 0 && i + 1 < argc) {
             jsonPath = argv[++i];
         } else if (std::strcmp(argv[i], "--repeat") == 0 && i + 1 < argc) {
-            repeat = std::atoi(argv[++i]);
-            if (repeat < 1) {
+            const char* text = argv[++i];
+            const char* end = text + std::strlen(text);
+            const auto parsed = std::from_chars(text, end, repeat);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || repeat < 1) {
                 std::fprintf(stderr, "--repeat needs a positive integer\n");
                 return 1;
             }
@@ -147,7 +202,8 @@ int main(int argc, char** argv)
     }
     const std::size_t scale = quick ? 10 : 1;
     const std::size_t million = 1000000 / scale;
-    const std::size_t churn = 100000 / scale;
+    // Always exercise the full allocation gate, including in smoke runs.
+    const std::size_t churn = 100000;
     std::vector<Result> results;
 
     // --- ECS: iterate 1M entities x 3 components, single-threaded ----------
@@ -245,18 +301,17 @@ int main(int argc, char** argv)
             entities.push_back(ecs.createEntity());
             ecs.addComponent<Position>(entities.back());
         }
-        bool add = true;
-        results.push_back(measure("ecs_command_buffer_100k", repeat, nullptr, [&] {
+        const auto setup = [&] {
+            for (const ge::Entity e : entities) {
+                ecs.removeComponent<Velocity>(e);
+            }
+        };
+        results.push_back(measure("ecs_command_buffer_100k", repeat, setup, [&] {
             ge::CommandBuffer commands;
             for (const ge::Entity e : entities) {
-                if (add) {
-                    commands.add<Velocity>(e);
-                } else {
-                    commands.remove<Velocity>(e);
-                }
+                commands.add<Velocity>(e);
             }
             commands.playback(ecs);
-            add = !add;
             return static_cast<double>(ecs.componentCount<Velocity>());
         }));
     }
@@ -310,7 +365,7 @@ int main(int argc, char** argv)
         for (std::size_t i = 0; i < results.size(); ++i) {
             char line[256];
             std::snprintf(line, sizeof(line),
-                          "    \"%s\": {\"ms\": %.4f, \"allocations\": %llu}%s\n",
+                          "    \"%s\": {\"ms\": %.9f, \"allocations\": %llu}%s\n",
                           results[i].name.c_str(), results[i].ms,
                           static_cast<unsigned long long>(results[i].allocations),
                           i + 1 < results.size() ? "," : "");
