@@ -1,0 +1,10 @@
+mesa 1:26.2.7-1
+libglvnd 1.7.0-3
+wayland 1.26.0-1
+libxkbcommon 1.13.2-1
+libdecor 0.2.5-1
+libx11 1.8.14-1
+libxrandr 1.5.5-1
+libxinerama 1.1.6-1
+libxcursor 1.2.3-1
+libxi 1.8.4-1

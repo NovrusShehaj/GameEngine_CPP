@@ -95,14 +95,14 @@ void WorldMap::reveal(const glm::dvec3& worldPosition, float radiusMeters)
     const double worldDepth = m_config.boundsMax.z - m_config.boundsMin.z;
     const double cellX = worldWidth / std::max<std::uint32_t>(m_exploredWidth, 1u);
     const double cellZ = worldDepth / std::max<std::uint32_t>(m_exploredHeight, 1u);
-    const int minX = static_cast<int>(std::floor((worldPosition.x - radiusD - m_config.boundsMin.x) /
-                                                 cellX));
-    const int maxX = static_cast<int>(std::ceil((worldPosition.x + radiusD - m_config.boundsMin.x) /
-                                                cellX));
-    const int minZ = static_cast<int>(std::floor((worldPosition.z - radiusD - m_config.boundsMin.z) /
-                                                 cellZ));
-    const int maxZ = static_cast<int>(std::ceil((worldPosition.z + radiusD - m_config.boundsMin.z) /
-                                                cellZ));
+    const int minX =
+        static_cast<int>(std::floor((worldPosition.x - radiusD - m_config.boundsMin.x) / cellX));
+    const int maxX =
+        static_cast<int>(std::ceil((worldPosition.x + radiusD - m_config.boundsMin.x) / cellX));
+    const int minZ =
+        static_cast<int>(std::floor((worldPosition.z - radiusD - m_config.boundsMin.z) / cellZ));
+    const int maxZ =
+        static_cast<int>(std::ceil((worldPosition.z + radiusD - m_config.boundsMin.z) / cellZ));
     for (int z = std::max(minZ, 0); z <= std::min(maxZ, static_cast<int>(m_exploredHeight) - 1);
          ++z) {
         for (int x = std::max(minX, 0); x <= std::min(maxX, static_cast<int>(m_exploredWidth) - 1);
@@ -153,24 +153,22 @@ glm::vec4 WorldMap::baseColorAt(const glm::dvec3& world) const
 {
     const float height = m_height ? m_height(world) : 0.0f;
     const float range = static_cast<float>(m_config.boundsMax.y - m_config.boundsMin.y);
-    const float t = range > 0.0f
-                        ? glm::clamp((height - static_cast<float>(m_config.boundsMin.y)) / range,
-                                     0.0f, 1.0f)
-                        : 0.0f;
-    glm::vec3 color = glm::mix(glm::vec3(0.20f, 0.42f, 0.18f),
-                               glm::vec3(0.48f, 0.42f, 0.30f), t);
+    const float t =
+        range > 0.0f
+            ? glm::clamp((height - static_cast<float>(m_config.boundsMin.y)) / range, 0.0f, 1.0f)
+            : 0.0f;
+    glm::vec3 color = glm::mix(glm::vec3(0.20f, 0.42f, 0.18f), glm::vec3(0.48f, 0.42f, 0.30f), t);
     if (m_road && m_road(world)) {
         color = glm::vec3(0.32f, 0.32f, 0.34f);
     }
-    const float detail =
-        std::sin(static_cast<float>(world.x) * 0.03f) *
-        std::cos(static_cast<float>(world.z) * 0.03f) * 0.025f;
+    const float detail = std::sin(static_cast<float>(world.x) * 0.03f) *
+                         std::cos(static_cast<float>(world.z) * 0.03f) * 0.025f;
     color += glm::vec3(detail);
     return glm::vec4(color, 1.0f);
 }
 
 WorldMap::Projection WorldMap::projection(std::uint32_t width, std::uint32_t height,
-                                           const glm::dvec3& center, double radius) const
+                                          const glm::dvec3& center, double radius) const
 {
     Projection p;
     p.width = width;
@@ -232,8 +230,8 @@ void WorldMap::drawMarker(MapImage& image, const Projection& projection,
                 continue;
             }
             std::uint8_t* texel =
-                image.rgba.data() + (static_cast<std::size_t>(y) * image.width +
-                                     static_cast<std::uint32_t>(x)) * 4u;
+                image.rgba.data() +
+                (static_cast<std::size_t>(y) * image.width + static_cast<std::uint32_t>(x)) * 4u;
             texel[0] = toByte(color.r);
             texel[1] = toByte(color.g);
             texel[2] = toByte(color.b);
@@ -253,11 +251,9 @@ MapImage WorldMap::renderWorldMap() const
     const double worldDepth = m_config.boundsMax.z - m_config.boundsMin.z;
     for (std::uint32_t y = 0; y < image.height; ++y) {
         for (std::uint32_t x = 0; x < image.width; ++x) {
-            const glm::dvec3 world(m_config.boundsMin.x +
-                                       (static_cast<double>(x) + 0.5) / p.scaleX,
-                                   0.0,
-                                   m_config.boundsMin.z +
-                                       (static_cast<double>(y) + 0.5) / p.scaleZ);
+            const glm::dvec3 world(
+                m_config.boundsMin.x + (static_cast<double>(x) + 0.5) / p.scaleX, 0.0,
+                m_config.boundsMin.z + (static_cast<double>(y) + 0.5) / p.scaleZ);
             glm::vec4 color = baseColorAt(world);
             if (!isRevealedAt(world)) {
                 color = glm::mix(glm::vec4(0.04f, 0.055f, 0.08f, 1.0f), color, 0.08f);
@@ -286,19 +282,17 @@ MapImage WorldMap::renderMinimap(const glm::dvec3& center, float radiusMeters,
     image.height = m_config.minimapResolution;
     image.rgba.resize(static_cast<std::size_t>(image.width) * image.height * 4u, 0u);
     const float radius = std::max(radiusMeters, 1.0f);
-    const Projection p = projection(image.width, image.height, center,
-                                    static_cast<double>(radius));
+    const Projection p = projection(image.width, image.height, center, static_cast<double>(radius));
     for (std::uint32_t y = 0; y < image.height; ++y) {
         for (std::uint32_t x = 0; x < image.width; ++x) {
-            const glm::dvec3 world(center.x + ((static_cast<double>(x) + 0.5) /
-                                               p.scaleX - static_cast<double>(radius)),
+            const glm::dvec3 world(center.x + ((static_cast<double>(x) + 0.5) / p.scaleX -
+                                               static_cast<double>(radius)),
                                    0.0,
-                                   center.z + ((static_cast<double>(y) + 0.5) /
-                                               p.scaleZ - static_cast<double>(radius)));
+                                   center.z + ((static_cast<double>(y) + 0.5) / p.scaleZ -
+                                               static_cast<double>(radius)));
             const bool inside = world.x >= m_config.boundsMin.x &&
                                 world.x <= m_config.boundsMax.x &&
-                                world.z >= m_config.boundsMin.z &&
-                                world.z <= m_config.boundsMax.z;
+                                world.z >= m_config.boundsMin.z && world.z <= m_config.boundsMax.z;
             glm::vec4 color(0.02f, 0.025f, 0.035f, 1.0f);
             if (inside) {
                 color = baseColorAt(world);

@@ -64,7 +64,10 @@ public:
     {
         return {};
     }
-    virtual void restoreState(const std::vector<std::uint8_t>& state) { (void)state; }
+    virtual void restoreState(const std::vector<std::uint8_t>& state)
+    {
+        (void)state;
+    }
 
     // The module's name, for logs.
     virtual const char* name() const

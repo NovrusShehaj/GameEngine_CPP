@@ -7,15 +7,17 @@ post-processing, parallel frustum culling with automatic GPU instancing, Dear
 ImGui / DebugDraw tooling (**M3 — Renderer v1**), and a handle-based async
 runtime asset system, `.gepak` archives, & `gecook` binary cooking pipeline (**M4-01..M4-03**),
 plus versioned scene/prefab documents, the `geeditor` level editor, Blender level
-authoring, and fuzzed cooked-format loaders (**M4-04..M4-07**).
-The roadmap and per-item evidence live in
+authoring, and fuzzed cooked-format loaders (**M4-04..M4-07**), a gameplay
+runtime (M5), networked play with Capstone A (M6), open-world systems (M7) and
+release engineering (M8): packages, crash reporting, accessibility, an SDK
+policy, Lua mods and a first-game tutorial. The roadmap and per-item evidence live in
 [`.agents/engine-production-plan.md`](.agents/engine-production-plan.md).
 
 ## Current status
 
 - **C++20, CMake 3.25+, Ninja**, pinned middleware via `CPM.cmake` (`D-07`, `D-08`) with `GAMEENGINE_USE_SYSTEM_DEPS=ON` support.
 - **OpenGL 4.6 Core behind `ge::rhi` (`D-02`, `D-03`, `D-04`)**: generated `glad` loader confined strictly to `engine/src/rhi/gl46/`. Automated CTest binary symbol & header checks enforce **zero OpenGL headers or `gl*` symbols outside `rhi/gl46`**. macOS is dropped (`D-02`).
-- **412 CPU test cases, 20 real-GL / golden-image test cases and 30 M6 network cases pass** with GCC 16.2 (Debug and Release), Clang 23.1 Release, and Clang 23.1 ASan + UBSan + LeakSanitizer on Mesa OpenGL 4.6. The headless build passes its 310 CPU cases and the 30 network cases.
+- **492 CPU test cases, 20 real-GL / golden-image test cases and 31 network cases pass** with GCC 16.2 (Debug, Release and the LTO `shipping` preset), Clang 23.1 Release, and Clang 23.1 ASan + UBSan + LeakSanitizer on Mesa OpenGL 4.6. The headless build passes its 381 CPU cases and the 31 network cases.
 - **Offline Asset Database, `gecook`, & Async Runtime `AssetSystem` (`M4-01..M4-03`, `D-12`)**: stable 128-bit GUIDs, `.meta` sidecars, cycle-checked dependency DAG, content-hashed cook cache, deterministic `GECK` binaries (`.gemesh`, `.getex`, `.gemat`, `.geshader`, `.geaudio`, `.gescene`), `.gepak` archives (cold-loading Khronos Sponza in `0.56 s`), reference-counted `AssetHandle<T>` streaming on `JobSystem` with main-thread GPU finalization, and `< 20 ms` live hot reload from the cook cache (replacing `AssetManager`).
 - **Khronos Sponza (262,267 triangles, 69 BC7/BC5-compressed textures) and a 10,000-instance stress scene** render cleanly with 256 dynamic clustered lights and 4-cascade sun shadows, surviving a **600.0 s (10-minute, 30,496-frame) 1080p soak with zero `GL_KHR_debug` errors**.
 - **Scenes, prefabs and the editor (`M4-04`, `M4-05`)**:
@@ -28,7 +30,8 @@ The roadmap and per-item evidence live in
   - Source-format parsers exist only in `tools/importers`, enforced by `runtime_parser_isolation`.
   - All 13 cooked-format and source readers survive 10 CPU-minutes of libFuzzer + ASan + UBSan each.
 - **Dedicated-server build (`-DGAMEENGINE_HEADLESS=ON`, `D-10`)** builds `libengine.a` and `gecook` with zero OpenGL or window symbols.
-- **Installed package (`cmake --install`)** installs `libengine.a`, `bin/gecook`, the Capstone A programs with their cooked `capstone.gepak`, and public headers consumable out of tree via `find_package(GameEngine 0.3)`.
+- **Installed package (`cmake --install`, CPack)** installs `libengine.a`, the tools, the Capstone A programs with their cooked `capstone.gepak`, public headers, licences, docs, the tutorial and the sample mod, consumable out of tree via `find_package(GameEngine 0.4)`. Start with [docs/FIRST_GAME.md](docs/FIRST_GAME.md).
+- **Release engineering (M8)**: LTO and measured PGO builds, relocatable Linux packages with bundled libraries and a licence audit, build-ID symbols with a debuginfod-compatible symbol server, in-process crash reports with an intake and symbolication pipeline, opt-in local telemetry, a settings menu with rebinding and accessibility options, English and Spanish HUDs, a versioned SDK with an API-surface check, a Doxygen API reference, and sandboxed Lua server mods ([docs/SHIPPING.md](docs/SHIPPING.md), [docs/MODDING.md](docs/MODDING.md)).
 
 ## What works
 
@@ -52,6 +55,8 @@ The roadmap and per-item evidence live in
 | Editor (`M4-05`) | `geeditor`: docked shell, offscreen viewport with click picking and translate/rotate/scale gizmos, drag-and-drop hierarchy, reflected inspector with override markers and revert, asset browser with drag-to-place, undo/redo with drag merging, play-in-editor, auto-cook + hot reload, script console (`--script`, `--headless`) |
 | Level Authoring (`M4-06`) | Blender add-on (`tools/blender/ge_level_tools`), glTF `ge_*` custom-property contract, collision and nav-mesh bake hooks ([`docs/LEVEL_AUTHORING.md`](docs/LEVEL_AUTHORING.md)) |
 | Loader Fuzzing (`M4-07`) | 13 libFuzzer targets, `scripts/run_fuzz_campaign.py`; 60 s per loader per push, 600 s nightly |
+| Open world (`M7`) | Streamed world partition, origin rebasing, terrain, HLOD, foliage, atmosphere and weather, vehicles, navmesh and behaviour trees, pedestrians and traffic, missions, full-world save, headless capture gates (no playable Capstone B yet) |
+| Shipping (`M8`) | `shipping` presets (LTO, static C++ runtime, bundled libraries), `scripts/pgo_build.py`, symbol store and server, crash handler + `crash_report.py`/`crash_intake.py`, SDK version header and API-surface baseline, Doxygen reference, `ui::ClientSettings` (rebinding, accessibility, consent), Lua 5.4 mod sandbox |
 | Networking & Capstone A (`M6`) | ENet transport with per-account authenticated encryption, dedicated server (64/128 Hz, console, RCON, rotation, reconnect), schema-driven delta replication with a per-client byte budget and line-of-sight relevance, exact client prediction over the M5 Jolt character, lag-compensated animated hitboxes, demos with deterministic replay, and the `gefps` client with HUD, spectator and replay viewer ([`docs/NETWORKING.md`](docs/NETWORKING.md)) |
 
 ## Build

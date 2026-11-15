@@ -40,10 +40,25 @@ def main():
             run("llvm-profdata", "merge", f"-output={use}", *profile.glob("*.profraw"))
         elif not list(profile.rglob("*.gcda")):
             raise RuntimeError("training produced no GCC profile")
+        # The untrained program must build too (and its main() shares a name
+        # with the trained one's, which Clang reports like a stale profile).
         run(*base, "-DGAMEENGINE_PGO=USE", f"-DGAMEENGINE_PROFILE_PATH={use}")
         run("cmake", "--build", build)
         run(build / "profile_probe", "5")
         run(build / "profile_probe", "-2")
+        # A really stale profile: change the probe's control flow after
+        # training. GCC must refuse it; Clang cannot tell it from the case
+        # above, so it must build and say so.
+        run(*base, "-DGAMEENGINE_PGO=USE", f"-DGAMEENGINE_PROFILE_PATH={use}", "-DGE_PROBE_STALE=ON")
+        stale = subprocess.run(["cmake", "--build", str(build)], capture_output=True, text=True,
+                               timeout=180)
+        output = stale.stdout + stale.stderr
+        if a.kind == "GNU":
+            if stale.returncode == 0 or "coverage-mismatch" not in output:
+                raise RuntimeError("GCC accepted a stale profile:\n" + output)
+        elif stale.returncode != 0 or "profile data may be out of date" not in output:
+            raise RuntimeError("Clang did not build with a warning on a stale profile:\n" + output)
+        print("stale profile:", "rejected" if a.kind == "GNU" else "warned", flush=True)
 
 
 if __name__ == "__main__":

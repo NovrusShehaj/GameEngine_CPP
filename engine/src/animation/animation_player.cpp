@@ -432,8 +432,8 @@ void AnimationPlayer::sampleBlend(std::vector<JointTransform>& outPose, float de
         advanceClip(entry, deltaSeconds);
         const float duration = entry.clip->duration();
         const float ratio = duration > 0.0f ? entry.time / duration : 0.0f;
-        auto& context = m_impl->contextFor(
-            entry.clip.get(), static_cast<int>(entry.clip->data().jointCount));
+        auto& context =
+            m_impl->contextFor(entry.clip.get(), static_cast<int>(entry.clip->data().jointCount));
         if (sampleClip(*entry.clip, ratio, context, m_impl->soaScratch)) {
             soaToJoints(m_impl->soaScratch, outPose);
             return;
@@ -470,8 +470,8 @@ void AnimationPlayer::sampleBlend(std::vector<JointTransform>& outPose, float de
         }
         const float duration = entry.clip->duration();
         const float ratio = duration > 0.0f ? entry.time / duration : 0.0f;
-        auto& context = m_impl->contextFor(
-            entry.clip.get(), static_cast<int>(entry.clip->data().jointCount));
+        auto& context =
+            m_impl->contextFor(entry.clip.get(), static_cast<int>(entry.clip->data().jointCount));
         std::vector<JointTransform>& target = first ? m_impl->poseA : m_impl->poseB;
         target.assign(joints, JointTransform{});
         if (!sampleClip(*entry.clip, ratio, context, m_impl->soaScratch)) {
@@ -493,8 +493,7 @@ void AnimationPlayer::sampleBlend(std::vector<JointTransform>& outPose, float de
     }
 }
 
-void AnimationPlayer::sampleStateMachine(std::vector<JointTransform>& outPose,
-                                         float deltaSeconds)
+void AnimationPlayer::sampleStateMachine(std::vector<JointTransform>& outPose, float deltaSeconds)
 {
     // Evaluate transitions from the current state. The first true condition
     // wins, so declaration order is priority order.
@@ -570,8 +569,8 @@ void AnimationPlayer::applyAdditiveLayers(std::vector<JointTransform>& pose, flo
 
         const float duration = layer.entry.clip->duration();
         const float ratio = duration > 0.0f ? layer.entry.time / duration : 0.0f;
-        auto& context = m_impl->contextFor(
-            layer.entry.clip.get(), static_cast<int>(layer.entry.clip->data().jointCount));
+        auto& context = m_impl->contextFor(layer.entry.clip.get(),
+                                           static_cast<int>(layer.entry.clip->data().jointCount));
         std::vector<JointTransform>& sampled = m_impl->poseB;
         sampled.assign(joints, JointTransform{});
         if (!sampleClip(*layer.entry.clip, ratio, context, m_impl->soaScratch)) {
@@ -584,10 +583,9 @@ void AnimationPlayer::applyAdditiveLayers(std::vector<JointTransform>& pose, flo
         for (std::size_t i = 0; i < count; ++i) {
             const glm::vec3 deltaTranslation =
                 (sampled[i].translation - layer.referencePose[i].translation) * layer.weight;
-            const glm::quat deltaRotation =
-                glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
-                           sampled[i].rotation * glm::inverse(layer.referencePose[i].rotation),
-                           layer.weight);
+            const glm::quat deltaRotation = glm::slerp(
+                glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
+                sampled[i].rotation * glm::inverse(layer.referencePose[i].rotation), layer.weight);
             pose[i].translation += deltaTranslation;
             pose[i].rotation = glm::normalize(pose[i].rotation * deltaRotation);
         }
@@ -599,7 +597,8 @@ void AnimationPlayer::extractRootMotionFromPose(std::vector<JointTransform>& loc
     if (!m_config.extractRootMotion) {
         return;
     }
-    const int rootIndex = m_config.rootJoint.empty() ? 0 : m_skeleton->findJoint(m_config.rootJoint);
+    const int rootIndex =
+        m_config.rootJoint.empty() ? 0 : m_skeleton->findJoint(m_config.rootJoint);
     if (rootIndex < 0 || static_cast<std::size_t>(rootIndex) >= localPose.size()) {
         return;
     }
@@ -627,9 +626,9 @@ void AnimationPlayer::computeModelSpace(const std::vector<JointTransform>& local
     for (std::size_t i = 0; i < joints; ++i) {
         m_jointTransforms[i].translation = glm::vec3(model[i][3]);
         m_jointTransforms[i].rotation = glm::quat_cast(model[i]);
-        m_jointTransforms[i].scale = glm::vec3(glm::length(glm::vec3(model[i][0])),
-                                               glm::length(glm::vec3(model[i][1])),
-                                               glm::length(glm::vec3(model[i][2])));
+        m_jointTransforms[i].scale =
+            glm::vec3(glm::length(glm::vec3(model[i][0])), glm::length(glm::vec3(model[i][1])),
+                      glm::length(glm::vec3(model[i][2])));
         m_jointMatrices[i] = model[i] * m_inverseBindMatrices[i];
     }
 }
@@ -691,16 +690,16 @@ void AnimationPlayer::applyIK(std::vector<JointTransform>& pose)
         }
         const glm::vec3 targetDir = toTarget / targetDistance;
         // Clamp the reach so the law of cosines stays in domain.
-        const float reach = glm::clamp(targetDistance,
-                                       std::abs(upperLength - lowerLength) + 1.0e-4f,
-                                       upperLength + lowerLength - 1.0e-4f);
+        const float reach =
+            glm::clamp(targetDistance, std::abs(upperLength - lowerLength) + 1.0e-4f,
+                       upperLength + lowerLength - 1.0e-4f);
 
         // Distance from the start joint to the mid joint's projection on the
         // start->target axis.
-        const float alongAxis = glm::clamp(
-            (upperLength * upperLength + reach * reach - lowerLength * lowerLength) /
-                (2.0f * reach),
-            0.0f, upperLength);
+        const float alongAxis =
+            glm::clamp((upperLength * upperLength + reach * reach - lowerLength * lowerLength) /
+                           (2.0f * reach),
+                       0.0f, upperLength);
         // Radius of the circle the mid joint lies on.
         const float radiusSq = std::max(upperLength * upperLength - alongAxis * alongAxis, 0.0f);
         const float radius = std::sqrt(radiusSq);
@@ -731,8 +730,8 @@ void AnimationPlayer::applyIK(std::vector<JointTransform>& pose)
         const glm::quat startCorrection =
             glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
                        rotationBetween(currentUpper, desiredUpper), ik.weight);
-        applyModelSpaceCorrection(pose, model, data.jointParents,
-                                  static_cast<std::size_t>(start), startCorrection);
+        applyModelSpaceCorrection(pose, model, data.jointParents, static_cast<std::size_t>(start),
+                                  startCorrection);
 
         // Recompute the chain so the mid joint's position reflects the start
         // joint's new rotation.
@@ -753,8 +752,8 @@ void AnimationPlayer::applyIK(std::vector<JointTransform>& pose)
         const glm::quat midCorrection =
             glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
                        rotationBetween(currentLower, desiredLower), ik.weight);
-        applyModelSpaceCorrection(pose, model, data.jointParents,
-                                  static_cast<std::size_t>(mid), midCorrection);
+        applyModelSpaceCorrection(pose, model, data.jointParents, static_cast<std::size_t>(mid),
+                                  midCorrection);
 
         for (std::size_t i = 0; i < joints; ++i) {
             const std::int16_t parent = data.jointParents[i];
@@ -789,10 +788,9 @@ void AnimationPlayer::applyIK(std::vector<JointTransform>& pose)
             continue;
         }
         const glm::quat aim = rotationBetween(currentForward, toTarget);
-        const glm::quat correction =
-            glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), aim, ik.weight);
-        applyModelSpaceCorrection(pose, model, data.jointParents,
-                                  static_cast<std::size_t>(joint), correction);
+        const glm::quat correction = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), aim, ik.weight);
+        applyModelSpaceCorrection(pose, model, data.jointParents, static_cast<std::size_t>(joint),
+                                  correction);
 
         for (std::size_t i = 0; i < joints; ++i) {
             const std::int16_t parent = data.jointParents[i];
@@ -818,9 +816,9 @@ void AnimationPlayer::evaluateEvents(float deltaSeconds)
     }
     const float duration = clip.duration();
     const float ratio = duration > 0.0f ? m_blend.front().time / duration : 0.0f;
-    const std::size_t sample = std::min(
-        static_cast<std::size_t>(ratio * static_cast<float>(data.sampleCount - 1) + 0.5f),
-        data.sampleCount - 1);
+    const std::size_t sample =
+        std::min(static_cast<std::size_t>(ratio * static_cast<float>(data.sampleCount - 1) + 0.5f),
+                 data.sampleCount - 1);
 
     for (const ClipData::EventTrack& track : data.eventTracks) {
         if (sample >= track.values.size()) {
@@ -829,7 +827,8 @@ void AnimationPlayer::evaluateEvents(float deltaSeconds)
         const float value = track.values[sample];
         const bool above = value >= track.threshold;
         const auto previousIt = m_previousEventValues.find(track.name);
-        const bool wasAbove = previousIt != m_previousEventValues.end() && previousIt->second >= 0.5f;
+        const bool wasAbove =
+            previousIt != m_previousEventValues.end() && previousIt->second >= 0.5f;
         if (above && !wasAbove) {
             m_events.push_back({track.name, m_blend.front().time, true});
         } else if (!above && wasAbove) {

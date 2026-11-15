@@ -95,6 +95,7 @@ scene/model_instantiation.h
 scene/reflection.h
 scene/scene_document.h
 scene/scene_serializer.h
+scripting/lua_sandbox.h
 ui/game_ui.h
 ui/localization.h
 ui/rmlui_render_interface.h
@@ -223,6 +224,7 @@ ge::Window::pollEvents()
 ge::Window::requestClose()
 ge::Window::scrollCallback(GLFWwindow*, double, double)
 ge::Window::setEventCallback(std::function<void (ge::Event&)>)
+ge::Window::setTitle(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
 ge::Window::setVsync(bool)
 ge::Window::shouldClose() const
 ge::Window::sizeCallback(GLFWwindow*, int, int)

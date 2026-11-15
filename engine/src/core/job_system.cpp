@@ -3,6 +3,8 @@
 #include "core/job_system.h"
 
 #include <algorithm>
+#include <exception>
+#include <stdexcept>
 #include <utility>
 
 namespace ge
@@ -105,6 +107,149 @@ void JobSystem::waitIdle()
     m_idleCv.wait(lock, [this] {
         return m_taskQueue.empty() && m_inFlightTasks.load(std::memory_order_acquire) == 0u;
     });
+}
+
+void JobSystem::enqueueMain(std::function<void()> task)
+{
+    if (!task) {
+        return;
+    }
+    const std::lock_guard<std::mutex> lock(m_mainMutex);
+    m_mainQueue.push_back(std::move(task));
+}
+
+std::size_t JobSystem::runMainThreadTasks()
+{
+    std::vector<std::function<void()>> batch;
+    {
+        const std::lock_guard<std::mutex> lock(m_mainMutex);
+        batch.swap(m_mainQueue);
+    }
+    for (std::function<void()>& task : batch) {
+        task();
+    }
+    return batch.size();
+}
+
+TaskGraph::TaskId TaskGraph::add(std::function<void()> task, std::vector<TaskId> dependencies)
+{
+    const TaskId id = m_tasks.size();
+    for (const TaskId dependency : dependencies) {
+        if (dependency >= id) {
+            throw std::invalid_argument("TaskGraph: a dependency must be an earlier task");
+        }
+    }
+    for (const TaskId dependency : dependencies) {
+        m_tasks[dependency].dependents.push_back(id);
+    }
+    Task entry;
+    entry.fn = std::move(task);
+    entry.dependencies = std::move(dependencies);
+    m_tasks.push_back(std::move(entry));
+    return id;
+}
+
+void TaskGraph::run(JobSystem* jobs)
+{
+    if (m_tasks.empty()) {
+        return;
+    }
+    if (jobs == nullptr || jobs->workerCount() == 0) {
+        // Insertion order is a valid topological order.
+        for (Task& task : m_tasks) {
+            if (task.fn) {
+                task.fn();
+            }
+        }
+        return;
+    }
+
+    struct State {
+        std::mutex mutex;
+        std::condition_variable changed;
+        std::vector<std::size_t> unmet;
+        std::deque<TaskId> ready; // for the calling thread to help with
+        std::size_t finished = 0;
+        std::exception_ptr failure;
+    } state;
+    state.unmet.reserve(m_tasks.size());
+    for (const Task& task : m_tasks) {
+        state.unmet.push_back(task.dependencies.size());
+    }
+
+    // Runs one task, then releases its dependents: each newly ready task is
+    // offered to the pool and to the calling thread, whichever takes it first.
+    std::function<void(TaskId)> execute;
+    std::vector<std::atomic<bool>> claimed(m_tasks.size());
+    const auto offer = [&](TaskId id) {
+        {
+            const std::lock_guard<std::mutex> lock(state.mutex);
+            state.ready.push_back(id);
+        }
+        state.changed.notify_all();
+        jobs->enqueue([&execute, id] { execute(id); });
+    };
+    execute = [&](TaskId id) {
+        if (claimed[id].exchange(true, std::memory_order_acq_rel)) {
+            return; // the other side took it
+        }
+        bool skip = false;
+        {
+            const std::lock_guard<std::mutex> lock(state.mutex);
+            skip = static_cast<bool>(state.failure);
+        }
+        if (!skip && m_tasks[id].fn) {
+            try {
+                m_tasks[id].fn();
+            } catch (...) {
+                const std::lock_guard<std::mutex> lock(state.mutex);
+                if (!state.failure) {
+                    state.failure = std::current_exception();
+                }
+            }
+        }
+        std::vector<TaskId> released;
+        {
+            const std::lock_guard<std::mutex> lock(state.mutex);
+            ++state.finished;
+            for (const TaskId dependent : m_tasks[id].dependents) {
+                if (--state.unmet[dependent] == 0) {
+                    released.push_back(dependent);
+                }
+            }
+        }
+        state.changed.notify_all();
+        for (const TaskId next : released) {
+            offer(next);
+        }
+    };
+
+    for (TaskId id = 0; id < m_tasks.size(); ++id) {
+        if (m_tasks[id].dependencies.empty()) {
+            offer(id);
+        }
+    }
+    // Help until every task has finished.
+    for (;;) {
+        TaskId id = 0;
+        {
+            std::unique_lock<std::mutex> lock(state.mutex);
+            state.changed.wait(
+                lock, [&] { return state.finished == m_tasks.size() || !state.ready.empty(); });
+            if (state.finished == m_tasks.size()) {
+                break;
+            }
+            id = state.ready.front();
+            state.ready.pop_front();
+        }
+        execute(id);
+    }
+    // Pool tasks that lost the race for a claim still hold references to this
+    // frame's state: wait for them to return before leaving.
+    jobs->waitIdle();
+    if (state.failure) {
+        std::rethrow_exception(state.failure);
+    }
 }
 
 void JobSystem::workerLoop()

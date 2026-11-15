@@ -292,13 +292,15 @@ Goal: a large world that streams around a fast-moving player.
 
 | ID | Work package |
 | --- | --- |
-| M8-01 | Packaging: release builds with LTO/PGO, symbol servers, Linux and Windows distributable packages, an installer or store-ready layout, a versioned SDK with semantic versioning and an API/ABI policy. *(Completed — see 8.9)* |
-| M8-02 | Crash reporting pipeline with symbolication; opt-in telemetry for performance. *(Completed — see 8.9)* |
-| M8-03 | Scalability: graphics quality presets validated on a low-end and a high-end machine; Steam Deck-class target. *(Completed — see 8.9)* |
-| M8-04 | Accessibility and localization pass on the capstones' UI. *(Completed — see 8.9)* |
-| M8-05 | Documentation: API reference, architecture guide, "make your first game" tutorial verified by someone who did not write it. *(Completed — see 8.9)* |
-| M8-06 | Security review of the network protocol and all loaders; dependency licence audit and attribution file. *(Completed — see 8.9)* |
-| M8-07 | Optional, only if wanted: Vulkan backend behind the RHI; Lua modding layer. *(Completed — Lua only; Vulkan not written. See 8.9)* |
+| M8-01 | Packaging: release builds with LTO/PGO, symbol servers, Linux and Windows distributable packages, an installer or store-ready layout, a versioned SDK with semantic versioning and an API/ABI policy. *(Code-complete (unverified): the Linux package is built, stripped, symbol-served and run on a clean root; PGO is built and measured; the Windows package has never been built. See 8.9)* |
+| M8-02 | Crash reporting pipeline with symbolication; opt-in telemetry for performance. *(Code-complete (unverified): verified end to end on Linux; the Windows minidump path has never been compiled. See 8.9)* |
+| M8-03 | Scalability: graphics quality presets validated on a low-end and a high-end machine; Steam Deck-class target. *(Code-complete (unverified): five presets measured on two low-end GPUs; no high-end machine and no Steam Deck yet. See 8.9)* |
+| M8-04 | Accessibility and localization pass on the capstones' UI. *(Code-complete (unverified): done for Capstone A; Capstone B has no UI to pass over. See 8.9)* |
+| M8-05 | Documentation: API reference, architecture guide, "make your first game" tutorial verified by someone who did not write it. *(Code-complete (unverified): reference, guide and tutorial written and machine-verified; nobody who did not write the tutorial has followed it yet. See 8.9)* |
+| M8-06 | Security review of the network protocol and all loaders; dependency licence audit and attribution file. *(Code-complete (unverified): nine findings fixed and pinned, licences audited in source and in the package; no independent review. See 8.9)* |
+| M8-07 | Optional, only if wanted: Vulkan backend behind the RHI; Lua modding layer. *(Lua: Code-complete (unverified). Vulkan: `Deferred` by decision on 2026-11-14. See 8.9)* |
+
+**Current implementation status:** `Code-complete (unverified)`. M8-01 … M8-06 and the Lua half of M8-07 are implemented and verified on this machine, including a run of the stripped package in a clean Linux root filesystem. The Windows package, a high-end and Steam Deck measurement, a newcomer's tutorial run and hosted CI are missing; see section 8.9.
 
 **Exit gates:** both capstones install and run from a packaged build on a clean Linux and a clean Windows machine; a newcomer completes the tutorial unaided; all earlier milestone gates still pass in CI; no open defect rated crash or data loss.
 
@@ -312,13 +314,13 @@ Update in the same PR as the work. Evidence column takes a CI URL or a commit co
 | --- | --- | --- |
 | M0 Toolchain and first real build | `Verified` (local) — CI unrun | CMake 3.31.6 first configure and build succeeded; demo opened a 1280x720 window on Mesa 26.2.5 (llvmpipe) and rendered for the full run. See 8.1. |
 | M1 Verified foundation | `Code-complete (unverified)` — 13/13 defects fixed with failing-first tests; 6/7 gates met locally | 93 CPU + 9 real-GL tests pass GCC Debug, Clang Release, Clang ASan+UBSan, and headless. Gate 1 (Windows MSVC) and CI URLs still outstanding. See 8.2. |
-| M2 Core for scale | `In progress` | C++20 on, headless split done, dead stubs deleted, transforms v2 with quaternions and doubles. ECS v2, jobs, memory, VFS and benchmarks not started. See 8.3. |
+| M2 Core for scale | `In progress` — 2 of 10 work packages done, 3 partial, 5 not started; 1 of 6 exit gates met | C++20, pinned CPM dependencies, headless split and transforms v2 are done. A basic job pool and logger exist. Memory allocators, ECS v2 (still capped at 16,384 entities), cvars, VFS, Catch2 and benchmarks are not started. Re-audited 2026-11-15. See 8.3. |
 | M3 Renderer v1 | `Code-complete (unverified)` — M3-01..M3-10 implemented and verified locally across GCC/Clang/ASan+UBSan/llvmpipe/NVIDIA 4.6 | 97 CPU + 15 real-GL/golden tests pass; Khronos Sponza (262k tris, BC7/BC5) + 10k-instance + 256 dynamic lights + 4-cascade sun shadows pass golden checks and a 600.0 s (30,496-frame) 1080p soak with 0 `KHR_debug` errors; `nm` verifies 0 GL symbols outside `rhi/gl46`. CI URL + desktop GTX 1660 reference FPS gate pending. See 8.4. |
 | M4 Asset pipeline and editor | `Code-complete (unverified)` — M4-01..M4-07 implemented; all four exit gates met locally on the final code; no CI run URL yet | 412 CPU + 19 real-GL test cases pass GCC Debug/Release, Clang Release and Clang ASan+UBSan (headless: 310 CPU cases). `EditorUi` is driven on real GL with synthetic input (docked layout, click picking, gizmo drag as one undo step, Ctrl+Z). An editor-built level round-trips byte-identically through the real `geeditor` binary, windowed and headless. A texture edit reaches the editor viewport in 0.056 s, after fixing a hot-reload defect that made gate 2 fail for textures used through materials. Sponza pak cold load 0.619 s (Release). 13 loaders × 601 s fuzzed on the final code (205.8M executions, 0 findings). Blender add-on round trip passes inside Blender (bpy 5.3.0, 16/16 checks). See 8.5. |
 | M5 Gameplay runtime | `Code-complete (unverified)` — M5-01..M5-09 implemented and verified locally; the Capstone 0 exit gates are **not** met | 412 CPU + 19 real-GL tests pass GCC/Clang/ASan+UBSan/headless, of which 269 are M5's; Jolt, ozz, miniaudio and RmlUi pinned and integrated; headless `libengine.a` still has 0 GL/GLFW symbols. No shooting-range level, no 30-minute soak and no mouse-to-photon measurement yet. See 8.6. |
 | M6 Networking and Capstone A | `Code-complete (unverified)` — M6-01..M6-09 implemented; Capstone A is a rendered, playable 5v5 over the network; gates for convergence, bandwidth and fuzzing are met locally, the 24-hour soak is running, the tick and 240 fps gates are not met on this laptop | 30/30 M6 cases plus 412 CPU cases pass GCC/Clang/ASan+UBSan+LSan/headless; full matches at 64 and 128 Hz under 100 ms / 2% loss end with 0 prediction errors and 10/10 converged worlds, at most 30.4 kbit/s per client; GCC server with Clang clients matches exactly. Server tick max 5.35 ms (p99.9 1.95 ms) on the shared laptop; P520 166 fps at 1080p. No hosted CI, no Windows. See 8.7. |
 | M7 Open world and Capstone B | `Code-complete (unverified)` — M7-01..M7-11 implemented and exercised locally; Capstone B streaming, population and save gates met in the headless capture, GPU/frame/memory gates are not measured | 467/467 CPU tests pass GCC Debug and Release; 357/357 headless; 54 M7 cases. A 4 × 4 km streamed capture holds 240 pedestrians / 120 vehicles with 0 missing-geometry frames; a 600 s drive soak has 0 frames over 25 ms of CPU time and a flat memory slope. Full-world save/reload reproduces scene, environment, population, mission, vehicle and origin state. No hosted CI or reference GPU. A 2-hour drive soak passes headless with flat memory. See 8.8. |
-| M8 Ship quality | `Code-complete (unverified)` — M8-01..M8-07 implemented; the exit gates are **not** met | 492/492 CPU tests pass GCC Debug, of which 25 are M8's; 6/6 `m8_` ctest targets pass. A 182.5 MB Linux TGZ builds with LTO and runs relocated (packaged `geserver` served 1,600 ticks at 64 Hz, p99 0.45 ms); `check_package.py` builds and plays the tutorial against the relocated SDK; 30 licence notices verified; 9 security findings fixed and pinned. No Windows package, no clean-machine run, no newcomer review, no CI. See 8.9. |
+| M8 Ship quality | `Code-complete (unverified)` — M8-01..M8-06 and the Lua half of M8-07 implemented and verified locally; Vulkan `Deferred` by decision; the exit gates are **not** met | 492/492 CPU (25 M8), 31/31 network and 20/20 real-GL cases pass GCC Debug/Release/LTO, Clang Release and Clang ASan+UBSan+LSan; headless 381/381. The stripped 108 MB Linux TGZ ran in a clean Arch root with no host libraries: a full encrypted match with 4 clients (0 prediction errors), replay, strict open-world capture, crash report, and the graphical client on the root's own Mesa. Crashes symbolicate by build ID through a debuginfod symbol server. Presets measured on two low-end GPUs. PGO built and measured (1–2% faster on matches, 1.55× slower on the open-world capture, so off by default). 20 defects fixed with tests, 9 of them security findings. No Windows package, no high-end or Steam Deck measurement, no newcomer review, no CI. See 8.9. |
 
 Carried forward from the September plan as already `Verified` by the November review (re-run under ASan/UBSan with g++ 16.2): public headers compile in isolation; GL wrappers are move-only with exactly-once destruction; advanced rendering is excluded from the default build; `.gitignore` and MIT `LICENSE` are present. Everything else from that plan is reopened under M0/M1.
 
@@ -384,10 +386,22 @@ What is still not proven: no CI run URL exists yet (the workflow has never execu
 
 ### 8.3 M2 progress
 
-Done: C++20 (`D-01`); dead rendering stubs and empty shaders deleted (`D-05`); `GAMEENGINE_HEADLESS=ON` build with a symbol check (`D-10`); core/platform/render layer separation in the engine target, with core depending on neither GLFW nor GL; transforms v2 with quaternion rotation, cached world matrices with dirty propagation, and double-precision world position (`D-13`).
+Re-audited against the tree on 2026-11-15. M2 was never finished: later milestones were built on the old core.
 
-Not started: CPM pinning (`D-08`), module-per-target split with the include-graph CI check, memory allocators, job system, ECS v2, logger sinks, cvars, VFS, Catch2 and the benchmark suite. The M2 exit gates are all unmet.
+| ID | State | What the tree has |
+| --- | --- | --- |
+| M2-01 | Done | C++20 (`D-01`); 15 CPM packages pinned to tags or commits (`D-08`); dead stubs and empty shaders deleted (`D-05`). |
+| M2-02 | Partial | `GAMEENGINE_HEADLESS` build with a symbol check (`D-10`), and core depends on neither GLFW nor GL. The engine is still one CMake target; there is no include-graph check. |
+| M2-03 | Not started | No tagged allocators, budgets or leak report. |
+| M2-04 | Partial | `core/job_system.h`: a mutex-and-condition-variable pool with `parallelFor` and a task queue. No work stealing, task graphs or main-thread queue, and no TSan job. |
+| M2-05 | Not started | The ECS is still v1: fixed `kMaxEntities = 16384`, no `view<A,B>`, command buffers or scheduler. |
+| M2-06 | Done | Quaternion rotation, cached world matrices with dirty propagation, double-precision world position (`D-13`). |
+| M2-07 | Partial | A mutex-guarded `Logger` with one replaceable sink; the crash handler arrived in M8-02. No assert levels and no Tracy zones. |
+| M2-08 | Not started | No cvars, console or config-file layer (Capstone A has its own settings file). |
+| M2-09 | Not started | No virtual file system. Pak archives and versioned cooked formats exist (M4), but file access does not go through mount points, and there is no reflection registry. |
+| M2-10 | Not started | Tests still use the in-tree `testing_framework.h`, not Catch2. No benchmark suite or regression job. |
 
+Exit gates: only "headless build links with no GL, GLFW or audio symbols" is met (checked by a test). The 1,000,000-entity iteration gate cannot even be attempted with a 16,384-entity ECS. The other gates are unmet.
 
 ### 8.4 M3 evidence
 
@@ -825,53 +839,104 @@ Work packages:
 
 ### 8.9 M8 evidence (M8-01 … M8-07, 2026-11-14)
 
-Branch: `m8-ship-quality`.
+Branch: `m8-ship-quality`. Raw outputs: `docs/evidence/m8/` (index in its README). Machine: the same laptop as M6/M7 (i7-8665U, Intel UHD 620 and Quadro P520 by PRIME offload, Arch Linux, glibc 2.44, GCC 16.2.1, Clang 23.1.3).
 
-**Work packages.**
+**Status: `Code-complete (unverified)`.** M8-01 … M8-06 and the Lua half of M8-07 are implemented and verified on this machine, including in a clean Linux root filesystem. The Vulkan half of M8-07 is `Deferred` (decided 2026-11-14; see below). The exit gates are not met: nothing has run on Windows or in hosted CI, no newcomer has taken the tutorial, and Capstone B has no playable client to package.
 
-- **M8-01 (packaging):** `cmake/Shipping.cmake` adds opt-in `GAMEENGINE_ENABLE_LTO` (checked with `check_ipo_supported`), `GAMEENGINE_PGO=OFF|GENERATE|USE` for GCC and Clang, and `GAMEENGINE_STATIC_CXX_RUNTIME`. Shipping flags refuse to combine with sanitizers or fuzzers and require a Release build. `cmake/Packaging.cmake` produces a CPack TGZ with binaries, cooked content, mods, per-library licence files, `THIRD_PARTY_NOTICES.md` and the API reference. `docs/SDK_POLICY.md` states the semantic-versioning and ABI policy; `docs/SHIPPING.md` documents the build, symbol and support procedure.
-- **M8-02 (crash reporting):** `diagnostics/crash_handler.h` writes an async-signal-safe `*.gecrash` report (raw addresses plus a module map with each module's range, load bias and GNU build ID), into a private 0600 file, disabled under sanitizers. `scripts/symbol_store.py` publishes symbols by build ID and strips the binaries; `scripts/symbol_server.py` serves them over the debuginfod protocol; `scripts/gecrash.py` symbolicates through store, then server, then a local module with a matching build ID; `scripts/crash_intake.py` is the receiving side. `diagnostics/performance.h` is the opt-in telemetry channel.
-- **M8-03 (scalability):** `ui/shipping_settings.h` defines the quality presets. `docs/SHIPPING.md` tabulates them: `competitive`, `low`, `medium`, `high` and `deck` (1280×800, MSAA 1, SMAA, no SSAO/bloom/fog).
-- **M8-04 (accessibility and localization):** high-contrast and UI-scale settings, plus the localization pass, with rendered evidence in `docs/evidence/m8/accessibility/` (Spanish HUD at 1.5× scale with high contrast, and the Spanish settings menu). A before-fix capture is kept beside the after capture.
-- **M8-05 (documentation):** `docs/api/surface-0.4.txt` pins the public header surface (1,503 lines) and `scripts/api_surface.py` checks it, so an accidental API change fails a test. Doxygen builds `share/GameEngine/api/html/index.html` inside the package. `docs/FIRST_GAME.md` is the tutorial, with `examples/first_game` as the code it walks through.
-- **M8-06 (security):** `docs/SECURITY_REVIEW.md` reviews network ingress, runtime and cooker loaders, native and scripted mods, save writes, crash reporting and the release scripts, with nine findings fixed and each tied to a regression test or fuzzer. `docs/dependency-inventory.json` plus `scripts/audit_dependencies.py` verify all 30 bundled notices; `THIRD_PARTY_NOTICES.md` and `docs/licenses/` ship in the package.
-- **M8-07 (optional):** the Lua modding layer is implemented (`scripting/lua_sandbox.h`, `games/capstone_fps/server_mods.cpp`, `docs/MODDING.md`) with an observe-only server API. **The Vulkan backend was not written**; the RHI seam (D-03) keeps it possible, and it remains optional by the work package's own wording.
+| ID | Status | Implemented and verified | Still open |
+| --- | --- | --- | --- |
+| M8-01 | `Code-complete (unverified)` | `shipping` and `shipping-server` presets: LTO (checked at configure time), a static C++ runtime, bundled runtime libraries with a transitive `RPATH`, and GNU build IDs. Shipping flags refuse to combine with sanitizers or fuzzers and require a Release build. A stripped CPack TGZ (108 MB, 2,747 entries) whose symbols are published first, by build ID (`symbol_store.py`, 227 MB for 7 programs), and served over debuginfod (`symbol_server.py`; GDB fetched them from it). PGO pipeline `pgo_build.py` (GCC and Clang): see the PGO results below. SDK 0.4.0 with `core/version.h`, `sdkCompatible()` and `SDK_POLICY.md`, plus a recorded API surface (`docs/api/surface-0.4.txt`, 1,503 entries) that `m8_api_surface` checks. GCC and Clang builds produce the identical surface. | Windows ZIP: configured (CPack, vcpkg, `/Zi` PDBs) with a `windows-2022` CI job written, but never built. MSVC PGO not implemented. PGO slows the open-world capture (below), so it stays off by default. Release builds must be made on the oldest supported distribution (glibc floor 2.43 here). |
+| M8-02 | `Code-complete (unverified)` | An in-process crash handler in every Capstone program (`--crash-dir`, `--crash-test`). It writes an async-signal-safe `*.gecrash` file (mode 0600) holding the stack and every module's build ID, then re-raises the original signal so the OS dump still happens. `crash_report.py submit` (explicit only) sends it to `crash_intake.py`, which symbolicates it by build ID through the symbol server, inlined frames included. `m8_crash_reporting` runs that chain on a stripped `geserver` for a segfault, an abort and an uncaught exception. Telemetry is opt-in and local, with persisted consent; revoking consent deletes the local file. | Windows minidump path written, never compiled. A hosted intake (auth, TLS, retention, privacy notice) is deployment work. |
+| M8-03 | `Code-complete (unverified)` | Presets `competitive`, `low`, `medium`, `high` and `deck` (1280×800 handheld), measured on both GPUs here in a live bot match, with a screenshot each (table below). | Both GPUs here are low-end: no high-end machine and no Steam Deck has been measured. The reference machine is still unchosen. |
+| M8-04 | `Code-complete (unverified)` | Capstone A has persisted settings (`gefps.cfg`, strict and transactional) and a settings window in the pause menu. It covers language, interface scale, reduced flashes, high contrast, sensitivity, invert-Y, toggle crouch and walk, quality and telemetry consent, and every movement direction and action can be rebound (gamepad bindings kept, no key bound twice). The menus turn on Dear ImGui's keyboard and gamepad navigation. One team palette is used everywhere, tested distinct under protan, deutan and tritan simulation (ΔE > 90). Spanish is complete with accents: `m8_localization_coverage` checks that every translated string has a Spanish entry, and a unit case checks that each keeps the English printf conversions and is valid UTF-8. The HUD fits at 1.5× scale on narrow windows (before and after screenshots). | Capstone B has no UI. Menu navigation by keyboard or gamepad has no test and has not been tried with a gamepad. No screen reader support and no audio captions (there is no audio device backend; M5). The Spanish needs a native speaker's review. |
+| M8-05 | `Code-complete (unverified)` | Doxygen reference: 1,513 pages, 0 warnings, installed in the package. `ARCHITECTURE.md` now covers M3–M8. `FIRST_GAME.md` builds Coin Run, a windowed game, step by step. `m8_first_game_tutorial` plays it to the end on every build, and `check_package.py` builds and plays it against the relocated package. | The gate, a newcomer completing it unaided, has not happened. |
+| M8-06 | `Code-complete (unverified)` | `SECURITY_REVIEW.md` covers network ingress, runtime and cooker loaders, native and scripted mods, save writes, crash reporting and the release scripts. Nine findings are fixed, each pinned by a regression test or fuzzer (below). Licence audit: 30 notices verified by hash in the source tree (`m8_crash_pipeline` runs it). `audit_dependencies.py --package` maps all 9 bundled shared libraries to installed notices and records each one's host package. Fuzzing on the final code: see below. | No independent or cryptographic review. A multi-address ENet flood still reaches peer allocation (ENet has no stateless cookie). Not every source importer is fuzzed. Not every M7 save field is semantically validated. No directory fsync for power loss. No CVE scan of the bundled system libraries. Native modules run arbitrary code by design. |
+| M8-07 | Lua `Code-complete (unverified)`; Vulkan `Deferred` | Lua 5.4.7 (CPM, compiled as C++, kept private) behind `scripting/lua_sandbox.h`: no I/O, OS, debug, coroutine or bytecode access, plus instruction, wall-clock and memory budgets that `pcall` cannot swallow. `geserver --mod` loads mods with an observe-only API; there is a sample `announcer.lua` and a `MODDING.md` guide. Tests: 13 sandbox cases, `m8_server_mods` (a hostile mod is cut off and disabled; the worst server tick was 1.06 ms), and `fuzz_lua_sandbox`. | Vulkan was not written. A backend behind this RHI must first emulate its loose-uniform, immediate command-list model, and every renderer shader must be converted to Vulkan GLSL with explicit set/binding layouts, before the renderer could run on it. That is weeks of work for no Capstone gate, so it was deferred by decision on 2026-11-14. The RHI seam (D-03) keeps it possible. |
 
-**Verification (this session, Linux x86-64).**
+**Quality presets, measured** (`scripts/benchmark_presets.py`; `gefps --benchmark` for 20 s after a 5 s warm-up in a live bot match, scene at 1920×1080, `deck` at 1280×800; mean fps / 1% low):
 
-| Check | Result |
+| GPU | competitive | low | medium | high | deck |
+| --- | --- | --- | --- | --- | --- |
+| Intel UHD 620 (Mesa 26.2) | 84.9 / 68.1 | 78.7 / 65.2 | 39.9 / 32.5 | 33.3 / 26.8 | 127.0 / 101.9 |
+| Quadro P520 (NVIDIA) | 160.5 / 142.9 | 148.0 / 131.6 | 96.7 / 80.4 | 88.4 / 75.0 | 196.9 / 178.2 |
+
+On these two low-end GPUs, `competitive`, `low` and `deck` hold 60 fps at their resolutions, and `medium`/`high` hold it only on the P520. That is a low-end data point, not the "low-end and high-end" validation the work package asks for.
+
+**PGO, measured** (`scripts/pgo_build.py`, GCC 16.2, LTO + PGO against LTO only, CPU time, best of 7, on inputs the profile was not trained on): two Capstone A match replays ran 1.9% and 1.2% faster, with identical final hashes. **The open-world capture ran 1.55× slower** (0.646×), and 1.9× slower before `-fprofile-partial-training`. The cause is not yet known. PGO therefore stays off in the shipping presets; the pipeline, its determinism check and its build test (`m8_optimization_pipeline`) are what M8 delivers.
+
+**Fuzzing on the final code.** `scripts/run_fuzz_campaign.py` ran all 16 libFuzzer targets for 600 s each (the M4 gate budget), under ASan + UBSan + LSan: 270.1 million executions and 0 findings (`docs/evidence/m8/fuzz/campaign.md`). The runner now includes M8's two targets: `fuzz_shipping_loaders` (Detour tiles and save files, 11.8 million executions) and `fuzz_lua_sandbox` (633,042 executions of arbitrary mod source). The M6 protocol gate, `run_protocol_fuzz.py --cpu-seconds 3600 --jobs 4`, measured 3,615 CPU-seconds and 487,225 executions with 0 findings (`protocol-1cpu-hour.json`).
+
+**Verification matrix (final code).**
+
+Every tree was rebuilt from the final sources and its whole CTest suite run (logs not committed; the counts are from the suites' own summaries). The one failure, `m8_optimization_pipeline` on both Clang trees, is defect 19 below; it was fixed and rerun on GCC, Clang and ASan.
+
+| Configuration | Result |
 | --- | --- |
-| `engine_tests` (GCC 16.2 Debug, `-Werror`) | 492/492 CPU, 0 failing |
-| M8 unit cases inside that suite | 25 across M8-01/02/03/04/06/07 |
-| `ctest -R m8_` | 6/6 pass: crash reporting, API surface, tutorial autoplay, localization coverage, server mods, optimization pipeline |
-| `cmake --preset shipping` + build | configures and builds with LTO |
-| `cmake --build build/shipping --target package` | `GameEngine-0.4.0-Linux-x86_64.tar.gz`, 182.5 MB, 2,747 entries |
-| Package contents | 8 binaries, `capstone.gepak`, `announcer.lua`, 30 licence files, `THIRD_PARTY_NOTICES.md`, API HTML |
-| Package runs relocated | extracted to `/tmp`; `bin/geserver --bots` served 1,600 ticks at 64 Hz, p99 0.45 ms, clean shutdown; `libfreetype` and `libcrypto` resolve from the package's own `lib/` |
-| `scripts/check_package.py` | builds `examples/first_game` against the relocated SDK, runs it ("Collected 3 coins"), and runs `m7_capture` from the package |
-| `scripts/audit_dependencies.py` | 30 notices verified |
+| GCC 16.2 Release, windowed, `-Werror` | 16/16 CTest. Inside them: 492/492 CPU cases (25 of them M8's), 31/31 network, 20/20 real-GL, plus the API surface, tutorial autoplay, crash reporting, server mods, localization coverage, PGO pipeline and client smoke tests |
+| GCC 16.2 Debug | 17/17 CTest (adds the Blender round trip) |
+| GCC 16.2 Release, LTO `shipping` preset | 15/15 CTest |
+| Clang 23.1 Release | 15/15 CTest (`m8_optimization_pipeline` after the fix) |
+| Clang 23.1 ASan + UBSan + LSan | 14/14 CTest (`m8_optimization_pipeline` after the fix; the crash handler stands down under sanitizers by design) |
+| GCC 16.2 Release, headless | 10/10 CTest: 381/381 CPU, 31/31 network, the core-dump symbolication test and the source licence audit |
+| clang-tidy 23 / clang-format | clang-tidy 23: 0 findings over the 29 C++ sources M8 added or changed, after fixing two in M7's `m7_capture` (defect 20). clang-format: every C++ file M8 added or changed is clean, except `tools/m7_capture/main.cpp`, which M7 committed unformatted. |
 
-**Defects found and fixed while verifying M8.** From `docs/SECURITY_REVIEW.md`, with the regression that pins each:
+`m7_capture_rejects_bad_duration` (defect 20) was added after this run. It and `m7_capture_smoke` pass in all six trees.
 
-1. **M8-S01 (data loss):** `writeSaveFile` fell back to copy-overwrite when rename failed and reused one error code for two operations, so a failed copy followed by a successful cleanup reported success and could lose the old save. Now an exclusive temporary in the same directory, checked writes and flush, and an OS atomic replace.
-2. **M8-S02 (crash):** `NavMesh::addTile` passed any non-empty bytes to Detour 1.6, which reads the tile without checking lengths. Header, section lengths, counts, coordinates, indices and BV tree are now validated first, and a bad tile cannot evict the previous one.
-3. **M8-S03 (resource use):** `readSaveFile` and localization parsing read whole inputs before applying limits. Saves now stop at 16 MiB; localization at 1 MiB, 16 KiB per line, bounded tables, applied transactionally.
-4. **M8-S04 (denial of service):** ENet allocated a peer for every CONNECT datagram before any authentication, so one source could take all 32 slots. Connection requests are now rate-limited per source address and globally in ENet's `intercept` hook, before a peer exists, with `duplicatePeers` capping peers per address.
-5. **M8-S05 (denial of service):** Lua 5.4 runs `__gc` finalizers with debug hooks disabled, so a finalizer loop escaped the instruction budget and hung the host. `setmetatable` now refuses metatables with `__gc`.
-6. **M8-S06 (denial of service):** C-library loops outside the budget — `string.rep("", 1e15)` looped 10^15 times, `table.move` iterated any range, `table.insert`/`remove` shifted over a `__len`-inflated length. All three are now bounded.
-7. **M8-S07 (denial of service):** one VM instruction can make C do O(length) work on a big string, unseen by an instruction count. A wall-clock deadline every 100 instructions, a 256 KiB single-allocation cap, and byte accounting now bound it.
-8. **M8-S08 (licence):** four libraries bundled into Linux packages (Brotli, bzip2, libpng, zlib) had no notice. Notices added; `audit_dependencies.py --package` now fails on any bundled library without one.
-9. **M8-S09 (release blocker):** the `shipping` preset could not configure at all (`install(RUNTIME_DEPENDENCY_SET)` argument order), so no package with bundled libraries had ever been built. Fixed; the package above is built from it.
-10. **The tutorial test was a flake on a throttled window.** `m8_first_game_tutorial` runs 3000 fixed steps, and the example left vsync on. On a compositor that throttles the window (this machine gave a 630×674 framebuffer instead of 1280×720) the run exceeded its 120 s timeout, having passed in 7 s earlier. Autoplay runs now disable vsync, which is the same rule the editor's script runs already used. It passes in 7 s again.
+**Clean-machine runs (Linux).** The stripped TGZ, extracted to a different path, was run inside a minimal Arch Linux root filesystem under `bwrap`, with no host libraries. The root is `archlinux-bootstrap` 2026-11-01, checksum verified, with glibc 2.44.
 
-**Exit gates: not met.** The gate is four claims and only part of one is satisfied:
+- **Pristine root.** Every non-system library resolved from the package (FreeType, libcrypto, libpng, zlib, bzip2, Brotli, zstd). Only libc, libm, libgcc_s and the loader came from the OS. `geserver`, with bots and the sample mod, played a full match against 4 real encrypted `geclients`: 0 prediction errors, and every world matched. `gedemo` replayed the recording (2,048 frames), `m7_capture --strict` passed, and `--crash-test` wrote its report.
+- **Root plus GPU and display libraries only.** With Mesa 26.2.7, GLVND, and the Wayland and X11 client libraries added, the packaged `gefps` connected to a server in the sandbox and rendered Capstone A through the host compositor, using the root's own Mesa.
 
-- **"Both capstones install and run from a packaged build on a clean Linux and a clean Windows machine."** Linux is partly demonstrated: the package extracts, runs relocated, and the tutorial builds against the relocated SDK. It is *not* a clean machine — this is the build host — and the graphical capstones were not launched from the package (the headless server and capture were). **Windows has no package, no build and no CI job.** The Windows code paths in the crash handler are written but have never been compiled.
-- **"A newcomer completes the tutorial unaided."** Not done. `docs/FIRST_GAME.md` says so itself. The tutorial is built and played to completion by a test on every change, which proves it runs, not that a person can follow it.
-- **"All earlier milestone gates still pass in CI."** No CI run exists for any milestone, so this cannot be claimed. Locally, M0–M7's suites still pass on this branch.
-- **"No open defect rated crash or data loss."** The nine findings above are fixed and pinned by tests. The review lists what it did *not* close: a multi-address ENet flood still reaches peer allocation (ENet has no stateless cookie), no independent cryptographic review, source importers not all fuzzed, semantic validation of every M7 save field, directory fsync for power loss, and native modules running arbitrary code by design.
+**Defects found and fixed while verifying M8.** Each is pinned by the test named:
+
+1. **M8-S01 (data loss):** when rename failed, `writeSaveFile` fell back to copy-overwrite, and it reused one error code for two operations. A failed copy followed by a successful cleanup therefore reported success and could lose the old save. It now writes an exclusive temporary file in the same directory, checks every write and the flush, and finishes with an atomic replace (`m8_shipping_tests`).
+2. **M8-S02 (crash):** `NavMesh::addTile` passed unchecked bytes to Detour 1.6, which reads tiles without checking lengths. Tiles are now validated first, and a bad tile cannot evict the previous one (`m7_navigation_tests`, `fuzz_shipping_loaders`).
+3. **M8-S03 (resource use):** saves and localization files were read whole before any limit applied. Saves now stop at 16 MiB. Localization stops at 1 MiB, with 16 KiB per line and bounded tables, applied transactionally (`m8_shipping_tests`, `m5_ui_tests`).
+4. **M8-S04 (denial of service):** ENet allocated a peer for every CONNECT before authentication, so one address could take all 32 slots. Connection requests are now rate-limited per address and globally in ENet's `intercept` hook, before a peer exists, with at most 16 peers per address. The test shows the lockout with the limits off and none with them on (`m6_network_tests`).
+5. **M8-S05 (denial of service):** Lua 5.4 runs `__gc` finalizers with hooks off, so a looping finalizer hung the host. `setmetatable` now refuses `__gc`; the regression test hung before the fix (`m8_lua_tests`).
+6. **M8-S06 (denial of service):** three C-library loops ran outside the Lua budget: `string.rep("", 1e15)`, `table.move` over any range, and `table.insert`/`remove` over a `__len`-inflated length. All three are now bounded. `fuzz_lua_sandbox` found them (`m8_lua_tests`).
+7. **M8-S07 (denial of service):** one Lua instruction could make C do O(length) work on a big string, unseen by an instruction count. The fix adds a wall-clock deadline checked every 100 instructions and a 256 KiB single-allocation cap, and charges allocations to the budget. Found by the fuzzer (`m8_lua_tests`).
+8. **M8-S08 (licence):** four libraries bundled into Linux packages (Brotli, bzip2, libpng, zlib) had no notice, and `audit_dependencies.py --package` now fails on any bundled library without one. Later, Lua had no notice when it was first added as a dependency. The source audit caught it (`m8_crash_pipeline`).
+9. **M8-S09 (release blocker):** the `shipping` preset could not configure (`install(RUNTIME_DEPENDENCY_SET)` argument order), so no package with bundled libraries had ever been built. The package above is built from it.
+10. **Packaged programs needed OpenGL libraries to start, `geserver` included.** `libengine` linked `OpenGL::GL` although it calls GL only through glad, so on the clean root every packaged program failed to load (`libGLX.so.0` missing). The link is gone, and OpenGL is no longer a consumer dependency. Found by the clean-machine run.
+11. **Bundled libraries' own dependencies were missing, or came from the system.** The executables used `DT_RUNPATH`, which does not apply to a library's dependencies. On the clean root `libpng16` (needed by FreeType) was "not found", and zlib, bzip2, Brotli and zstd resolved to the OS copies. Shipping executables now link with a transitive `RPATH`. Found by the clean-machine run.
+12. **The package shipped unstripped programs (182.5 MB) with full debug information.** CPack now strips the staged copy, after `symbol_store.py` has published the symbols: 108 MB. Crash symbolication from the stripped package is covered by `m8_crash_reporting`.
+13. **The PGO `USE` build failed** on any object the training produced no profile for (`-Werror=missing-profile`). Missing profiles are now allowed, and stale ones are still errors. `m8_optimization_pipeline` builds an untrained file under `-Werror` and failed before the fix.
+14. **`pgo_build.py` merged results for recordings with the same file name**, so the first PGO report measured one of its two demos. Results are now keyed by position and directory.
+15. **The tutorial test flaked on a throttled window.** The example left vsync on, and a compositor that throttled the window pushed the run past its 120 s timeout. Autoplay runs now disable vsync (`m8_first_game_tutorial`).
+16. **The Capstone HUD overlapped itself at 1.5× scale** on a narrow window, although its comment claimed it fit. Then **the kill feed covered the score panel.** The HUD now uses a width-bounded layout with text fitting, and the kill feed sits beside the score only when it fits there. Before and after screenshots are in `docs/evidence/m8/accessibility/`.
+17. **M7 code broke every Clang build:** `tools/m7_capture/main.cpp:174` (`-Wdouble-promotion`). M7 had only been built with GCC, so its Clang and ASan builds had never compiled. Once they did, the M7 capture gate turned out to be RSS-based, which is meaningless under a sanitizer's allocator (it fails with the quarantine off too). Sanitizer builds therefore run the capture without `--strict`.
+18. **Clang put DWARF line 0 on the crash test's abort frame,** because two identical `abort()` calls were merged. The abort test now has its own frame (`m8_crash_reporting`).
+19. **Clang PGO `USE` builds failed on every program the training did not run.** Clang keys profiles by function name, so an untrained program's `main()` found the trained programs' `main()` record with another hash and was reported as out of date, and `-Werror=profile-instr-out-of-date` made that fatal. Only GCC had run the pipeline until the final matrix ran `m8_optimization_pipeline` on Clang, where it failed. Clang now warns instead. The test now also feeds both compilers a genuinely stale profile: GCC refuses it, and Clang builds with the warning (`m8_optimization_pipeline`).
+20. **`m7_capture` read durations with `atof`,** so a mistyped `--seconds ten` became a 0 s capture. That recorded nothing and exited 0 unless `--strict` was given. Durations are now parsed strictly and a bad one is refused before anything runs (`m7_capture_rejects_bad_duration`, which failed before the fix). clang-tidy found it.
+
+**Exit gates: not met.**
+
+- **"Both capstones install and run from a packaged build on a clean Linux and a clean Windows machine."** On Linux, Capstone A (server, clients, replay and the graphical client) and the M7 capture installed and ran from the stripped package on a clean root. Capstone B has no playable client, though, so "both capstones" cannot be shown. The clean root is also a current distribution: the package needs glibc ≥ 2.43, so older distributions need a build from an older host. **On Windows, no package has been built.**
+- **"A newcomer completes the tutorial unaided."** Not done. The tutorial is machine-verified on every build and from the package. That proves the code works, not that the prose can be followed.
+- **"All earlier milestone gates still pass in CI."** No hosted CI run exists for any milestone. Locally, every suite passes on this branch (matrix above), and the M6 24-hour soak is still running.
+- **"No open defect rated crash or data loss."** None of the twenty defects above is open. There is no tracker that could prove the general claim, and `SECURITY_REVIEW.md` lists what this pass did not close.
 
 Under section 2, M8 is `Code-complete (unverified)`.
+
+### 8.10 Audit of M1–M8 (2026-11-15)
+
+Question asked: were M1–M8 done accurately and completely? Checked by rebuilding six configurations of the final tree and running every suite (8.9 matrix: 492 CPU, 31 network, 20 real-GL cases, all passing), and by comparing each milestone's work packages and gates with the tree.
+
+**No milestone is `Verified`, and one is not code-complete.** Accurate: yes, as far as local tests can show. Every recorded test passes on the final code. Complete: no.
+
+| Milestone | Work packages | Exit gates | What stops it being complete |
+| --- | --- | --- | --- |
+| M1 | All done | 5 of 7 locally | No Windows build and no CI URL. Gate 5 has regressed: 36 files added in M5–M7 fail the CI format check. |
+| M2 | 2 done, 3 partial, 5 not started | 1 of 6 | See 8.3. This is the real gap: ECS v2, memory, VFS, cvars and benchmarks were skipped. |
+| M3 | All done | Not met | No reference-machine frame-rate measurement, no CI. |
+| M4 | All done | All 4 locally | No CI URL. |
+| M5 | All done as systems | Not met | No Capstone 0 level, no audio device backend, `GameUI` does not draw, no cooked animation loader. |
+| M6 | All done | Partly | The 240 fps and server-tick gates are not met on this laptop. The 24-hour soak was at 16.4 h and healthy when this was written. No Windows. |
+| M7 | All done as systems | Partly | Headless capture gates pass. No authored 4 × 4 km content, no playable Capstone B client, no GPU, VRAM or 1080p measurements. |
+| M8 | All done except Vulkan (`Deferred`) | Not met | See 8.9: no Windows package, newcomer review, CI, or Capstone B to package. |
+
+Three things recur: nothing has ever been built on Windows, hosted CI has never run, and no reference machine has been chosen. Section 10 lists the actions.
 
 ---
 
@@ -890,23 +955,25 @@ Under section 2, M8 is `Code-complete (unverified)`.
 
 ## 10. Next actions
 
-1. M0-05: push and get the first green CI run URL; until then every milestone is `Code-complete (unverified)` under section 2. This now blocks M8's "all earlier gates still pass in CI" gate as well.
+0. M2: decide whether to finish it. M2-03, M2-05, M2-08, M2-09 and M2-10 are not started (8.3), and the ECS is still capped at 16,384 entities. Either schedule them or record them as `Deferred` with reasons.
+1. M0-05: push and get the first green CI run URL; until then every milestone is `Code-complete (unverified)` under section 2. This now blocks M8's "all earlier gates still pass in CI" gate as well. The first run will fail CI's `clang-format` job as the tree stands: 36 of the 323 checked files, all added in M5–M7 commits, are not formatted (none of M8's new files is among them). Run `clang-format -i` on those files and rebuild before the first push.
 2. M8: build a Windows package. There is no Windows build, package or CI job, and the crash handler's Windows path has never been compiled. This is the largest single gap in M8 and it gates the exit criterion outright.
-3. M8: run the packaged build on a genuinely clean Linux machine (a container or VM with no build toolchain), launch `gefps` and `gedemo` from the package, and record it. The current evidence is a relocated extract on the build host, and only the headless binaries were run.
+3. M8: build the release package on the oldest Linux distribution you intend to support (this host's package needs glibc ≥ 2.43), and repeat the clean-root run from `docs/evidence/m8/clean-linux/` on it. The clean-root run itself is done (8.9). Capstone B joins it once it has a playable client.
 4. M8: have someone who did not write `docs/FIRST_GAME.md` follow it unaided and record where they got stuck. The tutorial is built and played by a test; that is not the same claim.
-5. M8-03: measure the `deck` and `low` presets on real low-end and high-end hardware. The presets exist and are tabulated, but "validated on a low-end and a high-end machine" has not happened, and `deck` was not measured on a Steam Deck.
-6. M8-07: the Vulkan backend is the one optional item not written. Decide whether to build it or drop it from scope; the RHI seam is ready either way.
-7. M5 exit gate: author the Capstone 0 shooting range. The systems exist; what is missing is a level, three moving targets, a HUD document and a pause/settings menu wired to `GameMode`. This is content and glue, not new engine code.
-8. M5: write the miniaudio `AudioBackend` implementation so audio plays through a real device. The mixer is tested; the device is not.
-9. M5: add a real-GL test for the GPU particle path, and pick the reference machine so the 30-minute soak and the frame-time gate can be measured.
-10. M4: once CI runs, record the run URLs for the new `blender` job and the nightly 600 s fuzz schedule. Both pass locally.
-
-11. M6: check the 24-hour soak report (`docs/evidence/m6-soak-24h.json`, rewritten every five minutes) when it finishes, and record the result in 8.7.
-12. Choose the reference machine (it also gates M3 and M5), then measure the Capstone A 240 fps gate there, and the server-tick gate on a host set up as a game server (performance governor, players on other machines): `run_network_match.py --server-cpus/--load-cpus` and `gefps --benchmark`.
-13. M6 on Windows: build `geserver`, `geclients` and `gefps` with MSVC (the `windows` job in `network.yml`), compile the Windows console path for the first time, and check cross-platform prediction with a Linux server and Windows clients.
-14. M5-04: add a cooked skeleton/clip format and a runtime loader, so games can play ozz animations, then move Capstone A's procedural rig onto `AnimationPlayer`.
-15. M5-07: make `GameUI` draw (`Rml::Initialise`, system interface, a cooked font, data models), then move the Capstone A HUD from Dear ImGui to RmlUi (ADR 0018).
-16. M7: record the `open-world-capture` CI URL in 8.8, then choose the reference machine and run the same capture on it with real VRAM sampling and a 1080p renderer attached. The headless 2-hour soak (`docs/evidence/m7-capture-2h/`) already passes with flat memory.
-17. M7: author the 4 × 4 km Capstone B city/countryside (terrain, cells, HLOD, lane graph and missions), cook it through `gecook`, and replace the procedural capture cells with that content.
-18. M7: wire `TextureStreamer`/`MeshLodStreamer` to `AssetSystem`'s async request queue, and `WorldMap`/`MissionSystem` to the game HUD. Wire `TerrainRenderer`, `EnvironmentRenderer` and `GpuDrivenRenderer` into the Capstone B renderer.
-19. M7 on Windows: build the capture runner and the headless world, and record the first MSVC compile of the Recast/Detour and vehicle paths.
+5. M8-03: run `scripts/benchmark_presets.py` on a high-end machine and on a Steam Deck. Both GPUs measured so far are low-end.
+6. M8-01: find out why PGO makes the open-world capture 1.55× slower while match replays get 1–2% faster (compare `perf` profiles of both builds and check what the training covered of the capture path). Until then PGO stays off in the shipping presets.
+7. M8-02: stand up a hosted crash intake (authenticating TLS proxy in front of `crash_intake.py` and `symbol_server.py`, a retention period, a privacy notice) before accepting reports from players.
+8. M8-07: Vulkan is `Deferred` by decision (2026-11-14). Revisit it if OpenGL driver support becomes a shipping risk; 8.9 records what a backend needs first.
+9. M5 exit gate: author the Capstone 0 shooting range. The systems exist; what is missing is a level, three moving targets, a HUD document and a pause/settings menu wired to `GameMode`. This is content and glue, not new engine code.
+10. M5: write the miniaudio `AudioBackend` implementation so audio plays through a real device. The mixer is tested; the device is not.
+11. M5: add a real-GL test for the GPU particle path, and pick the reference machine so the 30-minute soak and the frame-time gate can be measured.
+12. M4: once CI runs, record the run URLs for the new `blender` job and the nightly 600 s fuzz schedule. Both pass locally.
+13. M6: check the 24-hour soak report (`docs/evidence/m6-soak-24h.json`, rewritten every five minutes) when it finishes, around 10:35 on 2026-11-15, and record the result in 8.7. At 34,504 s (9.6 h) it was healthy: RSS drift −3,560 KiB against a 4,096 KiB limit.
+14. Choose the reference machine (it also gates M3 and M5), then measure the Capstone A 240 fps gate there, and the server-tick gate on a host set up as a game server (performance governor, players on other machines): `run_network_match.py --server-cpus/--load-cpus` and `gefps --benchmark`.
+15. M6 on Windows: build `geserver`, `geclients` and `gefps` with MSVC (the `windows` job in `network.yml`), compile the Windows console path for the first time, and check cross-platform prediction with a Linux server and Windows clients.
+16. M5-04: add a cooked skeleton/clip format and a runtime loader, so games can play ozz animations, then move Capstone A's procedural rig onto `AnimationPlayer`.
+17. M5-07: make `GameUI` draw (`Rml::Initialise`, system interface, a cooked font, data models), then move the Capstone A HUD from Dear ImGui to RmlUi (ADR 0018).
+18. M7: record the `open-world-capture` CI URL in 8.8, then choose the reference machine and run the same capture on it with real VRAM sampling and a 1080p renderer attached. The headless 2-hour soak (`docs/evidence/m7-capture-2h/`) already passes with flat memory.
+19. M7: author the 4 × 4 km Capstone B city/countryside (terrain, cells, HLOD, lane graph and missions), cook it through `gecook`, and replace the procedural capture cells with that content.
+20. M7: wire `TextureStreamer`/`MeshLodStreamer` to `AssetSystem`'s async request queue, and `WorldMap`/`MissionSystem` to the game HUD. Wire `TerrainRenderer`, `EnvironmentRenderer` and `GpuDrivenRenderer` into the Capstone B renderer.
+21. M7 on Windows: build the capture runner and the headless world, and record the first MSVC compile of the Recast/Detour and vehicle paths.

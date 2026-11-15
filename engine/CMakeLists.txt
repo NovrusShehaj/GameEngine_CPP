@@ -24,6 +24,7 @@ set(GE_CORE_SOURCES
     src/core/asset_path.cpp
     src/core/clock.cpp
     src/core/job_system.cpp
+    src/core/memory.cpp
     src/core/json.cpp
 )
 
@@ -54,6 +55,7 @@ set(GE_WORLD_SOURCES
 
 set(GE_ECS_SOURCES
     src/ecs/ecs_manager.cpp
+    src/ecs/scheduler.cpp
 )
 
 set(GE_ASSETS_SOURCES
@@ -449,7 +451,12 @@ target_compile_features(engine PUBLIC cxx_std_20)
 gameengine_set_warnings(engine)
 
 if(NOT GAMEENGINE_HEADLESS)
-    target_link_libraries(engine PUBLIC OpenGL::GL ${CMAKE_DL_LIBS})
+    # No OpenGL link (M8-01): every GL function is loaded through glad from
+    # GLFW's proc-address hook, and GLFW opens libGL/libEGL at run time, so
+    # libengine references no GL symbol. Linking OpenGL::GL only added NEEDED
+    # entries that stopped even the dedicated server starting on a machine
+    # without GL libraries (found by the clean-machine package test).
+    target_link_libraries(engine PUBLIC ${CMAKE_DL_LIBS})
 
     # GLFW is an implementation detail of the window layer: core/window.h
     # forward-declares GLFWwindow, and only the platform sources include a GLFW

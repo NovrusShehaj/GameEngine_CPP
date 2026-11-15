@@ -23,7 +23,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -45,15 +47,28 @@ struct Options {
 
 void printUsage()
 {
-    std::fprintf(stdout,
-                 "Usage: m7_capture [options]\n"
-                 "  --mode fly|drive|both   Capture path (default both)\n"
-                 "  --seconds <s>           Recorded duration per path (default 3)\n"
-                 "  --warmup <s>            Warm-up before recording (default 1.5)\n"
-                 "  --output <dir>          Artifact directory (default captures/m7)\n"
-                 "  --strict                Exit 2 if any telemetry gate fails\n"
-                 "  --quiet                 Print only the final summary\n"
-                 "  --help                  Show this message\n");
+    std::fprintf(stdout, "Usage: m7_capture [options]\n"
+                         "  --mode fly|drive|both   Capture path (default both)\n"
+                         "  --seconds <s>           Recorded duration per path (default 3)\n"
+                         "  --warmup <s>            Warm-up before recording (default 1.5)\n"
+                         "  --output <dir>          Artifact directory (default captures/m7)\n"
+                         "  --strict                Exit 2 if any telemetry gate fails\n"
+                         "  --quiet                 Print only the final summary\n"
+                         "  --help                  Show this message\n");
+}
+
+// The whole argument must be a finite, non-negative number of seconds
+// (positive unless allowZero). atof turned a typo into 0 s silently.
+bool parseSeconds(const char* text, bool allowZero, double& out)
+{
+    char* end = nullptr;
+    const double value = std::strtod(text, &end);
+    const bool inRange = allowZero ? value >= 0.0 : value > 0.0;
+    if (end == text || *end != '\0' || !std::isfinite(value) || !inRange) {
+        return false;
+    }
+    out = value;
+    return true;
 }
 
 bool parseArgs(int argc, char** argv, Options& options)
@@ -67,9 +82,15 @@ bool parseArgs(int argc, char** argv, Options& options)
         if (std::strcmp(arg, "--mode") == 0 && i + 1 < argc) {
             options.mode = argv[++i];
         } else if (std::strcmp(arg, "--seconds") == 0 && i + 1 < argc) {
-            options.seconds = std::atof(argv[++i]);
+            if (!parseSeconds(argv[++i], false, options.seconds)) {
+                std::fprintf(stderr, "--seconds needs a positive number, got: %s\n", argv[i]);
+                return false;
+            }
         } else if (std::strcmp(arg, "--warmup") == 0 && i + 1 < argc) {
-            options.warmupSeconds = std::atof(argv[++i]);
+            if (!parseSeconds(argv[++i], true, options.warmupSeconds)) {
+                std::fprintf(stderr, "--warmup needs a number >= 0, got: %s\n", argv[i]);
+                return false;
+            }
         } else if (std::strcmp(arg, "--output") == 0 && i + 1 < argc) {
             options.output = argv[++i];
         } else if (std::strcmp(arg, "--strict") == 0) {
@@ -125,7 +146,7 @@ struct World {
         partition->setOnCellFailed([quiet](const ge::world::WorldCell& c) {
             if (!quiet) {
                 GE_LOG_WARN("capture cell " << c.coord.x << "," << c.coord.z
-                                             << " failed: " << c.error);
+                                            << " failed: " << c.error);
             }
         });
 
@@ -175,14 +196,13 @@ struct World {
         population.update(focus, dt);
         environment.update(dt);
         camera.setPosition(focus + glm::dvec3(0.0, 2.0, 0.0));
-        camera.setTarget(focus + glm::dvec3(0.0, 2.0, 0.0) +
-                         (glm::length(velocity) > 0.0 ? glm::normalize(velocity)
-                                                      : glm::dvec3(0.0, 0.0, -1.0)));
+        camera.setTarget(
+            focus + glm::dvec3(0.0, 2.0, 0.0) +
+            (glm::length(velocity) > 0.0 ? glm::normalize(velocity) : glm::dvec3(0.0, 0.0, -1.0)));
     }
 };
 
-ge::world::FrameTelemetry sample(World& world, const glm::dvec3& focus, double frameMs,
-                                 bool quiet)
+ge::world::FrameTelemetry sample(World& world, const glm::dvec3& focus, double frameMs, bool quiet)
 {
     (void)quiet;
     ge::world::FrameTelemetry frame;
@@ -201,14 +221,15 @@ ge::world::FrameTelemetry sample(World& world, const glm::dvec3& focus, double f
     lod.maxLod = 4;
     lod.maxScreenErrorPixels = 3.0f;
     const glm::mat4 viewProj = world.camera.viewProjectionMatrix();
-    const std::vector<ge::world::TerrainPatch> patches = ge::world::selectTerrainLodPatches(
-        world.terrain, lod, focus, viewProj, 1080);
-    frame.visibleObjects = static_cast<std::uint32_t>(patches.size()) + frame.pedestrians +
-                           frame.vehicles;
+    const std::vector<ge::world::TerrainPatch> patches =
+        ge::world::selectTerrainLodPatches(world.terrain, lod, focus, viewProj, 1080);
+    frame.visibleObjects =
+        static_cast<std::uint32_t>(patches.size()) + frame.pedestrians + frame.vehicles;
     const ge::world::CellCoord focusCell =
         ge::world::cellFromWorld(focus, world.partitionConfig.cellSize);
     const ge::world::WorldCell* cell = world.partition->findCell(focusCell);
-    frame.missingGeometry = (cell == nullptr || cell->state != ge::world::CellState::Loaded) ? 1 : 0;
+    frame.missingGeometry =
+        (cell == nullptr || cell->state != ge::world::CellState::Loaded) ? 1 : 0;
     return frame;
 }
 
@@ -241,17 +262,15 @@ ge::world::CaptureResult runCapture(World& world, const ge::world::CapturePath& 
     }
 
     ge::world::CaptureHarness harness(strictBudget());
-    return harness.run(
-        path, options.seconds, warmupDelta,
-        [&world](const glm::dvec3& focus, const glm::dvec3& velocity, float dt) {
-            const auto start = std::chrono::steady_clock::now();
-            world.step(focus, velocity, dt);
-            const double elapsedMs =
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
-                                                          start)
-                    .count();
-            return sample(world, focus, elapsedMs, false);
-        });
+    return harness.run(path, options.seconds, warmupDelta,
+                       [&world](const glm::dvec3& focus, const glm::dvec3& velocity, float dt) {
+                           const auto start = std::chrono::steady_clock::now();
+                           world.step(focus, velocity, dt);
+                           const double elapsedMs = std::chrono::duration<double, std::milli>(
+                                                        std::chrono::steady_clock::now() - start)
+                                                        .count();
+                           return sample(world, focus, elapsedMs, false);
+                       });
 }
 
 } // namespace
@@ -284,8 +303,7 @@ int main(int argc, char** argv)
     }
     if (both || options.mode == "drive") {
         results.push_back(runCapture(
-            world, ge::world::makeDriveThroughPath(glm::dvec3(0.0), 4000.0f, 55.5556f),
-            options));
+            world, ge::world::makeDriveThroughPath(glm::dvec3(0.0), 4000.0f, 55.5556f), options));
     }
 
     bool failed = false;
@@ -296,19 +314,17 @@ int main(int argc, char** argv)
             failed = true;
         }
         if (!options.quiet) {
-            std::printf("[%s] frames=%llu max=%.3fms p95=%.3fms ram=%llu MiB vram=%llu MiB "
-                        "peds=%u..%u cars=%u..%u missing=%llu passed=%s\n",
-                        result.pathName.c_str(),
-                        static_cast<unsigned long long>(result.summary.frames),
-                        result.summary.maxFrameMs, result.summary.p95FrameMs,
-                        static_cast<unsigned long long>(result.summary.peakRamBytes /
-                                                        (1024ull * 1024ull)),
-                        static_cast<unsigned long long>(result.summary.peakVramBytes /
-                                                        (1024ull * 1024ull)),
-                        result.summary.minPedestrians, result.summary.maxPedestrians,
-                        result.summary.minVehicles, result.summary.maxVehicles,
-                        static_cast<unsigned long long>(result.summary.missingGeometryFrames),
-                        result.summary.passed ? "yes" : "no");
+            std::printf(
+                "[%s] frames=%llu max=%.3fms p95=%.3fms ram=%llu MiB vram=%llu MiB "
+                "peds=%u..%u cars=%u..%u missing=%llu passed=%s\n",
+                result.pathName.c_str(), static_cast<unsigned long long>(result.summary.frames),
+                result.summary.maxFrameMs, result.summary.p95FrameMs,
+                static_cast<unsigned long long>(result.summary.peakRamBytes / (1024ull * 1024ull)),
+                static_cast<unsigned long long>(result.summary.peakVramBytes / (1024ull * 1024ull)),
+                result.summary.minPedestrians, result.summary.maxPedestrians,
+                result.summary.minVehicles, result.summary.maxVehicles,
+                static_cast<unsigned long long>(result.summary.missingGeometryFrames),
+                result.summary.passed ? "yes" : "no");
         }
         for (const std::string& failure : result.summary.failures) {
             std::fprintf(stderr, "[%s] %s\n", result.pathName.c_str(), failure.c_str());

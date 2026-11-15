@@ -40,7 +40,10 @@ third-party code (`glad`, `stb_image_write`, `MikkTSpace`, `meshoptimizer`,
 private object libraries into `libengine.a` and never appears in public headers.
 The installed `GameEngineConfig.cmake` finds the system libraries the static
 library still links against: OpenSSL 3 (`libcrypto`, for the M6 network
-handshake and records), OpenGL, GLFW, glm, and FreeType (RmlUi's font engine).
+handshake and records), GLFW, glm, and FreeType (RmlUi's font engine). OpenGL
+is not linked: GLFW opens the driver at run time and glad loads every GL
+function from it, so a program built on the SDK starts on a machine without GL
+libraries (the dedicated server needs none).
 ENet 1.3.18 (M6 transport) is compiled into `libengine.a` like the other
 private third-party code; no ENet header is installed.
 

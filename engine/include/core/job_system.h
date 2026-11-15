@@ -54,6 +54,13 @@ public:
         return m_inFlightTasks.load(std::memory_order_acquire);
     }
 
+    // Main-thread queue (M2-04): work that must run on the thread that owns
+    // the window and GL context. Any thread may enqueue; the owning thread
+    // calls runMainThreadTasks() once per frame. Tasks run in FIFO order;
+    // tasks enqueued while it runs wait for the next call. Returns how many ran.
+    void enqueueMain(std::function<void()> task);
+    std::size_t runMainThreadTasks();
+
 private:
     void workerLoop();
 
@@ -74,6 +81,47 @@ private:
 
     std::deque<std::function<void()>> m_taskQueue;
     std::atomic<std::size_t> m_inFlightTasks{0};
+
+    std::mutex m_mainMutex;
+    std::vector<std::function<void()>> m_mainQueue;
+};
+
+// A set of tasks with dependencies (M2-04). A task runs only after every task
+// it depends on has finished; tasks with no path between them may run at the
+// same time. Dependencies must name tasks added earlier, so a graph cannot
+// contain a cycle.
+//
+//   TaskGraph graph;
+//   const auto cull = graph.add([&] { ... });
+//   const auto anim = graph.add([&] { ... });
+//   graph.add([&] { ... }, {cull, anim}); // after both
+//   graph.run(&jobs);
+class TaskGraph
+{
+public:
+    using TaskId = std::size_t;
+
+    // Throws std::invalid_argument if a dependency is not an earlier task.
+    TaskId add(std::function<void()> task, std::vector<TaskId> dependencies = {});
+
+    // Runs every task and blocks until all have finished. The calling thread
+    // runs tasks too. With `jobs` null or without workers, tasks run here in
+    // the order they were added. If a task throws, tasks not yet started are
+    // skipped and the first exception is rethrown. A graph can be run again.
+    void run(JobSystem* jobs);
+
+    std::size_t size() const noexcept
+    {
+        return m_tasks.size();
+    }
+
+private:
+    struct Task {
+        std::function<void()> fn;
+        std::vector<TaskId> dependencies;
+        std::vector<TaskId> dependents;
+    };
+    std::vector<Task> m_tasks;
 };
 
 } // namespace ge

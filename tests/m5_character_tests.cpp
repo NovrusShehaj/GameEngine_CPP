@@ -582,8 +582,10 @@ TEST_CASE("m5-02 a walkable slope is climbed and a too-steep one is not")
         // (z=run,y=rise), 8 m wide.
         const float halfWidth = 4.0f;
         std::vector<glm::vec3> points = {
-            {-halfWidth, 0.0f, 0.0f}, {halfWidth, 0.0f, 0.0f},
-            {halfWidth, rise, run},   {-halfWidth, rise, run},
+            {-halfWidth, 0.0f, 0.0f},
+            {halfWidth, 0.0f, 0.0f},
+            {halfWidth, rise, run},
+            {-halfWidth, rise, run},
         };
         std::vector<std::uint32_t> indices = {0, 1, 2, 0, 2, 3};
         BodyDesc ramp;
@@ -607,7 +609,8 @@ TEST_CASE("m5-02 a walkable slope is climbed and a too-steep one is not")
         for (int i = 0; i < 300; ++i) {
             controller.update(moveInput(glm::vec3(0.0f, 0.0f, 1.0f)), 1.0f / 60.0f);
             world.step();
-            if (controller.state().onGround && controller.state().position.z < static_cast<double>(run)) {
+            if (controller.state().onGround &&
+                controller.state().position.z < static_cast<double>(run)) {
                 peak = std::max(peak, feetY(controller));
             }
         }
@@ -673,9 +676,8 @@ TEST_CASE("m5-02 eye position tracks the capsule and the crouch offset")
     const glm::dvec3 eye = controller.eyePosition();
     // The eye is above the capsule's centre and below its top.
     CHECK(eye.y > controller.state().position.y);
-    CHECK(eye.y <
-          controller.state().position.y + static_cast<double>(controller.capsuleHeight()) * 0.5 +
-              0.01);
+    CHECK(eye.y < controller.state().position.y +
+                      static_cast<double>(controller.capsuleHeight()) * 0.5 + 0.01);
 
     // The camera-relative offset is the eye minus the capsule centre.
     const glm::vec3 relative = controller.eyePositionRelative();
@@ -726,5 +728,3 @@ TEST_CASE("m5-02 a character cannot walk through a wall")
     // The wall's near face is at z = 2.75, the capsule radius 0.35.
     CHECK(controller.state().position.z < 2.75);
 }
-
-

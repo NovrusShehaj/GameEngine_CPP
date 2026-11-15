@@ -10,6 +10,7 @@ template <typename T, typename... Args>
 T& ECSManager::addComponent(Entity entity, Args&&... args)
 {
     GE_ASSERT(isAlive(entity), "addComponent on dead/foreign entity");
+    GE_ASSERT(!structureLocked(), "addComponent while the registry is locked");
     const ComponentTypeId typeId = ComponentType<T>::id();
 
     if (m_inUpdatePass) {
@@ -25,19 +26,12 @@ T& ECSManager::addComponent(Entity entity, Args&&... args)
         change.kind = PendingChange::Kind::AddComponent;
         change.entity = entity;
         change.typeId = typeId;
-        change.apply =
-            DeferredApply([payload = std::move(payload), entity, typeId](ECSManager& mgr) mutable {
-                auto* typedPool = static_cast<ComponentPool<T>*>(mgr.poolForType(typeId));
-                if (typedPool == nullptr) {
-                    auto owned = std::make_unique<ComponentPool<T>>();
-                    typedPool = owned.get();
-                    mgr.m_pools.emplace(typeId, std::move(owned));
-                }
-                // Move the finished payload in; no argument is forwarded twice.
-                typedPool->emplace(entity.index(), entity.generation(), std::move(*payload));
-                mgr.m_signatures[entity.index()][typeId] = true;
-                mgr.syncSystemMembership(entity.index(), mgr.m_signatures[entity.index()]);
-            });
+        change.apply = DeferredApply([payload = std::move(payload),
+                                      entity](ECSManager& mgr) mutable {
+            // Move the finished payload in; no argument is forwarded twice.
+            mgr.ensurePool<T>().emplace(entity.index(), entity.generation(), std::move(*payload));
+            mgr.syncSystemMembership(entity.index());
+        });
         m_pending.push_back(std::move(change));
 
         // The caller receives the live payload. It is stable until the deferred
@@ -46,16 +40,9 @@ T& ECSManager::addComponent(Entity entity, Args&&... args)
         return payloadRef;
     }
 
-    auto* typedPool = static_cast<ComponentPool<T>*>(poolForType(typeId));
-    if (typedPool == nullptr) {
-        auto owned = std::make_unique<ComponentPool<T>>();
-        typedPool = owned.get();
-        m_pools.emplace(typeId, std::move(owned));
-    }
     T& component =
-        typedPool->emplace(entity.index(), entity.generation(), std::forward<Args>(args)...);
-    m_signatures[entity.index()][typeId] = true;
-    syncSystemMembership(entity.index(), m_signatures[entity.index()]);
+        ensurePool<T>().emplace(entity.index(), entity.generation(), std::forward<Args>(args)...);
+    syncSystemMembership(entity.index());
     return component;
 }
 
@@ -65,6 +52,7 @@ void ECSManager::removeComponent(Entity entity)
     if (!isAlive(entity)) {
         return; // removing from a dead entity is a no-op
     }
+    GE_ASSERT(!structureLocked(), "removeComponent while the registry is locked");
     const ComponentTypeId typeId = ComponentType<T>::id();
     if (m_inUpdatePass) {
         PendingChange change;
@@ -147,7 +135,7 @@ void ECSManager::setSystemSignature()
     static_assert(std::is_base_of_v<System, T>, "Systems must derive from ge::System");
 
     Signature signature;
-    ((signature[ComponentType<Components>::id()] = true), ...);
+    (signature.set(ComponentType<Components>::id()), ...);
     m_systemSignatures[std::type_index(typeid(T))] = signature;
 
     System* sys = system(std::type_index(typeid(T)));
@@ -163,7 +151,7 @@ void ECSManager::setSystemSignature()
         if (!m_alive[index]) {
             continue;
         }
-        if ((m_signatures[index] & signature) == signature) {
+        if (matches(index, signature)) {
             members.insert(Entity(this, index, m_generations[index]));
         }
     }
@@ -172,14 +160,38 @@ void ECSManager::setSystemSignature()
 // --- internals -----------------------------------------------------------------
 inline IComponentPool* ECSManager::poolForType(ComponentTypeId id)
 {
-    auto it = m_pools.find(id);
-    return it != m_pools.end() ? it->second.get() : nullptr;
+    return id < m_pools.size() ? m_pools[id].get() : nullptr;
 }
 
 inline const IComponentPool* ECSManager::poolForTypeConst(ComponentTypeId id) const
 {
-    auto it = m_pools.find(id);
-    return it != m_pools.end() ? it->second.get() : nullptr;
+    return id < m_pools.size() ? m_pools[id].get() : nullptr;
+}
+
+template <typename T>
+ComponentPool<T>& ECSManager::ensurePool()
+{
+    const ComponentTypeId typeId = ComponentType<T>::id();
+    if (typeId >= m_pools.size()) {
+        m_pools.resize(static_cast<std::size_t>(typeId) + 1);
+    }
+    if (!m_pools[typeId]) {
+        m_pools[typeId] = std::make_unique<ComponentPool<T>>();
+    }
+    return static_cast<ComponentPool<T>&>(*m_pools[typeId]);
+}
+
+template <typename... Ts>
+View<Ts...> ECSManager::view()
+{
+    return View<Ts...>(this, static_cast<ComponentPool<std::remove_const_t<Ts>>*>(
+                                 poolForType(ComponentType<std::remove_const_t<Ts>>::id()))...);
+}
+
+template <typename T>
+void ECSManager::reserve(std::size_t count)
+{
+    ensurePool<T>().reserve(count);
 }
 
 template <typename T>
@@ -189,8 +201,7 @@ void ECSManager::applyRemoveComponent(EntityIndex index, ComponentTypeId typeId)
     if (typedPool != nullptr) {
         typedPool->removeElement(index);
     }
-    m_signatures[index][typeId] = false;
-    syncSystemMembership(index, m_signatures[index]);
+    syncSystemMembership(index);
 }
 
 } // namespace ge

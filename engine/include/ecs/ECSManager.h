@@ -8,6 +8,14 @@
 // Component type ids come from one shared allocator, pools and systems are
 // uniquely owned, and structural edits requested during a system update are
 // deferred until the pass ends.
+//
+// ECS v2 (M2-05): the entity count and the component-type count both grow on
+// demand, pools are paged sparse sets, view<A, B>() iterates the dense arrays,
+// CommandBuffer (ecs/command_buffer.h) records structural changes explicitly,
+// and SystemScheduler (ecs/scheduler.h) runs systems on the job system from
+// declared read/write sets. After warm-up (or reserveEntities/reserve<T>),
+// creating and destroying entities and components does not allocate, unless
+// v1 systems with signatures are registered (their member sets are std::set).
 #pragma once
 
 #include "core/log.h"
@@ -15,13 +23,12 @@
 #include "ecs/Entity.h"
 #include "ecs/System.h"
 #include "ecs/component_pool.h"
+#include "ecs/view.h"
 
-#include <array>
-#include <bitset>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <queue>
 #include <set>
 #include <type_traits>
 #include <typeindex>
@@ -32,12 +39,10 @@
 namespace ge
 {
 
-inline constexpr EntityIndex kMaxEntities = 16384;
-
 class ECSManager
 {
 public:
-    ECSManager() : m_signatures(kMaxEntities) {}
+    ECSManager() = default;
     ~ECSManager() = default;
 
     // Non-copyable and non-movable: every live Entity stores `this`.
@@ -47,7 +52,7 @@ public:
     ECSManager& operator=(ECSManager&&) = delete;
 
     // --- Entity lifecycle -------------------------------------------------
-    // Throws std::runtime_error when the kMaxEntities capacity is exhausted.
+    // The entity count grows on demand; there is no fixed capacity.
     Entity createEntity();
     // Destroying an unknown or stale handle is a no-op (idempotent by design).
     void destroyEntity(Entity entity);
@@ -86,6 +91,29 @@ public:
     bool hasComponent(Entity entity) const;
     template <typename T>
     std::size_t componentCount() const;
+
+    // Every entity that has all of Ts (a type may be const-qualified for
+    // read-only access). See ecs/view.h for the iteration rules.
+    template <typename... Ts>
+    View<Ts...> view();
+
+    // Pre-sizes storage, so creating up to `count` entities (or components of
+    // type T) afterwards does not allocate.
+    void reserveEntities(std::size_t count);
+    template <typename T>
+    void reserve(std::size_t count);
+
+    // While locked, any structural change (create/destroy entity, add/remove
+    // component) is a fatal error. SystemScheduler locks the registry while
+    // systems run in parallel; they must record changes in a CommandBuffer.
+    void lockStructure(bool locked)
+    {
+        m_structureLocked.store(locked, std::memory_order_release);
+    }
+    bool structureLocked() const
+    {
+        return m_structureLocked.load(std::memory_order_acquire);
+    }
 
     // --- Systems -----------------------------------------------------------
     // Registers a uniquely owned system; returns a borrowed pointer for event
@@ -187,25 +215,35 @@ private:
         return it != m_systems.end() ? it->second.get() : nullptr;
     }
 
-    void refreshMembership(EntityIndex index);
-    void syncSystemMembership(EntityIndex index, const Signature& signature);
+    void syncSystemMembership(EntityIndex index);
+    bool matches(EntityIndex index, const Signature& signature) const;
+    template <typename T>
+    ComponentPool<T>& ensurePool();
     void applyDeferredChanges();
     void destroyEntityImmediate(Entity entity);
     template <typename T>
     void applyRemoveComponent(EntityIndex index, ComponentTypeId typeId);
 
-    std::queue<EntityIndex> m_availableIndices;
+    // Free entity slots, oldest first (a ring buffer: reusing slots in FIFO
+    // order without the per-chunk allocations of std::queue).
+    std::vector<EntityIndex> m_freeRing;
+    std::size_t m_freeHead = 0;
+    std::size_t m_freeCount = 0;
+    void pushFree(EntityIndex index);
+    EntityIndex popFree();
+
     std::vector<EntityGeneration> m_generations;
     std::vector<bool> m_alive;
-    std::vector<Signature> m_signatures;
 
-    std::unordered_map<ComponentTypeId, std::unique_ptr<IComponentPool>> m_pools;
+    // Indexed by ComponentTypeId; grows as new component types appear.
+    std::vector<std::unique_ptr<IComponentPool>> m_pools;
     std::unordered_map<std::type_index, std::unique_ptr<System>> m_systems;
     std::unordered_map<std::type_index, Signature> m_systemSignatures;
     std::unordered_map<std::type_index, std::set<Entity>> m_systemEntities;
 
     std::vector<PendingChange> m_pending;
     bool m_inUpdatePass = false;
+    std::atomic<bool> m_structureLocked{false};
 
     std::size_t m_entityCount = 0;
 };

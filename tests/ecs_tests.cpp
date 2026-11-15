@@ -172,19 +172,17 @@ TEST_CASE("structural edits during system update are deferred")
     CHECK(!ecs.isAlive(e)); // deferred destroy applied after the pass
 }
 
-TEST_CASE("entity capacity exhaustion throws deterministically")
+TEST_CASE("M2-05 the entity count grows past the old 16,384 cap")
 {
     ECSManager ecs;
-    bool threw = false;
-    try {
-        for (EntityIndex i = 0; i < kMaxEntities + 1; ++i) {
-            (void)ecs.createEntity();
-        }
-    } catch (const std::runtime_error&) {
-        threw = true;
+    constexpr EntityIndex kCount = 100000; // ECS v1 threw at 16,384
+    Entity last;
+    for (EntityIndex i = 0; i < kCount; ++i) {
+        last = ecs.createEntity();
     }
-    CHECK(threw);
-    CHECK(ecs.entityCount() == kMaxEntities);
+    CHECK(ecs.entityCount() == kCount);
+    CHECK(ecs.isAlive(last));
+    CHECK(last.index() == kCount - 1);
 }
 
 TEST_CASE("templates work across translation units via component pool sizes")

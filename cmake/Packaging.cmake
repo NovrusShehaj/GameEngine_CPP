@@ -38,6 +38,10 @@ set(CPACK_PACKAGE_VENDOR GameEngine_CPP)
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "GameEngine SDK and capstone applications")
 set(CPACK_PACKAGE_FILE_NAME "GameEngine-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+# Ship stripped binaries; publish the symbols from the unstripped install
+# first (scripts/symbol_store.py). Stripping keeps the GNU build ID, so the
+# published symbols still match (docs/SHIPPING.md).
+set(CPACK_STRIP_FILES TRUE)
 set(CPACK_RESOURCE_FILE_LICENSE "${PROJECT_SOURCE_DIR}/LICENSE")
 if(WIN32)
     set(CPACK_GENERATOR ZIP)

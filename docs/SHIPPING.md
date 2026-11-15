@@ -20,11 +20,22 @@ Linux, ZIP on Windows) holds `bin/` (programs and `capstone.gepak`), `lib/`
 (licences, docs, examples, mods). Every program finds its libraries relative
 to itself (`$ORIGIN/../lib`), so the directory can live anywhere.
 
-What a Linux package depends on: glibc (the build host's version is the floor,
-so build releases on the oldest distribution you support), an OpenGL 4.6
-driver, and the display libraries. The C++ runtime is linked statically
-(`GAMEENGINE_STATIC_CXX_RUNTIME`), and OpenSSL, FreeType and their dependencies
-are bundled. `scripts/check_package.py` relocates and exercises a staged
+What a Linux package depends on, and nothing more: glibc, `libgcc_s` and,
+for the graphical programs, the system's OpenGL driver (Mesa or NVIDIA through
+GLVND) and Wayland or X11 client libraries, which GLFW opens at run time.
+
+- **glibc:** the build host's version is the floor. Newer glibc releases
+  re-version some functions, so build releases on the oldest distribution you
+  support. A package built against glibc 2.44 needs 2.43 at run time because
+  of `atan2f` and `sqrtf`.
+- **C++ runtime:** linked statically (`GAMEENGINE_STATIC_CXX_RUNTIME`).
+- **Bundled libraries:** OpenSSL, FreeType and their whole dependency chain
+  (libpng, zlib, bzip2, Brotli, zstd) ship in `lib/`.
+- **No GL link:** no program links OpenGL, so the server and the tools start
+  on machines with no GPU stack at all.
+- **Search path:** packaged executables carry a transitive `RPATH`
+  (`--disable-new-dtags`), so the bundled libraries' own dependencies also
+  resolve from `lib/`, ahead of any system copy. `scripts/check_package.py` relocates and exercises a staged
 install; `scripts/audit_dependencies.py --package` fails if any bundled library
 lacks its licence notice.
 
@@ -48,7 +59,15 @@ It builds an instrumented tree, trains it by replaying the `--train-demo`
 recordings and running an open-world capture, rebuilds with the profile, then
 measures CPU time against the LTO-only `--baseline` on different inputs
 (`--measure-demo`) and checks every replay still reaches its recorded final
-hash. GCC and Clang only; a missing or stale profile fails the build. Keep SDK
+hash. GCC and Clang only. A missing profile, or a GCC profile directory with
+no profiles, fails at configure time. Code the training never reached is
+still built, just without profile data. With GCC a stale profile fails the
+build. Clang only warns ("profile data may be out of date"): it keys profiles
+by function name, so an untrained program's `main()` looks exactly like a
+stale profile of the trained one's. `pgo_build.py` trains and builds in one
+run, so it never uses a stale profile. `m8_optimization_pipeline` checks all
+of this on both compilers. PGO is off in the shipping presets: it slowed the
+open-world capture 1.55× in the last measurement (plan section 8.9). Keep SDK
 builds without PGO so consumers need no profile runtime. MSVC PGO is not
 implemented.
 
@@ -134,7 +153,8 @@ saves on every change:
 - **Rebinding:** every movement direction and action can take another key or
   mouse button. Gamepad bindings are kept, and a key is never bound twice.
 
-All menus work with the keyboard (arrows, Tab, Enter) and with a gamepad.
+The menus turn on Dear ImGui's keyboard navigation (arrows, Tab, Enter) and
+gamepad navigation. No test drives either yet, and no gamepad has tried it.
 Team colours are one palette, tested to stay distinct under protan, deutan and
 tritan colour vision, and team names always accompany them.
 

@@ -53,8 +53,9 @@ does not support before reading further.
 
 ## Dependencies
 
-Consumers need GLM headers and OpenSSL 3; windowed consumers also need GLFW,
-OpenGL and FreeType development packages (INTEGRATION.md). Everything else
+Consumers need GLM headers and OpenSSL 3; windowed consumers also need the
+GLFW and FreeType development packages (INTEGRATION.md). OpenGL is loaded at
+run time, not linked. Everything else
 (Jolt, ozz, RmlUi, Recast/Detour, ENet, Lua, Dear ImGui, meshoptimizer, glad)
 is compiled into `libengine.a` and never appears in a public header.
 `GameEngine::engine` carries the C++20 requirement.

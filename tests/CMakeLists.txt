@@ -11,6 +11,9 @@ set(GE_CPU_TEST_SOURCES
     frame_clock_tests.cpp
     ecs_tests.cpp
     ecs_storage_tests.cpp
+    m2_ecs_v2_tests.cpp
+    m2_memory_tests.cpp
+    m2_job_tests.cpp
     scene_tests.cpp
     scene_ecs_tests.cpp
     transform_v2_tests.cpp
@@ -227,10 +230,24 @@ set_tests_properties(consumer_subdirectory PROPERTIES LABELS "cpu" TIMEOUT 240)
 
 # M7-11: the headless capture harness is a CI gate, not a manual tool.
 if(TARGET m7_capture)
+    # Under sanitizers the RSS-based gates (memory slope, peak RAM) measure the
+    # sanitizer's allocator and shadow memory, not the engine: the run must
+    # still finish without a sanitizer report, but --strict is for normal builds.
+    if(GAMEENGINE_ENABLE_SANITIZERS)
+        set(_ge_capture_strict "")
+    else()
+        set(_ge_capture_strict --strict)
+    endif()
     add_test(NAME m7_capture_smoke
              COMMAND m7_capture --mode both --seconds 0.5 --warmup 0.5
-                     --output ${CMAKE_CURRENT_BINARY_DIR}/m7_capture_smoke --strict)
+                     --output ${CMAKE_CURRENT_BINARY_DIR}/m7_capture_smoke ${_ge_capture_strict})
     set_tests_properties(m7_capture_smoke PROPERTIES LABELS "cpu" TIMEOUT 300)
+    # A mistyped duration used to become 0 s: nothing recorded, and exit 0
+    # without --strict. It must be refused before anything runs.
+    add_test(NAME m7_capture_rejects_bad_duration
+             COMMAND m7_capture --seconds ten --output ${CMAKE_CURRENT_BINARY_DIR}/m7_capture_bad)
+    set_tests_properties(m7_capture_rejects_bad_duration PROPERTIES LABELS "cpu" TIMEOUT 60
+                         PASS_REGULAR_EXPRESSION "--seconds needs a positive number")
 endif()
 
 # M6: Capstone A networking and match tests. They load the real cooked map,

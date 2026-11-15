@@ -59,9 +59,11 @@ def configure(build, mode, profile, extra):
 def workload(build, demos, capture_seconds, work):
     exe = programs(build)
     results = {}
-    for demo in demos:
+    for index, demo in enumerate(demos):
         seconds, out = cpu_seconds([exe["gedemo"], "--no-crash-handler", demo])
-        results[Path(demo).name] = {"cpu_seconds": seconds, "replay": json.loads(out)}
+        # Recordings often share a file name: key by position and parent too.
+        key = f"demo{index}:{Path(demo).parent.name}/{Path(demo).name}"
+        results[key] = {"cpu_seconds": seconds, "replay": json.loads(out)}
     seconds, _ = cpu_seconds([exe["m7_capture"], "--mode", "both", "--seconds", capture_seconds,
                               "--warmup", "1", "--quiet", "--output", work / "capture"])
     results[f"m7_capture_{capture_seconds}s"] = {"cpu_seconds": seconds}

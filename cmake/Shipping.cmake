@@ -57,6 +57,13 @@ function(gameengine_shipping_target target)
         target_link_options(${target} PRIVATE -Wl,--build-id=sha1)
     endif()
     get_target_property(_ge_type ${target} TYPE)
+    # Bundled libraries' own dependencies (FreeType needs libpng) must resolve
+    # from the package too. DT_RUNPATH covers only an executable's direct
+    # dependencies; DT_RPATH covers the whole load and wins over system copies.
+    if(GAMEENGINE_BUNDLE_RUNTIME_DEPS AND _ge_type STREQUAL "EXECUTABLE"
+       AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_options(${target} PRIVATE -Wl,--disable-new-dtags)
+    endif()
     if(GAMEENGINE_STATIC_CXX_RUNTIME AND _ge_type STREQUAL "EXECUTABLE"
        AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
         target_link_options(${target} PRIVATE -static-libstdc++ -static-libgcc)
@@ -67,12 +74,25 @@ function(gameengine_shipping_target target)
             if(GAMEENGINE_PGO STREQUAL "GENERATE")
                 set(_flags "-fprofile-generate=${GAMEENGINE_PROFILE_PATH}" -fprofile-update=atomic)
             else()
-                set(_flags "-fprofile-use=${GAMEENGINE_PROFILE_PATH}" -Werror=missing-profile -Werror=coverage-mismatch)
+                # Code the training never ran has no profile; that is normal,
+                # so -Wno-missing-profile. A stale profile stays an error.
+                # -fprofile-partial-training: without it GCC compiles every
+                # function the training did not reach for size, as if it were
+                # never run, which made untrained hot code 1.9x slower.
+                set(_flags "-fprofile-use=${GAMEENGINE_PROFILE_PATH}" -fprofile-partial-training
+                    -Wno-missing-profile -Werror=coverage-mismatch)
             endif()
         elseif(GAMEENGINE_PGO STREQUAL "GENERATE")
             set(_flags "-fprofile-instr-generate=${GAMEENGINE_PROFILE_PATH}/%m-%p.profraw")
         else()
-            set(_flags "-fprofile-instr-use=${GAMEENGINE_PROFILE_PATH}" -Werror=profile-instr-unprofiled -Werror=profile-instr-out-of-date)
+            # Clang keys profile records by function name, not by object. A
+            # program the training never ran still has a main(), which finds
+            # the trained programs' main() record with another hash and is
+            # reported exactly like a stale profile. So staleness stays a
+            # warning here, even under -Werror; pgo_build.py trains and uses
+            # in one run, so it never consumes a stale profile.
+            set(_flags "-fprofile-instr-use=${GAMEENGINE_PROFILE_PATH}" -Wno-profile-instr-unprofiled
+                -Wno-error=profile-instr-out-of-date)
         endif()
         target_compile_options(${target} PRIVATE ${_flags})
         target_link_options(${target} PRIVATE ${_flags})

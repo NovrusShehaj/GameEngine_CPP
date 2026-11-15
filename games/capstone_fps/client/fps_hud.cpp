@@ -336,13 +336,24 @@ void FpsHud::draw(const HudState& s, std::uint32_t width, std::uint32_t height, 
     }
 
     // --- Kill feed and centre message ---------------------------------------
-    float fy = 20 * u;
+    // Beside the score panel (centre +-150 units) only if every visible line
+    // fits there at 75% size or more; otherwise below the top bar, so the feed
+    // never covers the score on a narrow window or at a large interface scale.
+    const float besideScore = w - 34 * u - (w * 0.5f + 150 * u) - 12 * u;
+    float widest = 0.0f;
+    for (const FeedLine& line : s.feed) {
+        if (now - line.time <= 6.0) {
+            widest = std::max(widest, measure(20 * u, line.text.c_str()).x);
+        }
+    }
+    const bool beside = widest * 0.75f <= besideScore;
+    const float feedWidth = beside ? besideScore : w * 0.45f;
+    float fy = beside ? 20 * u : 100 * u;
     for (const FeedLine& line : s.feed) {
         if (now - line.time > 6.0) {
             continue;
         }
-        // At most a third of the screen, clear of the centred score.
-        const float size = fitted(20 * u, line.text.c_str(), w * 0.33f);
+        const float size = fitted(20 * u, line.text.c_str(), feedWidth);
         const ImVec2 p = measure(size, line.text.c_str());
         dl->AddRectFilled(ImVec2(w - p.x - 34 * u, fy - 3 * u),
                           ImVec2(w - 14 * u, fy + p.y + 3 * u), IM_COL32(10, 12, 16, 150), 4 * u);

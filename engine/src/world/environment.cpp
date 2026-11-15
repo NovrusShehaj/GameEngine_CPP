@@ -29,7 +29,6 @@ bool intersectSphere(const glm::dvec3& origin, const glm::dvec3& direction,
     return t1 > 0.0;
 }
 
-
 float rayleighPhase(float cosTheta)
 {
     return (3.0f / (16.0f * kPi)) * (1.0f + cosTheta * cosTheta);
@@ -44,8 +43,8 @@ float miePhase(float cosTheta, float g)
 
 std::uint32_t hashCell(std::int32_t x, std::int32_t z)
 {
-    std::uint32_t h = static_cast<std::uint32_t>(x) * 0x8DA6B343u ^
-                      static_cast<std::uint32_t>(z) * 0xD8163841u;
+    std::uint32_t h =
+        static_cast<std::uint32_t>(x) * 0x8DA6B343u ^ static_cast<std::uint32_t>(z) * 0xD8163841u;
     h ^= h >> 13u;
     h *= 0x85EBCA6Bu;
     h ^= h >> 16u;
@@ -88,8 +87,8 @@ float fbm(float x, float z, int octaves)
 }
 
 WeatherState makeWeather(std::string name, float cloudCoverage, float cloudDensity,
-                         float fogDensity, float windSpeed, float rain, float snow,
-                         float wetness, float temperature, float exposure)
+                         float fogDensity, float windSpeed, float rain, float snow, float wetness,
+                         float temperature, float exposure)
 {
     WeatherState w;
     w.name = std::move(name);
@@ -140,8 +139,7 @@ SunPosition computeSunPosition(float hours, float latitudeDegrees, int dayOfYear
     const float sinHour = std::sin(hourAngle);
 
     // +X = east, +Y = up, +Z = south.
-    const glm::vec3 direction(-sinHour * cosDec,
-                              sinLat * sinDec + cosLat * cosDec * cosHour,
+    const glm::vec3 direction(-sinHour * cosDec, sinLat * sinDec + cosLat * cosDec * cosHour,
                               sinLat * cosDec * cosHour - cosLat * sinDec);
     result.direction = glm::normalize(direction);
     result.elevationRadians = std::asin(glm::clamp(result.direction.y, -1.0f, 1.0f));
@@ -181,9 +179,8 @@ glm::vec3 atmosphereSkyRadiance(const AtmosphereParameters& atmosphere,
         const glm::dvec3 hit = camera + view * groundNear;
         double sunNear = 0.0;
         double sunFar = 0.0;
-        const bool shadowed = intersectSphere(hit, sun, planetCenter, planetRadius, sunNear,
-                                              sunFar) &&
-                              sunNear > 0.0;
+        const bool shadowed =
+            intersectSphere(hit, sun, planetCenter, planetRadius, sunNear, sunFar) && sunNear > 0.0;
         const float lit = shadowed ? 0.08f : glm::clamp(static_cast<float>(sun.y), 0.0f, 1.0f);
         return glm::vec3(atmosphere.groundAlbedo * lit);
     }
@@ -228,14 +225,12 @@ glm::vec3 atmosphereSkyRadiance(const AtmosphereParameters& atmosphere,
                 sunODR += std::exp(-sh / hr) * sunSegment;
                 sunODM += std::exp(-sh / hm) * sunSegment;
             }
-            sunTransmittance =
-                glm::exp(-(betaR * static_cast<float>(sunODR) +
-                           betaM * static_cast<float>(sunODM)));
+            sunTransmittance = glm::exp(
+                -(betaR * static_cast<float>(sunODR) + betaM * static_cast<float>(sunODM)));
         }
 
-        const glm::vec3 viewTransmittance =
-            glm::exp(-(betaR * static_cast<float>(accumulatedR) +
-                       betaM * static_cast<float>(accumulatedM)));
+        const glm::vec3 viewTransmittance = glm::exp(
+            -(betaR * static_cast<float>(accumulatedR) + betaM * static_cast<float>(accumulatedM)));
         const glm::vec3 scatter = (betaR * static_cast<float>(densityR) * phaseR +
                                    betaM * static_cast<float>(densityM) * phaseM) *
                                   static_cast<float>(segment);
@@ -318,8 +313,8 @@ EnvironmentSystem::EnvironmentSystem(EnvironmentConfig config) : m_config(std::m
         m_config.clouds[1].wind = glm::vec2(2.0f, 0.8f);
         m_config.clouds[1].noiseScale = 1.0f / 1600.0f;
     }
-    m_currentWeather = makeWeather("Clear", 0.3f, 0.45f, 0.0009f, 4.0f, 0.0f, 0.0f, 0.0f,
-                                   16.0f, 0.0f);
+    m_currentWeather =
+        makeWeather("Clear", 0.3f, 0.45f, 0.0009f, 4.0f, 0.0f, 0.0f, 0.0f, 16.0f, 0.0f);
     m_targetWeather = m_currentWeather;
     m_transitionStart = m_currentWeather;
     // The configured cloud layers define the clear-sky coverage baseline.
@@ -397,8 +392,7 @@ void EnvironmentSystem::applyWeatherBlend()
         m_currentWeather = m_targetWeather;
         return;
     }
-    const float progress =
-        1.0f - m_transitionRemaining / std::max(m_transitionDuration, 1.0e-4f);
+    const float progress = 1.0f - m_transitionRemaining / std::max(m_transitionDuration, 1.0e-4f);
     m_currentWeather = blend(m_transitionStart, m_targetWeather, smoothStep01(progress));
 }
 
@@ -415,8 +409,7 @@ WeatherState EnvironmentSystem::blend(const WeatherState& a, const WeatherState&
     result.snow = glm::mix(a.snow, b.snow, t);
     result.wetness = glm::mix(a.wetness, b.wetness, t);
     result.temperatureCelsius = glm::mix(a.temperatureCelsius, b.temperatureCelsius, t);
-    result.sunIntensityMultiplier =
-        glm::mix(a.sunIntensityMultiplier, b.sunIntensityMultiplier, t);
+    result.sunIntensityMultiplier = glm::mix(a.sunIntensityMultiplier, b.sunIntensityMultiplier, t);
     result.exposureEv100 = glm::mix(a.exposureEv100, b.exposureEv100, t);
     return result;
 }
@@ -440,8 +433,8 @@ FarShadowSettings EnvironmentSystem::farShadowSettings() const
     const float nearDistance = 40.0f;
     const float farDistance = 3000.0f;
     for (std::uint32_t i = 0; i < settings.cascadeCount && i < settings.splits.size(); ++i) {
-        const float fraction = static_cast<float>(i + 1) /
-                               static_cast<float>(settings.cascadeCount);
+        const float fraction =
+            static_cast<float>(i + 1) / static_cast<float>(settings.cascadeCount);
         const float logarithmic = nearDistance * std::pow(farDistance / nearDistance, fraction);
         const float uniform = nearDistance + (farDistance - nearDistance) * fraction;
         settings.splits[i] = glm::mix(uniform, logarithmic, settings.lambda);
@@ -451,8 +444,7 @@ FarShadowSettings EnvironmentSystem::farShadowSettings() const
     const SunPosition sun =
         computeSunPosition(m_timeOfDay, m_config.latitudeDegrees, m_config.dayOfYear);
     const float elevation = glm::clamp(sun.elevationRadians, 0.0f, 1.2f);
-    settings.distanceMeters =
-        glm::clamp(1200.0f + elevation * 2600.0f, 1200.0f, 3800.0f);
+    settings.distanceMeters = glm::clamp(1200.0f + elevation * 2600.0f, 1200.0f, 3800.0f);
     for (float& split : settings.splits) {
         split = std::min(split, settings.distanceMeters);
     }
@@ -487,23 +479,21 @@ EnvironmentFrame EnvironmentSystem::frameAt(float hours) const
 
     const glm::vec3 up(0.0f, 1.0f, 0.0f);
     const glm::vec3 horizonDir =
-        frame.sun.aboveHorizon ? glm::normalize(glm::vec3(frame.sun.direction.x, 0.04f,
-                                                         frame.sun.direction.z))
-                               : glm::normalize(glm::vec3(-frame.sun.direction.x, 0.04f,
-                                                          -frame.sun.direction.z));
+        frame.sun.aboveHorizon
+            ? glm::normalize(glm::vec3(frame.sun.direction.x, 0.04f, frame.sun.direction.z))
+            : glm::normalize(glm::vec3(-frame.sun.direction.x, 0.04f, -frame.sun.direction.z));
     frame.skyZenith = atmosphereSkyRadiance(atmosphere, up, frame.sun.direction);
     frame.skyHorizon = atmosphereSkyRadiance(atmosphere, horizonDir, frame.sun.direction);
     const float overcast = glm::clamp(m_currentWeather.cloudCoverage, 0.0f, 1.0f);
     const float cloudLight = glm::clamp(0.85f - overcast * 0.45f, 0.25f, 0.85f);
-    frame.skyZenith = glm::mix(frame.skyZenith, glm::vec3(0.18f, 0.20f, 0.24f) * cloudLight,
-                               overcast * 0.7f);
-    frame.skyHorizon = glm::mix(frame.skyHorizon, glm::vec3(0.45f, 0.47f, 0.50f) * cloudLight,
-                                overcast * 0.65f);
+    frame.skyZenith =
+        glm::mix(frame.skyZenith, glm::vec3(0.18f, 0.20f, 0.24f) * cloudLight, overcast * 0.7f);
+    frame.skyHorizon =
+        glm::mix(frame.skyHorizon, glm::vec3(0.45f, 0.47f, 0.50f) * cloudLight, overcast * 0.65f);
     frame.groundColor = glm::vec3(atmosphere.groundAlbedo) *
                         (0.35f + 0.65f * glm::clamp(frame.sun.direction.y, 0.0f, 1.0f));
     frame.cloudColor = glm::mix(glm::vec3(1.0f), glm::vec3(0.55f, 0.57f, 0.60f), overcast);
-    frame.cloudColor *= glm::mix(glm::vec3(0.25f, 0.28f, 0.36f),
-                                 glm::vec3(1.0f, 0.96f, 0.92f),
+    frame.cloudColor *= glm::mix(glm::vec3(0.25f, 0.28f, 0.36f), glm::vec3(1.0f, 0.96f, 0.92f),
                                  glm::clamp(frame.sun.direction.y * 4.0f, 0.0f, 1.0f));
     frame.cloudCoverage = overcast;
     frame.cloudDensity = m_currentWeather.cloudDensity;
@@ -522,8 +512,8 @@ EnvironmentFrame EnvironmentSystem::frameAt(float hours) const
 
 EnvironmentSystem::SavedState EnvironmentSystem::captureState() const
 {
-    return {m_timeOfDay, m_elapsedSeconds, m_currentWeather, m_targetWeather,
-            m_transitionRemaining, m_transitionDuration};
+    return {m_timeOfDay,     m_elapsedSeconds,      m_currentWeather,
+            m_targetWeather, m_transitionRemaining, m_transitionDuration};
 }
 
 void EnvironmentSystem::restoreState(const SavedState& state)
@@ -559,7 +549,8 @@ WeatherState EnvironmentSystem::weatherFromName(std::string_view name, bool* fou
 }
 
 std::uint64_t EnvironmentSystem::stateHash() const
-{    std::uint64_t h = 1469598103934665603ull;
+{
+    std::uint64_t h = 1469598103934665603ull;
     h = hashBytes(h, &m_timeOfDay, sizeof(m_timeOfDay));
     h = hashBytes(h, &m_config.latitudeDegrees, sizeof(m_config.latitudeDegrees));
     h = hashBytes(h, &m_config.dayOfYear, sizeof(m_config.dayOfYear));

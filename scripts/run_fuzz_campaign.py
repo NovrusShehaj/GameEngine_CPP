@@ -39,6 +39,8 @@ FUZZERS = [
     "fuzz_pak_archive",
     "fuzz_tga",
     "fuzz_shader_source",
+    "fuzz_shipping_loaders",  # M8-06: Detour tiles and save files
+    "fuzz_lua_sandbox",       # M8-07: arbitrary text as a mod script
 ]
 
 STAT_RE = re.compile(r"^stat::(\w+):\s+(\d+)", re.M)

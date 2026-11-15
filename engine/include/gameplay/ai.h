@@ -42,9 +42,10 @@ struct AiFireEvent {
 
 // One AI agent's step. `playerEntity` is the target to hunt; `fireEvents` is
 // appended to when the agent shoots.
-void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics, Entity playerEntity,
-                   const ShotResolver& resolver, float deltaSeconds, std::uint32_t& rngState,
-                   std::uint32_t& outShotsFired, std::vector<AiFireEvent>& fireEvents);
+void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
+                   Entity playerEntity, const ShotResolver& resolver, float deltaSeconds,
+                   std::uint32_t& rngState, std::uint32_t& outShotsFired,
+                   std::vector<AiFireEvent>& fireEvents);
 
 // True when `agent` can see `target` (a ray from the agent's eye to the target's
 // chest is unobstructed).

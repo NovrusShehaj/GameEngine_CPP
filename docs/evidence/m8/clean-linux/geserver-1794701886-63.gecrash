@@ -1,0 +1,35 @@
+gecrash 1
+application geserver
+version 0.4.0
+pid 63
+time 1794701886
+signal 11 SIGSEGV
+code 1
+address 0x0
+pc 0x5652e5a026f7
+sp 0x7ffff220e398
+frame 0x5652e59ffdec return
+frame 0x5652e5a0077d return
+frame 0x7f2d6283e6f0 return
+frame 0x5652e5a026f7 exact
+frame 0x5652e59f8d4d return
+frame 0x5652e59ec8c4 return
+frame 0x7f2d62827781 return
+frame 0x7f2d628278b9 return
+frame 0x5652e59f3715 return
+module 0x5652e5993000 0x5652e5ef4108 0x5652e5993000 9bc7492dac166e282cfa8007687aecb378daff6b /opt/GameEngine/bin/geserver
+module 0x7f2d632c1000 0x7f2d632c29dc 0x7f2d632c1000 f4829126618f311e96bb67ee5f18c5a617e9a250 linux-vdso.so.1
+module 0x7f2d631cf000 0x7f2d632b3010 0x7f2d631cf000 e3c248ff3a5d720593423197e76ae3a49773c901 /opt/GameEngine/bin/../lib/libfreetype.so.6
+module 0x7f2d62c00000 0x7f2d631a98e0 0x7f2d62c00000 1a725f84d7c552e667ab3d384230a9b5e8597acd /opt/GameEngine/bin/../lib/libcrypto.so.3
+module 0x7f2d62bd3000 0x7f2d62bff1e8 0x7f2d62bd3000 af196b6b714c0123a1447126eba51583976b4608 /usr/lib/libgcc_s.so.1
+module 0x7f2d62a9c000 0x7f2d62bd2148 0x7f2d62a9c000 0bfcc0196d8a6c5c136f692de4532583239a5dae /usr/lib/libm.so.6
+module 0x7f2d62800000 0x7f2d62a22b50 0x7f2d62800000 d320029ad1a23be2f4bce117fd321cbd23a2014b /usr/lib/libc.so.6
+module 0x7f2d632c3000 0x7f2d633033c0 0x7f2d632c3000 c609e8ec75de304410d3c69f79d96c7bd4d4fdf8 /lib64/ld-linux-x86-64.so.2
+module 0x7f2d631b2000 0x7f2d631cc010 0x7f2d631b2000 0606e81842eb7aa664b35f3cb354c32c4f3935dc /opt/GameEngine/bin/../lib/libz.so.1
+module 0x7f2d62a89000 0x7f2d62a9bc28 0x7f2d62a89000 0e264989dda1fec0cbd0cd452c5f5ebf23c625d7 /opt/GameEngine/bin/../lib/libbz2.so.1.0
+module 0x7f2d62a4c000 0x7f2d62a88010 0x7f2d62a4c000 37a66dcd595f32d37e8d0d8ec2b420d82aca2c06 /opt/GameEngine/bin/../lib/libpng16.so.16
+module 0x7f2d62a3d000 0x7f2d62a4b010 0x7f2d62a3d000 43c22a95c433776a467facc9548afcd8ea52ff6a /opt/GameEngine/bin/../lib/libbrotlidec.so.1
+module 0x7f2d62740000 0x7f2d627ff228 0x7f2d62740000 9d29e3d69f50191a22a1b7d868c74a649f396f99 /opt/GameEngine/bin/../lib/libbrotlienc.so.1
+module 0x7f2d6265a000 0x7f2d6273f038 0x7f2d6265a000 d6bc4200ae69187eb2525caebeaaf25421d7e8b4 /opt/GameEngine/bin/../lib/libzstd.so.1
+module 0x7f2d62637000 0x7f2d62659010 0x7f2d62637000 9804a48ad3409aa8e7b57f5a84e9e79baabe9a50 /opt/GameEngine/bin/../lib/libbrotlicommon.so.1
+end

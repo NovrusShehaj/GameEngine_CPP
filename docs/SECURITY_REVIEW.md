@@ -38,6 +38,14 @@ Each fix has a regression test. For M8-S04 to M8-S07 the test or fuzzer is known
 | Crash handler | async-signal-safe writer; private (0600) files; no memory contents; disabled under sanitizers | Windows path written but never compiled. |
 | Symbol server, crash intake | read-only, strict parsing, size caps, bound to localhost | Authentication, TLS and retention belong to the deployment. |
 
+## Fuzzing on the final code
+
+All 16 libFuzzer targets (network protocol, the cooked-format and pak loaders,
+shader sources, TGA, Detour tiles and saves, and the Lua sandbox) ran for
+600 s each under ASan + UBSan + LSan: 270.1 million executions and no
+findings. The network protocol also ran for one measured CPU-hour (487,225
+executions), with no findings. Reports: `docs/evidence/m8/fuzz/`.
+
 ## Dependencies
 
 `python3 scripts/audit_dependencies.py` verifies every retained notice by hash

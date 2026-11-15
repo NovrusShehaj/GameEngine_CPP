@@ -18,7 +18,13 @@
 namespace ge::world
 {
 
-enum class MapMarkerType : std::uint8_t { PointOfInterest = 0, Mission = 1, Vehicle = 2, Player = 3, Danger = 4 };
+enum class MapMarkerType : std::uint8_t {
+    PointOfInterest = 0,
+    Mission = 1,
+    Vehicle = 2,
+    Player = 3,
+    Danger = 4
+};
 
 struct MapMarker {
     MapMarkerType type = MapMarkerType::PointOfInterest;
@@ -98,8 +104,7 @@ private:
         std::uint32_t height = 0;
     };
     Projection projection(std::uint32_t width, std::uint32_t height,
-                          const glm::dvec3& center = glm::dvec3(0.0),
-                          double radius = -1.0) const;
+                          const glm::dvec3& center = glm::dvec3(0.0), double radius = -1.0) const;
     void drawMarker(MapImage& image, const Projection& projection, const MapMarker& marker) const;
     std::size_t exploredIndex(std::uint32_t x, std::uint32_t z) const;
     glm::vec4 baseColorAt(const glm::dvec3& world) const;

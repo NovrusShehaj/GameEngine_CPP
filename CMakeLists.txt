@@ -10,6 +10,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # ---------------------------------------------------------------------------
 option(GAMEENGINE_BUILD_DEMO "Build the demo game" ON)
 option(GAMEENGINE_BUILD_TESTS "Build the test suite" ON)
+option(GAMEENGINE_BUILD_BENCHMARKS "Build the benchmark suite (ge_bench, M2-10)" ${PROJECT_IS_TOP_LEVEL})
 option(GAMEENGINE_BUILD_TOOLS "Build offline tools such as gecook (M4-02)" ${PROJECT_IS_TOP_LEVEL})
 option(GAMEENGINE_ENABLE_EDITOR "Build the editor (geeditor); implies GAMEENGINE_BUILD_TOOLS" OFF)
 option(GAMEENGINE_WARNINGS_AS_ERRORS "Treat project warnings as errors" OFF)
@@ -66,6 +67,9 @@ endif()
 if(GAMEENGINE_BUILD_FUZZERS)
     add_subdirectory(fuzz)
 endif()
+if(GAMEENGINE_BUILD_BENCHMARKS)
+    add_subdirectory(benchmarks)
+endif()
 
 # ---------------------------------------------------------------------------
 # Install rules (M1-16, M3-01)
@@ -108,6 +112,7 @@ set(GAMEENGINE_PUBLIC_HEADERS
     core/job_system.h
     core/json.h
     core/log.h
+    core/memory.h
     core/window.h
     diagnostics/crash_handler.h
     diagnostics/performance.h
@@ -116,7 +121,10 @@ set(GAMEENGINE_PUBLIC_HEADERS
     ecs/ECSManager.inl
     ecs/Entity.h
     ecs/System.h
+    ecs/command_buffer.h
     ecs/component_pool.h
+    ecs/scheduler.h
+    ecs/view.h
     gameplay/ai.h
     gameplay/competitive_match.h
     gameplay/fps_bot.h

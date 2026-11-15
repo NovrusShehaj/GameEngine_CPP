@@ -2,8 +2,8 @@
 // Component type identity (PR-05). Components are plain value types; there is
 // no polymorphic base. Each component type gets a unique, process-wide id from
 // ONE shared counter (the previous per-type counters all started at 0, so
-// distinct types collided). At most kMaxComponentTypes distinct component
-// types can be used per process; exceeding the bound is a hard error.
+// distinct types collided). ECS v2 (M2-05): the count of component types is
+// not fixed. Ids are 16-bit and every table indexed by them grows on demand.
 #pragma once
 
 #include <cstdint>
@@ -13,20 +13,14 @@
 namespace ge
 {
 
-using ComponentTypeId = std::uint8_t;
-
-// At most 64 distinct component types per process (matches the signature width).
-inline constexpr ComponentTypeId kMaxComponentTypes = 64;
+using ComponentTypeId = std::uint16_t;
 
 // Implemented in ecs_manager.cpp; allocates the next shared type id.
-// Throws std::runtime_error when the kMaxComponentTypes bound is exceeded.
+// Thread-safe. Throws std::runtime_error only if 65,535 types are exhausted.
 ComponentTypeId allocateComponentTypeId();
 
-namespace detail
-{
-// Note: `id()` uses a function-local static initialized from the shared
-// counter, so every component type resolves its id exactly once, process-wide.
-} // namespace detail
+// Number of component type ids allocated so far in this process.
+ComponentTypeId componentTypeCount();
 
 template <typename T>
 struct ComponentType {

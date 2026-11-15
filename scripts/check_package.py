@@ -18,6 +18,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--prefix", type=Path, required=True)
     p.add_argument("--work", type=Path, required=True)
+    p.add_argument("--dependency-prefix", action="append", default=[], type=Path,
+                   help="where the SDK's dependencies (GLFW, GLM, FreeType) live if not on the system")
     a = p.parse_args()
     prefix = a.prefix.resolve(strict=True)
     work = a.work.resolve()
@@ -35,7 +37,7 @@ def main():
     example = prefix / "share/GameEngine/examples/first_game"
     build = work / "first-game"
     run(["cmake", "-S", example, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-         f"-DCMAKE_PREFIX_PATH={prefix}"])
+         "-DCMAKE_PREFIX_PATH=" + ";".join(str(x) for x in [prefix, *a.dependency_prefix])])
     run(["cmake", "--build", build, "--parallel", "2"])
     # The tutorial is a windowed game: play it to the end where there is a
     # display (CI uses xvfb-run), otherwise building it is the check.

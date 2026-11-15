@@ -11,7 +11,6 @@ include(CMakeFindDependencyMacro)
 find_dependency(OpenSSL 3.0 COMPONENTS Crypto)
 
 if(NOT @GAMEENGINE_HEADLESS@)
-find_dependency(OpenGL)
 
 find_dependency(glfw3 3.3 QUIET)
 if(NOT glfw3_FOUND)

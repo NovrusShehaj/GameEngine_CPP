@@ -1,0 +1,5 @@
+{"client":{"player":1,"report":"match","sequence":864,"snapshots":861,"snapshot_bytes":33435,"decode_failures":0,"commands":1721,"corrections":3,"explained_corrections":3,"prediction_errors":0,"interp_delay_ms":64.7883,"rtt_ms":1.8396}}
+{"client":{"player":2,"report":"match","sequence":864,"snapshots":861,"snapshot_bytes":41268,"decode_failures":0,"commands":1721,"corrections":3,"explained_corrections":3,"prediction_errors":0,"interp_delay_ms":64.7883,"rtt_ms":1.8396}}
+{"client":{"player":3,"report":"match","sequence":864,"snapshots":861,"snapshot_bytes":34616,"decode_failures":0,"commands":1721,"corrections":3,"explained_corrections":3,"prediction_errors":0,"interp_delay_ms":64.7883,"rtt_ms":1.8396}}
+{"client":{"player":4,"report":"match","sequence":864,"snapshots":861,"snapshot_bytes":46885,"decode_failures":0,"commands":1721,"corrections":3,"explained_corrections":3,"prediction_errors":0,"interp_delay_ms":64.7883,"rtt_ms":1.8396}}
+{"clients":4,"finished":true,"all_reports_match":true,"prediction_errors":0}

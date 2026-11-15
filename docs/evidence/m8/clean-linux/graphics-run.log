@@ -1,0 +1,19 @@
+== libraries gefps loads at run time
+libfreetype.so.6 /opt/GameEngine/bin/../lib/libfreetype.so.6
+libcrypto.so.3 /opt/GameEngine/bin/../lib/libcrypto.so.3
+libgcc_s.so.1 /usr/lib/libgcc_s.so.1
+libm.so.6 /usr/lib/libm.so.6
+libc.so.6 /usr/lib/libc.so.6
+/lib64/ld-linux-x86-64.so.2 /usr/lib64/ld-linux-x86-64.so.2
+libz.so.1 /opt/GameEngine/bin/../lib/libz.so.1
+libbz2.so.1.0 /opt/GameEngine/bin/../lib/libbz2.so.1.0
+libpng16.so.16 /opt/GameEngine/bin/../lib/libpng16.so.16
+libbrotlidec.so.1 /opt/GameEngine/bin/../lib/libbrotlidec.so.1
+libbrotlienc.so.1 /opt/GameEngine/bin/../lib/libbrotlienc.so.1
+libzstd.so.1 /opt/GameEngine/bin/../lib/libzstd.so.1
+libbrotlicommon.so.1 /opt/GameEngine/bin/../lib/libbrotlicommon.so.1
+gefps rc=0
+[INFO] Window created: gefps - Capstone A (1920x1080, framebuffer 630x674)
+[INFO] RHI initialized: OpenGL 4.6 (Core Profile) Mesa 26.2.7-arch1.1 [Mesa Intel(R) UHD Graphics 620 (WHL GT2)] (BC7=1, BC5=1, maxSamples=16)
+[INFO] Screenshot saved: /out/clean-gefps.png (1242x1340)
+geserver rc=0
