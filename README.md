@@ -9,7 +9,7 @@ runtime asset system, `.gepak` archives, & `gecook` binary cooking pipeline (**M
 plus versioned scene/prefab documents, the `geeditor` level editor, Blender level
 authoring, and fuzzed cooked-format loaders (**M4-04..M4-07**).
 The roadmap and per-item evidence live in
-[`.agents/engine-production-plan.md`](.agents/engine-production-plan.md).
+[`docs/plan/engine-production-plan.md`](docs/plan/engine-production-plan.md).
 
 ## Current status
 
