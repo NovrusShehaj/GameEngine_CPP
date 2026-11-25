@@ -2,7 +2,7 @@
 
 Current engine structure and invariants through **M3 (Renderer v1)**, **M4 (asset pipeline and editor: M4-01..M4-07)**, and the **M6** networking and match layers (status: plan section 8.7). Milestone
 plans and status live in
-[`.agents/engine-production-plan.md`](../.agents/engine-production-plan.md), and
+[`docs/plan/engine-production-plan.md`](plan/engine-production-plan.md), and
 architecture decision records live in [`docs/adr/`](adr/).
 
 ## Layers and Binary Isolation
