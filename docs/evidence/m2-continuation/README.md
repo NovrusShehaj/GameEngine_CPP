@@ -79,7 +79,7 @@ checks; this was a targeted run, not the full hosted job.
 ## Limits and remaining work
 
 The plan's current status and next actions are in sections 8.3, 8.10, 8.11 and
-10 of [the production plan](../../../.agents/engine-production-plan.md).
+10 of [the production plan](../../plan/engine-production-plan.md).
 The core suite passes 24 cases under TSan and ASan/UBSan/LeakSanitizer:
 [TSan](core-tsan.log), [case list](core-tsan-cases.log),
 [ASan/UBSan/LSan](core-asan-ubsan-lsan.log), [case list](core-asan-cases.log).

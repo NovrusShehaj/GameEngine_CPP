@@ -8,4 +8,4 @@ describe the current tree.
 
 They are kept only as a record of what was measured at the time. The current
 evidence is in the parent directory and in section 8.7 of
-`.agents/engine-production-plan.md`.
+`docs/plan/engine-production-plan.md`.

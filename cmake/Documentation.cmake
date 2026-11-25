@@ -24,7 +24,7 @@ if(GAMEENGINE_BUILD_API_DOCS)
         "${PROJECT_SOURCE_DIR}/engine/include"
         "${GE_GENERATED_INCLUDE_DIR}"
         ${_ge_doc_pages}
-        "${PROJECT_SOURCE_DIR}/.agents/engine-production-plan.md"
+        "${PROJECT_SOURCE_DIR}/docs/plan/engine-production-plan.md"
         ALL
         COMMENT "Building the API reference")
     install(DIRECTORY "${CMAKE_BINARY_DIR}/api/html/"

@@ -1,6 +1,6 @@
 # GameEngine_CPP — Production Engine Implementation Plan
 
-**Written:** 2026-11-13 · **Baseline:** `origin/main` at `4cdaaca` · **Supersedes:** sections 20–24 of `.cursor/production-readiness-plan.md` (kept as the historical audit; do not update it further)
+**Written:** 2026-11-13 · **Baseline:** `origin/main` at `4cdaaca` · **Supersedes:** sections 20–24 of `.cursor/production-readiness-plan.md` (the September audit; removed from the repository in `8f7c24d` and kept in git history)
 
 **Inputs:** the September audit plan, the 2026-11-13 M1 readiness review, and a fresh read of the source at `4cdaaca`.
 
@@ -936,7 +936,7 @@ No milestone has the complete supported-platform, hosted-CI and reference-machin
 
 ### 8.11 Continuation evidence (2026-11-15)
 
-Continued the existing M2 implementation rather than replacing it. Detailed commands, passing and failing-first outputs, machine/compiler information and the benchmark report are in [`docs/evidence/m2-continuation/README.md`](../docs/evidence/m2-continuation/README.md).
+Continued the existing M2 implementation rather than replacing it. Detailed commands, passing and failing-first outputs, machine/compiler information and the benchmark report are in [`docs/evidence/m2-continuation/README.md`](../evidence/m2-continuation/README.md).
 
 - **Fixed:** pool free-list corruption after a throwing constructor; overflowing pool chunk sizes; nested job/graph/scheduler deadlocks; per-dispatch state/exception handling; logger level/counter data races; benchmark false passes and incomplete allocation accounting.
 - **Validation:** GCC Release: 19/19 CTest tests pass (514 CPU, 20 real-GL and 31 network cases). Headless Release: 12/12 CTest tests pass (403 CPU and 31 network cases). All 24 focused core cases pass under Clang TSan and ASan/UBSan/LeakSanitizer. The eight benchmark-checker tests pass. Local best-of-seven iteration over 1M entities × 3 components is 3.813 ms; 100k create/destroy is 6.739 ms with zero allocations after warm-up in every measured repetition. These timings do not close the unchosen reference-machine gate.

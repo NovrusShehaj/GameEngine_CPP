@@ -3,7 +3,7 @@
 Current engine structure and invariants: the renderer (M3), asset pipeline and
 editor (M4), gameplay runtime (M5), networking (M6), open world (M7) and
 shipping layers (M8). Milestone plans and per-milestone status live in
-[`.agents/engine-production-plan.md`](../.agents/engine-production-plan.md), and
+[`docs/plan/engine-production-plan.md`](plan/engine-production-plan.md), and
 architecture decision records live in [`docs/adr/`](adr/).
 
 ## Layers and Binary Isolation

@@ -1,6 +1,6 @@
 # M8 evidence (2026-11-14)
 
-Raw outputs behind section 8.9 of `.agents/engine-production-plan.md`. Machine:
+Raw outputs behind section 8.9 of `docs/plan/engine-production-plan.md`. Machine:
 a laptop with an Intel i7-8665U, Intel UHD 620 and NVIDIA Quadro P520 (PRIME
 offload), Arch Linux with glibc 2.44, GCC 16.2.1 and Clang 23.1.3.
 

@@ -11,7 +11,7 @@ authoring, and fuzzed cooked-format loaders (**M4-04..M4-07**), a gameplay
 runtime (M5), networked play with Capstone A (M6), open-world systems (M7) and
 release engineering (M8): packages, crash reporting, accessibility, an SDK
 policy, Lua mods and a first-game tutorial. The roadmap and per-item evidence live in
-[`.agents/engine-production-plan.md`](.agents/engine-production-plan.md).
+[`docs/plan/engine-production-plan.md`](docs/plan/engine-production-plan.md).
 
 ## Current status
 
@@ -163,4 +163,4 @@ for setup, accounts, RCON and the measurement tools. M6 is
 `Code-complete (unverified)`: some exit gates are met on this machine and
 others are still open (no hosted CI, no Windows build, the 240 fps
 reference-machine gate). Section 8.7 of the
-[plan](.agents/engine-production-plan.md) records each gate and its evidence.
+[plan](docs/plan/engine-production-plan.md) records each gate and its evidence.
