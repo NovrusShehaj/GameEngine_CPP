@@ -1,6 +1,6 @@
 # M6 evidence (Capstone A), 2026-11-14
 
-Raw outputs behind section 8.7 of `.agents/engine-production-plan.md`. Machine:
+Raw outputs behind section 8.7 of `docs/plan/engine-production-plan.md`. Machine:
 a laptop with an Intel i7-8665U (4 cores / 8 threads), Intel UHD 620 and NVIDIA
 Quadro P520 (PRIME offload), Linux 7.2 with Hyprland on Wayland. Compilers: GCC 16.2.1, Clang 23.1.3.
 Every match ran through `scripts/run_network_match.py` at its defaults:

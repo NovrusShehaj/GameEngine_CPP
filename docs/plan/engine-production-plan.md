@@ -1,6 +1,6 @@
 # GameEngine_CPP — Production Engine Implementation Plan
 
-**Written:** 2026-11-13 · **Baseline:** `origin/main` at `4cdaaca` · **Supersedes:** sections 20–24 of `.cursor/production-readiness-plan.md` (kept as the historical audit; do not update it further)
+**Written:** 2026-11-13 · **Baseline:** `origin/main` at `4cdaaca` · **Supersedes:** sections 20–24 of `.cursor/production-readiness-plan.md` (the September audit; removed from the repository in `8f7c24d` and kept in git history)
 
 **Inputs:** the September audit plan, the 2026-11-13 M1 readiness review, and a fresh read of the source at `4cdaaca`.
 
