@@ -40,6 +40,14 @@ coverage/
 *.swo
 *~
 
+# AI coding-agent metadata
+.cursor/
+.cursorrules
+.agents/
+.perch/
+.codex/
+.claude/
+
 # OS metadata
 .DS_Store
 Thumbs.db
