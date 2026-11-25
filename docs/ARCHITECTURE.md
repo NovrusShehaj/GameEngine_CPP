@@ -1,7 +1,7 @@
 # Architecture
 
 Current structure and the invariants that keep it honest. Milestone-level plans
-live in [`.agents/engine-production-plan.md`](../.agents/engine-production-plan.md).
+live in [`docs/plan/engine-production-plan.md`](plan/engine-production-plan.md).
 
 ## Layers
 

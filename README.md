@@ -5,7 +5,7 @@ development. It is **not production ready**. This README documents what the
 repository actually contains, verified by the commands shown.
 
 The roadmap and per-item status live in
-[`.agents/engine-production-plan.md`](.agents/engine-production-plan.md). That
+[`docs/plan/engine-production-plan.md`](docs/plan/engine-production-plan.md). That
 plan is the source of truth for milestone status; this README is the entry
 point.
 
