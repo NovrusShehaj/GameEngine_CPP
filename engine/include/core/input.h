@@ -3,13 +3,20 @@
 //
 // Two complementary APIs over the same state:
 //  - Polling (`isKeyDown`, `mousePosition`) for continuous actions.
-//  - Edge queries (`wasKeyPressed`, `wasKeyReleased`) that are true for exactly
-//    the frame the edge was observed.
+//  - Edge queries (`wasKeyPressed`, `wasKeyReleased`) and per-frame deltas.
+//
+// Edges, deltas and text are tracked for two consumers. Outside a fixed step
+// they cover one rendered frame and are cleared by newFrame(), which the
+// application calls once per frame after dispatching. Inside a fixed step
+// (FixedStepScope, opened by Application around each update()) they cover
+// everything since the previous fixed step ended. A frame can run no fixed
+// update (rendering faster than the simulation rate) or several (catch-up);
+// with per-frame edges alone, the first case lost presses before any update
+// saw them and the second reported the same press to every update.
 //
 // State is fed by the platform layer from native callbacks, not by calling
 // back into the window library, so tests drive it with synthetic events and no
-// window exists. Edges are latched during the poll phase and cleared by
-// newFrame(), which the application calls once per frame after dispatching.
+// window exists.
 #pragma once
 
 #include "core/events.h"
@@ -50,6 +57,36 @@ public:
     // released while unfocused cannot stay "down" forever.
     void reset();
 
+    // --- Fixed-step consumption (Application) -----------------------------
+    // While a fixed step is open, edge, delta and text queries report what
+    // happened since the previous fixed step ended. Closing it consumes that
+    // state, so the next fixed step in the same frame starts empty.
+    void beginFixedStep();
+    void endFixedStep();
+    bool inFixedStep() const
+    {
+        return m_inFixedStep;
+    }
+
+    // Opens a fixed step for its lifetime; closes it on every exit path.
+    class FixedStepScope
+    {
+    public:
+        explicit FixedStepScope(Input& input) : m_input(input)
+        {
+            m_input.beginFixedStep();
+        }
+        ~FixedStepScope()
+        {
+            m_input.endFixedStep();
+        }
+        FixedStepScope(const FixedStepScope&) = delete;
+        FixedStepScope& operator=(const FixedStepScope&) = delete;
+
+    private:
+        Input& m_input;
+    };
+
     // --- Polling ----------------------------------------------------------
     bool isKeyDown(Key key) const;
     bool isMouseButtonDown(MouseButton button) const;
@@ -64,21 +101,22 @@ public:
     }
     std::pair<double, double> mouseDelta() const
     {
-        return m_mouseDelta;
+        return m_inFixedStep ? m_step.mouseDelta : m_mouseDelta;
     }
     std::pair<double, double> scrollDelta() const
     {
-        return m_scrollDelta;
+        return m_inFixedStep ? m_step.scrollDelta : m_scrollDelta;
     }
     std::pair<double, double> rawMouseDelta() const
     {
-        return m_rawMouseDelta;
+        return m_inFixedStep ? m_step.rawMouseDelta : m_rawMouseDelta;
     }
 
-    // Text typed since the last newFrame(), in event order.
+    // Text typed since the last newFrame() (or, inside a fixed step, since the
+    // previous fixed step), in event order.
     const std::string& textInput() const
     {
-        return m_text;
+        return m_inFixedStep ? m_step.text : m_text;
     }
 
     // --- Cursor capture (FPS mouse look) ----------------------------------
@@ -121,6 +159,24 @@ private:
     std::pair<double, double> m_rawMouseDelta{0.0, 0.0};
 
     std::string m_text;
+
+    // The same edges, deltas and text, accumulated since the last fixed step.
+    struct StepState {
+        std::array<bool, kKeyCount> keyPressed{};
+        std::array<bool, kKeyCount> keyReleased{};
+        std::array<bool, kMouseButtonCount> mousePressed{};
+        std::array<bool, kMouseButtonCount> mouseReleased{};
+        std::pair<double, double> mouseDelta{0.0, 0.0};
+        std::pair<double, double> scrollDelta{0.0, 0.0};
+        std::pair<double, double> rawMouseDelta{0.0, 0.0};
+        std::string text;
+    };
+    // Text kept for a fixed step is capped so a long run of frames without an
+    // update cannot grow it without bound.
+    static constexpr std::size_t kMaxStepTextBytes = 4096;
+    StepState m_step;
+    bool m_inFixedStep = false;
+
     bool m_cursorCaptured = false;
     std::optional<bool> m_captureRequest;
 };

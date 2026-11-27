@@ -3,6 +3,7 @@
 #include "core/log.h"
 
 #include <cstdlib>
+#include <iterator>
 #include <system_error>
 #include <vector>
 
@@ -40,12 +41,19 @@ bool& rootResolved()
 }
 
 // True when `candidate` is `root` or lies beneath it, compared on
-// lexically-normalised absolute paths.
+// lexically-normalised absolute paths. A root written with a trailing
+// separator ("/opt/game/assets/") iterates with an empty last element; that
+// element is not a directory name, so it is left out of the comparison.
+// Otherwise every asset under such a root was rejected as escaping it.
 bool isWithin(const std::filesystem::path& root, const std::filesystem::path& candidate)
 {
+    auto rootEnd = root.end();
+    if (rootEnd != root.begin() && std::prev(rootEnd)->empty()) {
+        --rootEnd;
+    }
     auto rootIt = root.begin();
     auto candidateIt = candidate.begin();
-    for (; rootIt != root.end(); ++rootIt, ++candidateIt) {
+    for (; rootIt != rootEnd; ++rootIt, ++candidateIt) {
         if (candidateIt == candidate.end() || *rootIt != *candidateIt) {
             return false;
         }

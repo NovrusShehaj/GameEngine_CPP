@@ -87,7 +87,8 @@ public:
         markDirty();
         m_worldDirty = true;
     }
-    // Euler angles in radians (x=pitch, y=yaw, z=roll), applied Y then X then Z.
+    // Euler angles in radians in GLM's convention (x=pitch, y=yaw, z=roll), the
+    // same one glm::eulerAngles reports, so the getter and setter round-trip.
     // Convenience for authoring; stored as a quaternion.
     glm::vec3 eulerAngles() const
     {
@@ -95,7 +96,9 @@ public:
     }
     void setEulerAngles(const glm::vec3& radians)
     {
-        const glm::quat q = glm::quat(glm::vec3(radians.z, radians.y, radians.x));
+        // The angles go to GLM unchanged. Swapping x and z here (the M2-06
+        // version) turned a pitch request into a roll.
+        const glm::quat q = glm::quat(radians);
         setRotation(q);
     }
 
@@ -190,13 +193,16 @@ public:
         m_worldVersion = ++s_nextVersion;
     }
 
-    // M1-compatible composition from an ancestor chain, kept for on-demand
-    // queries between update passes.
+    // Composition from an ancestor chain ordered immediate parent first, as
+    // Scene::ancestors returns it: world = root * ... * parent * local. Kept for
+    // on-demand queries between update passes. (Walking the chain root-first
+    // while left-multiplying produced parent * ... * root * local, which is
+    // wrong for any chain deeper than one parent.)
     glm::mat4 composeWorld(const std::vector<const Transform*>& ancestors) const
     {
         glm::mat4 m = localMatrix();
-        for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
-            m = (*it)->localMatrix() * m;
+        for (const Transform* ancestor : ancestors) {
+            m = ancestor->localMatrix() * m;
         }
         return m;
     }
