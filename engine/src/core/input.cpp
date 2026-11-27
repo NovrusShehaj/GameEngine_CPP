@@ -13,6 +13,7 @@ void Input::onKeyPress(Key key)
         // Edge only on a real transition: holding a key (autorepeat) does not
         // re-fire "pressed" once per repeat.
         m_keyPressed[index] = true;
+        m_step.keyPressed[index] = true;
     }
     m_keyDown[index] = true;
 }
@@ -22,6 +23,7 @@ void Input::onKeyRelease(Key key)
     const std::size_t index = keyIndex(key);
     if (m_keyDown[index]) {
         m_keyReleased[index] = true;
+        m_step.keyReleased[index] = true;
     }
     m_keyDown[index] = false;
 }
@@ -32,6 +34,7 @@ void Input::onTextInput(std::uint32_t codepoint)
     if (codepoint == 0 || codepoint > 0x10FFFF) {
         return;
     }
+    const std::size_t textStart = m_text.size();
     if (codepoint < 0x80) {
         m_text.push_back(static_cast<char>(codepoint));
     } else if (codepoint < 0x800) {
@@ -47,6 +50,10 @@ void Input::onTextInput(std::uint32_t codepoint)
         m_text.push_back(static_cast<char>(0x80u | ((codepoint >> 6u) & 0x3Fu)));
         m_text.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
     }
+
+    if (m_step.text.size() + (m_text.size() - textStart) <= kMaxStepTextBytes) {
+        m_step.text.append(m_text, textStart, std::string::npos);
+    }
 }
 
 void Input::onMouseButtonPress(MouseButton button)
@@ -54,6 +61,7 @@ void Input::onMouseButtonPress(MouseButton button)
     const std::size_t index = mouseIndex(button);
     if (!m_mouseDown[index]) {
         m_mousePressed[index] = true;
+        m_step.mousePressed[index] = true;
     }
     m_mouseDown[index] = true;
 }
@@ -63,6 +71,7 @@ void Input::onMouseButtonRelease(MouseButton button)
     const std::size_t index = mouseIndex(button);
     if (m_mouseDown[index]) {
         m_mouseReleased[index] = true;
+        m_step.mouseReleased[index] = true;
     }
     m_mouseDown[index] = false;
 }
@@ -71,6 +80,8 @@ void Input::onMouseMove(double x, double y)
 {
     m_mouseDelta.first += x - m_mousePosition.first;
     m_mouseDelta.second += y - m_mousePosition.second;
+    m_step.mouseDelta.first += x - m_mousePosition.first;
+    m_step.mouseDelta.second += y - m_mousePosition.second;
     m_mousePosition = {x, y};
 }
 
@@ -78,12 +89,16 @@ void Input::onMouseScroll(double dx, double dy)
 {
     m_scrollDelta.first += dx;
     m_scrollDelta.second += dy;
+    m_step.scrollDelta.first += dx;
+    m_step.scrollDelta.second += dy;
 }
 
 void Input::onRawMouseMove(double dx, double dy)
 {
     m_rawMouseDelta.first += dx;
     m_rawMouseDelta.second += dy;
+    m_step.rawMouseDelta.first += dx;
+    m_step.rawMouseDelta.second += dy;
 }
 
 void Input::newFrame()
@@ -103,6 +118,18 @@ void Input::reset()
     m_keyDown.fill(false);
     m_mouseDown.fill(false);
     newFrame();
+    m_step = StepState{};
+}
+
+void Input::beginFixedStep()
+{
+    m_inFixedStep = true;
+}
+
+void Input::endFixedStep()
+{
+    m_step = StepState{};
+    m_inFixedStep = false;
 }
 
 bool Input::isKeyDown(Key key) const
@@ -117,22 +144,22 @@ bool Input::isMouseButtonDown(MouseButton button) const
 
 bool Input::wasKeyPressed(Key key) const
 {
-    return m_keyPressed[keyIndex(key)];
+    return (m_inFixedStep ? m_step.keyPressed : m_keyPressed)[keyIndex(key)];
 }
 
 bool Input::wasKeyReleased(Key key) const
 {
-    return m_keyReleased[keyIndex(key)];
+    return (m_inFixedStep ? m_step.keyReleased : m_keyReleased)[keyIndex(key)];
 }
 
 bool Input::wasMouseButtonPressed(MouseButton button) const
 {
-    return m_mousePressed[mouseIndex(button)];
+    return (m_inFixedStep ? m_step.mousePressed : m_mousePressed)[mouseIndex(button)];
 }
 
 bool Input::wasMouseButtonReleased(MouseButton button) const
 {
-    return m_mouseReleased[mouseIndex(button)];
+    return (m_inFixedStep ? m_step.mouseReleased : m_mouseReleased)[mouseIndex(button)];
 }
 
 void Input::requestCursorCapture(bool captured)
