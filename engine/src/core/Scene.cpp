@@ -144,7 +144,7 @@ std::vector<EntityIndex> Scene::ancestors(Entity entity) const
     return chain;
 }
 
-bool Scene::isStale(Entity entity) const
+bool Scene::isStaleLocal(Entity entity) const
 {
     const Transform* transform = m_ecs.tryGetComponent<Transform>(entity);
     if (transform == nullptr) {
@@ -167,6 +167,24 @@ bool Scene::isStale(Entity entity) const
         return false;
     }
     return parentTransform->worldVersion() != transform->parentVersionUsed();
+}
+
+bool Scene::isStale(Entity entity) const
+{
+    Entity current = entity;
+    std::size_t guard = 0;
+    const std::size_t limit = m_ecs.entityCount() + 1;
+    while (current.isValid() && guard++ < limit) {
+        if (isStaleLocal(current)) {
+            return true;
+        }
+        const Hierarchy* hierarchy = m_ecs.tryGetComponent<Hierarchy>(current);
+        if (hierarchy == nullptr || hierarchy->parent == kInvalidEntityIndex) {
+            return false;
+        }
+        current = m_ecs.findEntity(hierarchy->parent);
+    }
+    return false;
 }
 
 void Scene::refreshWorld(EntityIndex index)
@@ -201,11 +219,14 @@ void Scene::refreshWorld(EntityIndex index)
     // parent's orientation, then add the parent's double-precision world
     // position. Composing the float matrix and reading its translation column
     // would lose centimetres at kilometre-scale coordinates (D-13).
+    //
+    // The offset goes through the parent's *world* linear part (rotation and
+    // scale of the whole chain). M4-05 fix: the M2-06 version used the parent's
+    // local rotation and ignored scale, so grandchildren of rotated or scaled
+    // parents had wrong double-precision positions.
     const WorldPosition localOffset = transform->position();
     const glm::dvec3 rotatedOffset =
-        glm::dvec3(glm::mat3_cast(parentTransform->rotation()) *
-                   glm::vec3(static_cast<float>(localOffset.x), static_cast<float>(localOffset.y),
-                             static_cast<float>(localOffset.z)));
+        glm::dmat3(glm::mat3(parentTransform->worldMatrix())) * localOffset;
 
     transform->setWorld(world, parentTransform->worldPosition() + rotatedOffset,
                         parentTransform->worldVersion());
@@ -213,30 +234,60 @@ void Scene::refreshWorld(EntityIndex index)
 
 std::size_t Scene::updateTransforms()
 {
-    std::vector<EntityIndex> work;
+    // Walk each hierarchy top-down, so a node is checked only after its parent
+    // has been refreshed and a moved root updates its whole subtree in one call.
+    // The M2-06 version collected the stale nodes before refreshing any of them;
+    // a grandchild's parent had not been recomposed yet, so the grandchild was
+    // missed until a later call. Entities whose parent link is dangling are
+    // walked as roots, and the visited set keeps a malformed hierarchy from
+    // being walked twice.
     const std::size_t limit = m_ecs.capacity();
+    std::vector<bool> visited(limit, false);
+    std::vector<EntityIndex> pending;
+    std::size_t refreshed = 0;
+
+    const auto walk = [&](EntityIndex root) {
+        pending.push_back(root);
+        while (!pending.empty()) {
+            const EntityIndex index = pending.back();
+            pending.pop_back();
+            if (index >= limit || visited[index]) {
+                continue;
+            }
+            const Entity handle = m_ecs.findEntity(index);
+            if (!handle.isValid()) {
+                continue;
+            }
+            visited[index] = true;
+            if (isStaleLocal(handle)) {
+                refreshWorld(index);
+                ++refreshed;
+            }
+            if (const Hierarchy* hierarchy = m_ecs.tryGetComponent<Hierarchy>(handle)) {
+                pending.insert(pending.end(), hierarchy->children.begin(),
+                               hierarchy->children.end());
+            }
+        }
+    };
+
     for (std::size_t slot = 0; slot < limit; ++slot) {
         const Entity handle = m_ecs.findEntity(static_cast<EntityIndex>(slot));
-        if (handle.isValid() && isStale(handle)) {
-            work.push_back(handle.index());
+        if (!handle.isValid()) {
+            continue;
+        }
+        const Hierarchy* hierarchy = m_ecs.tryGetComponent<Hierarchy>(handle);
+        const bool hasLiveParent = hierarchy != nullptr &&
+                                   hierarchy->parent != kInvalidEntityIndex &&
+                                   m_ecs.findEntity(hierarchy->parent).isValid();
+        if (!hasLiveParent) {
+            walk(static_cast<EntityIndex>(slot));
         }
     }
-    if (work.empty()) {
-        return 0;
-    }
-
-    // Order so a parent is refreshed before its children; one pass converges
-    // because a child's staleness clears once its parent is current.
-    std::sort(work.begin(), work.end(), [this](EntityIndex a, EntityIndex b) {
-        return ancestors(m_ecs.findEntity(a)).size() < ancestors(m_ecs.findEntity(b)).size();
-    });
-
-    std::size_t refreshed = 0;
-    for (const EntityIndex index : work) {
-        const Entity handle = m_ecs.findEntity(index);
-        if (isStale(handle)) {
-            refreshWorld(index);
-            ++refreshed;
+    // A child missing from its parent's child list is not reachable from a
+    // root; its parent has been visited by now, so it can be walked on its own.
+    for (std::size_t slot = 0; slot < limit; ++slot) {
+        if (!visited[slot] && m_ecs.findEntity(static_cast<EntityIndex>(slot)).isValid()) {
+            walk(static_cast<EntityIndex>(slot));
         }
     }
     return refreshed;
@@ -273,15 +324,29 @@ WorldPosition Scene::worldPosition(Entity entity) const
         return transform->worldPosition();
     }
 
-    // Precision-preserving path: accumulate along the chain in double
-    // precision without going through the float cache.
-    WorldPosition total = transform->position();
+    // Precision-preserving path: compose the chain root-first in double
+    // precision without going through the float cache. Each ancestor rotates
+    // and scales everything below it (M4-05 fix: the M2-06 version summed the
+    // ancestors' positions and ignored their rotation and scale).
+    std::vector<const Transform*> chain;
     for (EntityIndex ancestorIndex : ancestors(entity)) {
         const Entity ancestorHandle = m_ecs.findEntity(ancestorIndex);
         if (const Transform* ancestorTransform = m_ecs.tryGetComponent<Transform>(ancestorHandle)) {
-            total += ancestorTransform->position();
+            chain.push_back(ancestorTransform);
         }
     }
+    WorldPosition total{0.0, 0.0, 0.0};
+    glm::dquat rotation(1.0, 0.0, 0.0, 0.0);
+    glm::dvec3 scale(1.0);
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+        const Transform* t = *it;
+        total += rotation * (scale * t->position());
+        const glm::quat r = t->rotation();
+        rotation = rotation * glm::dquat(static_cast<double>(r.w), static_cast<double>(r.x),
+                                         static_cast<double>(r.y), static_cast<double>(r.z));
+        scale *= glm::dvec3(t->scale());
+    }
+    total += rotation * (scale * transform->position());
     return total;
 }
 

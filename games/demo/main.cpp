@@ -3,6 +3,8 @@
 // Exercises the supported M1 vertical slice: ECS entities with real Transform
 // components, a system that spins them, a camera, a fixed-step loop, resize
 // handling, and a clean exit on Escape or window close.
+#include "demo_scene.h"
+
 #include "core/Scene.h"
 #include "core/application.h"
 #include "core/input.h"
@@ -34,38 +36,8 @@ using ge::Scene;
 using ge::Transform;
 using ge::WorldPosition;
 
-// Rotation speed is a component, so the system needs no side table. The
-// previous demo kept a parallel std::unordered_map keyed by entity index, which
-// also meant a recycled entity inherited a dead entity's speed.
-struct Spin {
-    float radiansPerSecond = 1.0f;
-};
-
-class SpinSystem final : public ge::System
-{
-public:
-    void update(float deltaTime, const std::set<Entity>& entities) override
-    {
-        for (const Entity entity : entities) {
-            Transform* transform = m_ecs->tryGetComponent<Transform>(entity);
-            const Spin* spin = m_ecs->tryGetComponent<Spin>(entity);
-            if (transform != nullptr && spin != nullptr) {
-                const glm::vec3 euler = transform->eulerAngles();
-                transform->setEulerAngles(glm::vec3(
-                    euler.x, euler.y + spin->radiansPerSecond * static_cast<float>(deltaTime),
-                    euler.z));
-            }
-        }
-    }
-
-    void bind(ECSManager* ecs)
-    {
-        m_ecs = ecs;
-    }
-
-private:
-    ECSManager* m_ecs = nullptr;
-};
+using demo::Spin;
+using demo::SpinSystem;
 
 class DemoGame final : public Application
 {
@@ -102,8 +74,10 @@ protected:
                 continue;
             }
             // World matrix, not local: a parented spinner must follow its
-            // parent (M1-03).
-            Renderer::submit(*m_shader, *m_quad, viewProjection, m_scene.worldMatrix(entity));
+            // parent (M1-03). It is made camera-relative to match
+            // viewProjectionMatrix().
+            Renderer::submit(*m_shader, *m_quad, viewProjection,
+                             demo::modelMatrix(m_scene, entity));
         }
     }
 

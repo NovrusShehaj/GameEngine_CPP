@@ -20,6 +20,8 @@ set(GE_CPU_TEST_SOURCES
     log_tests.cpp
     input_tests.cpp
     lifecycle_tests.cpp
+    regression_tests.cpp
+    demo_scene_tests.cpp
 )
 
 set(GE_GL_BACKED_TEST_SOURCES
@@ -36,7 +38,9 @@ endif()
 
 add_executable(engine_tests ${GE_CPU_TEST_SOURCES})
 target_link_libraries(engine_tests PRIVATE GameEngine::engine)
-target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# games/demo is on the path so the demo's scene code is tested, not copied.
+target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                ${CMAKE_CURRENT_SOURCE_DIR}/../games/demo)
 gameengine_set_warnings(engine_tests)
 
 add_test(NAME engine_tests COMMAND engine_tests)
@@ -51,7 +55,8 @@ if(NOT GAMEENGINE_HEADLESS)
         demo_render_tests.cpp
     )
     target_link_libraries(gl_context_tests PRIVATE GameEngine::engine)
-    target_include_directories(gl_context_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(gl_context_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                        ${CMAKE_CURRENT_SOURCE_DIR}/../games/demo)
     gameengine_set_warnings(gl_context_tests)
 
     add_test(NAME gl_context_tests COMMAND gl_context_tests)

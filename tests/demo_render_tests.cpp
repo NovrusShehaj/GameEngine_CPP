@@ -6,6 +6,7 @@
 // static scene and a rotating scene must produce different images, and an
 // unchanged scene must produce identical ones, so the test cannot pass by
 // accident on a blank frame.
+#include "demo_scene.h"
 #include "gl_context_support.h"
 
 #include "core/Scene.h"
@@ -52,33 +53,9 @@ void main() {
 }
 )";
 
-struct Spin {
-    float radiansPerSecond = 1.0f;
-};
-
-class SpinSystem final : public System
-{
-public:
-    void update(float delta, const std::set<Entity>& entities) override
-    {
-        for (const Entity entity : entities) {
-            Transform* transform = m_ecs->tryGetComponent<Transform>(entity);
-            const Spin* spin = m_ecs->tryGetComponent<Spin>(entity);
-            if (transform != nullptr && spin != nullptr) {
-                const glm::vec3 euler = transform->eulerAngles();
-                transform->setEulerAngles(
-                    glm::vec3(euler.x, euler.y + spin->radiansPerSecond * delta, euler.z));
-            }
-        }
-    }
-    void bind(ECSManager* ecs)
-    {
-        m_ecs = ecs;
-    }
-
-private:
-    ECSManager* m_ecs = nullptr;
-};
+// The demo's own spin system, not a copy of it.
+using demo::Spin;
+using demo::SpinSystem;
 
 // Offscreen single-colour-plus-depth target.
 class Target

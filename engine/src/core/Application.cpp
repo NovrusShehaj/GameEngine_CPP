@@ -175,10 +175,13 @@ void Application::run()
             m_clock.resume();
         }
 
-        // 3. Fixed-step updates.
+        // 3. Fixed-step updates. Each one sees the input edges that arrived
+        //    since the previous update ended, so a frame that runs no update
+        //    does not drop a press and a catch-up frame does not repeat it.
         m_clock.beginFrame(m_clockSource->now());
         const FrameClock::FrameStep step = m_clock.endFrame();
         for (int i = 0; i < step.steps; ++i) {
+            const Input::FixedStepScope inputStep(m_window->input());
             update(m_clock.fixedStep());
         }
 

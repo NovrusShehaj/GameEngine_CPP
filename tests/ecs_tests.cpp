@@ -194,5 +194,7 @@ TEST_CASE("templates work across translation units via component pool sizes")
     ecs.addComponent<Tag>(e, Tag{42});
     const Tag* tag = ecs.tryGetComponent<Tag>(e);
     CHECK(tag != nullptr);
-    CHECK(tag->value == 42);
+    if (tag != nullptr) {
+        CHECK(tag->value == 42);
+    }
 }
