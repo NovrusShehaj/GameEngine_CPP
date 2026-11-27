@@ -102,14 +102,28 @@ void ECSManager::updateSystems(float deltaTime)
         return;
     }
 
+    // The flag is cleared on every exit, including an exception thrown by a
+    // system. Without the guard, a throwing system left the manager marked as
+    // mid-pass forever: every later updateSystems() was refused as re-entrant
+    // and structural edits stayed deferred. Changes queued before the throw
+    // stay queued and are applied by the next flushDeferred() or pass.
+    struct UpdatePassGuard {
+        bool& flag;
+        ~UpdatePassGuard()
+        {
+            flag = false;
+        }
+    };
     m_inUpdatePass = true;
-    for (auto& entry : m_systems) {
-        const auto membersIt = m_systemEntities.find(entry.first);
-        if (membersIt != m_systemEntities.end()) {
-            entry.second->update(deltaTime, membersIt->second);
+    {
+        const UpdatePassGuard guard{m_inUpdatePass};
+        for (auto& entry : m_systems) {
+            const auto membersIt = m_systemEntities.find(entry.first);
+            if (membersIt != m_systemEntities.end()) {
+                entry.second->update(deltaTime, membersIt->second);
+            }
         }
     }
-    m_inUpdatePass = false;
     applyDeferredChanges();
 }
 

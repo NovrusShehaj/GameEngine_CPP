@@ -93,7 +93,12 @@ public:
 private:
     bool isAncestorOf(EntityIndex ancestor, EntityIndex node) const;
     // True when this entity's cached world state no longer matches its local
-    // data or its parent's version (M2-06).
+    // data or its parent's version (M2-06). This checks one link only, which is
+    // enough once the parent is current: updateTransforms() walks parents first.
+    bool isStaleLocal(Entity entity) const;
+    // True when the cached world state is out of date anywhere on the chain to
+    // the root. Queries between update passes use this, so moving a root is
+    // seen by its grandchildren before the next updateTransforms().
     bool isStale(Entity entity) const;
     // Recomputes one entity's world matrix from its parent's cached value.
     void refreshWorld(EntityIndex index);
