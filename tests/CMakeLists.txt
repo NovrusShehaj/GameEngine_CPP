@@ -21,6 +21,7 @@ set(GE_CPU_TEST_SOURCES
     log_tests.cpp
     input_tests.cpp
     lifecycle_tests.cpp
+    regression_tests.cpp
     m4_scene_serialization_tests.cpp
     m5_physics_tests.cpp
     m5_character_tests.cpp

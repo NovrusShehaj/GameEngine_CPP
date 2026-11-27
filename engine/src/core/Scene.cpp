@@ -144,7 +144,7 @@ std::vector<EntityIndex> Scene::ancestors(Entity entity) const
     return chain;
 }
 
-bool Scene::isStale(Entity entity) const
+bool Scene::isStaleLocal(Entity entity) const
 {
     const Transform* transform = m_ecs.tryGetComponent<Transform>(entity);
     if (transform == nullptr) {
@@ -167,6 +167,24 @@ bool Scene::isStale(Entity entity) const
         return false;
     }
     return parentTransform->worldVersion() != transform->parentVersionUsed();
+}
+
+bool Scene::isStale(Entity entity) const
+{
+    Entity current = entity;
+    std::size_t guard = 0;
+    const std::size_t limit = m_ecs.entityCount() + 1;
+    while (current.isValid() && guard++ < limit) {
+        if (isStaleLocal(current)) {
+            return true;
+        }
+        const Hierarchy* hierarchy = m_ecs.tryGetComponent<Hierarchy>(current);
+        if (hierarchy == nullptr || hierarchy->parent == kInvalidEntityIndex) {
+            return false;
+        }
+        current = m_ecs.findEntity(hierarchy->parent);
+    }
+    return false;
 }
 
 void Scene::refreshWorld(EntityIndex index)
@@ -216,30 +234,60 @@ void Scene::refreshWorld(EntityIndex index)
 
 std::size_t Scene::updateTransforms()
 {
-    std::vector<EntityIndex> work;
+    // Walk each hierarchy top-down, so a node is checked only after its parent
+    // has been refreshed and a moved root updates its whole subtree in one call.
+    // The M2-06 version collected the stale nodes before refreshing any of them;
+    // a grandchild's parent had not been recomposed yet, so the grandchild was
+    // missed until a later call. Entities whose parent link is dangling are
+    // walked as roots, and the visited set keeps a malformed hierarchy from
+    // being walked twice.
     const std::size_t limit = m_ecs.capacity();
+    std::vector<bool> visited(limit, false);
+    std::vector<EntityIndex> pending;
+    std::size_t refreshed = 0;
+
+    const auto walk = [&](EntityIndex root) {
+        pending.push_back(root);
+        while (!pending.empty()) {
+            const EntityIndex index = pending.back();
+            pending.pop_back();
+            if (index >= limit || visited[index]) {
+                continue;
+            }
+            const Entity handle = m_ecs.findEntity(index);
+            if (!handle.isValid()) {
+                continue;
+            }
+            visited[index] = true;
+            if (isStaleLocal(handle)) {
+                refreshWorld(index);
+                ++refreshed;
+            }
+            if (const Hierarchy* hierarchy = m_ecs.tryGetComponent<Hierarchy>(handle)) {
+                pending.insert(pending.end(), hierarchy->children.begin(),
+                               hierarchy->children.end());
+            }
+        }
+    };
+
     for (std::size_t slot = 0; slot < limit; ++slot) {
         const Entity handle = m_ecs.findEntity(static_cast<EntityIndex>(slot));
-        if (handle.isValid() && isStale(handle)) {
-            work.push_back(handle.index());
+        if (!handle.isValid()) {
+            continue;
+        }
+        const Hierarchy* hierarchy = m_ecs.tryGetComponent<Hierarchy>(handle);
+        const bool hasLiveParent = hierarchy != nullptr &&
+                                   hierarchy->parent != kInvalidEntityIndex &&
+                                   m_ecs.findEntity(hierarchy->parent).isValid();
+        if (!hasLiveParent) {
+            walk(static_cast<EntityIndex>(slot));
         }
     }
-    if (work.empty()) {
-        return 0;
-    }
-
-    // Order so a parent is refreshed before its children; one pass converges
-    // because a child's staleness clears once its parent is current.
-    std::sort(work.begin(), work.end(), [this](EntityIndex a, EntityIndex b) {
-        return ancestors(m_ecs.findEntity(a)).size() < ancestors(m_ecs.findEntity(b)).size();
-    });
-
-    std::size_t refreshed = 0;
-    for (const EntityIndex index : work) {
-        const Entity handle = m_ecs.findEntity(index);
-        if (isStale(handle)) {
-            refreshWorld(index);
-            ++refreshed;
+    // A child missing from its parent's child list is not reachable from a
+    // root; its parent has been visited by now, so it can be walked on its own.
+    for (std::size_t slot = 0; slot < limit; ++slot) {
+        if (!visited[slot] && m_ecs.findEntity(static_cast<EntityIndex>(slot)).isValid()) {
+            walk(static_cast<EntityIndex>(slot));
         }
     }
     return refreshed;
