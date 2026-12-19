@@ -284,6 +284,45 @@ TEST_CASE("frame queries outside a fixed step keep their per-frame meaning")
     CHECK(!input.wasKeyPressed(Key::Escape));
 }
 
+TEST_CASE("captured cursor motion is reported as raw mouse motion")
+{
+    Input input;
+    input.onMouseMove(400.0, 300.0);
+    input.newFrame();
+    input.setCursorCaptured(true);
+    input.onMouseMove(400.0, 300.0); // first position after the capture change
+    input.onMouseMove(410.0, 295.0);
+    CHECK(input.rawMouseDelta().first == 10.0 && input.rawMouseDelta().second == -5.0);
+    CHECK(input.mouseDelta().first == 10.0 && input.mouseDelta().second == -5.0);
+    {
+        const Input::FixedStepScope step(input);
+        CHECK(input.rawMouseDelta().first == 10.0 && input.rawMouseDelta().second == -5.0);
+    }
+    input.newFrame();
+    CHECK(input.rawMouseDelta().first == 0.0 && input.rawMouseDelta().second == 0.0);
+
+    // Released: cursor motion is ordinary motion again, not raw motion.
+    input.setCursorCaptured(false);
+    input.onMouseMove(200.0, 100.0);
+    input.onMouseMove(203.0, 104.0);
+    CHECK(input.mouseDelta().first == 3.0 && input.mouseDelta().second == 4.0);
+    CHECK(input.rawMouseDelta().first == 0.0 && input.rawMouseDelta().second == 0.0);
+}
+
+TEST_CASE("the cursor jump when capture changes is not reported as motion")
+{
+    Input input;
+    input.onMouseMove(900.0, 700.0);
+    input.newFrame();
+    // Disabling the cursor moves it, so the first position afterwards is a jump.
+    input.setCursorCaptured(true);
+    input.onMouseMove(640.0, 360.0);
+    CHECK(input.mouseDelta().first == 0.0 && input.mouseDelta().second == 0.0);
+    CHECK(input.rawMouseDelta().first == 0.0 && input.rawMouseDelta().second == 0.0);
+    input.onMouseMove(642.0, 361.0);
+    CHECK(input.rawMouseDelta().first == 2.0 && input.rawMouseDelta().second == 1.0);
+}
+
 // --- ECSManager::updateSystems ------------------------------------------------------
 
 TEST_CASE("a system that throws does not wedge the ECS")
