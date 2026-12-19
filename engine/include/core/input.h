@@ -107,6 +107,12 @@ public:
     {
         return m_inFixedStep ? m_step.scrollDelta : m_scrollDelta;
     }
+    // Unaccelerated motion while the cursor is captured. GLFW has no separate
+    // raw-motion callback: with GLFW_RAW_MOUSE_MOTION enabled, raw motion
+    // arrives through the cursor-position callback while the cursor is
+    // disabled, so onMouseMove() reports captured motion here as well as in
+    // mouseDelta(). onRawMouseMove() remains for platforms that deliver raw
+    // motion separately.
     std::pair<double, double> rawMouseDelta() const
     {
         return m_inFixedStep ? m_step.rawMouseDelta : m_rawMouseDelta;
@@ -157,6 +163,9 @@ private:
     std::pair<double, double> m_mouseDelta{0.0, 0.0};
     std::pair<double, double> m_scrollDelta{0.0, 0.0};
     std::pair<double, double> m_rawMouseDelta{0.0, 0.0};
+    // Set when capture changes. Disabling or restoring the cursor moves it, so
+    // the next position becomes the new reference instead of a delta.
+    bool m_resyncMouse = false;
 
     std::string m_text;
 
