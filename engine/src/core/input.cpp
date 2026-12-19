@@ -78,11 +78,26 @@ void Input::onMouseButtonRelease(MouseButton button)
 
 void Input::onMouseMove(double x, double y)
 {
-    m_mouseDelta.first += x - m_mousePosition.first;
-    m_mouseDelta.second += y - m_mousePosition.second;
-    m_step.mouseDelta.first += x - m_mousePosition.first;
-    m_step.mouseDelta.second += y - m_mousePosition.second;
+    if (m_resyncMouse) {
+        // First position after a capture change: the window library moved the
+        // cursor, so this is a new reference point, not motion.
+        m_resyncMouse = false;
+        m_mousePosition = {x, y};
+        return;
+    }
+    const double dx = x - m_mousePosition.first;
+    const double dy = y - m_mousePosition.second;
+    m_mouseDelta.first += dx;
+    m_mouseDelta.second += dy;
+    m_step.mouseDelta.first += dx;
+    m_step.mouseDelta.second += dy;
     m_mousePosition = {x, y};
+    if (m_cursorCaptured) {
+        // Raw motion is delivered through this callback while captured (see
+        // rawMouseDelta()). Nothing else fed onRawMouseMove, so a camera that
+        // read raw motion never turned.
+        onRawMouseMove(dx, dy);
+    }
 }
 
 void Input::onMouseScroll(double dx, double dy)
@@ -179,6 +194,9 @@ std::pair<bool, bool> Input::consumeCaptureRequest()
 
 void Input::setCursorCaptured(bool captured)
 {
+    if (captured != m_cursorCaptured) {
+        m_resyncMouse = true;
+    }
     m_cursorCaptured = captured;
 }
 
