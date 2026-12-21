@@ -31,6 +31,9 @@ void* glfwProcAddress(const char* name)
 
 bool g_glfwInitialized = false;
 
+// How long a suspended frame waits for events before looping again.
+constexpr double kSuspendedWaitSeconds = 0.1;
+
 } // namespace
 
 Application::Application(const Config& config) : m_config(config), m_jobSystem(config.workerThreads)
@@ -113,12 +116,15 @@ void Application::run()
 
     m_running = true;
     m_quitRequested = false;
+    // Time starts now. Measuring the first frame from the clock's epoch (for
+    // the steady clock, system uptime) ran a full burst of fixed steps before
+    // anything was drawn.
+    m_clock.restart(m_clockSource->now());
 
     while (!m_window->shouldClose() && !m_quitRequested) {
         m_window->pollEvents();
 
-        const bool suspended =
-            m_window->isMinimized() || (m_config.pauseWhenUnfocused && !m_window->isFocused());
+        const bool suspended = isSuspended();
         if (suspended) {
             m_clock.pause();
         } else {
@@ -141,9 +147,21 @@ void Application::run()
 
         present();
         m_window->input().newFrame();
+
+        // 6. A suspended frame drew nothing, so block until the next event,
+        //    with a short timeout so a quit request is still seen promptly.
+        //    Polling here kept a core at 100% while the window was minimized.
+        if (suspended) {
+            m_window->waitEvents(kSuspendedWaitSeconds);
+        }
     }
 
     m_running = false;
+}
+
+bool Application::isSuspended() const
+{
+    return m_window->isMinimized() || (m_config.pauseWhenUnfocused && !m_window->isFocused());
 }
 
 void Application::present()

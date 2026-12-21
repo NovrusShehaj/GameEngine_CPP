@@ -5,6 +5,7 @@
 // exception escaping a system update.
 #include "core/Scene.h"
 #include "core/asset_path.h"
+#include "core/frame_clock.h"
 #include "core/input.h"
 #include "ecs/ECSManager.h"
 #include "testing_framework.h"
@@ -18,6 +19,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 #include <process.h>
@@ -350,4 +352,109 @@ TEST_CASE("a system that throws does not wedge the ECS")
     ecs.updateSystems(0.016f);
     CHECK(system->calls == 2); // the pass ran instead of being refused as re-entrant
     CHECK(!ecs.isAlive(victim));
+}
+
+// --- System order and late registration -------------------------------------
+
+namespace
+{
+
+std::vector<int> g_updateLog;
+
+template <int N>
+class OrderedSystem final : public System
+{
+public:
+    void update(float /*deltaTime*/, const std::set<Entity>& /*entities*/) override
+    {
+        g_updateLog.push_back(N);
+    }
+};
+
+class MemberCountingSystem final : public System
+{
+public:
+    void update(float /*deltaTime*/, const std::set<Entity>& entities) override
+    {
+        lastMemberCount = entities.size();
+        ++passes;
+    }
+    std::size_t lastMemberCount = 0;
+    int passes = 0;
+};
+
+template <int N>
+void registerOrdered(ECSManager& ecs)
+{
+    ecs.registerSystem<OrderedSystem<N>>();
+    ecs.setSystemSignature<OrderedSystem<N>, Transform>();
+}
+
+} // namespace
+
+TEST_CASE("systems update in the order they were registered")
+{
+    ECSManager ecs;
+    const Entity entity = ecs.createEntity();
+    ecs.addComponent<Transform>(entity);
+
+    // A scrambled order, so a hash-map iteration order cannot match by luck.
+    registerOrdered<5>(ecs);
+    registerOrdered<2>(ecs);
+    registerOrdered<7>(ecs);
+    registerOrdered<0>(ecs);
+    registerOrdered<3>(ecs);
+    registerOrdered<6>(ecs);
+    registerOrdered<1>(ecs);
+    registerOrdered<4>(ecs);
+    registerOrdered<2>(ecs); // a duplicate registration does not run it twice
+
+    g_updateLog.clear();
+    ecs.updateSystems(0.016f);
+    CHECK((g_updateLog == std::vector<int>{5, 2, 7, 0, 3, 6, 1, 4}));
+}
+
+TEST_CASE("a signature set before its system is registered covers existing entities")
+{
+    ECSManager ecs;
+    for (int i = 0; i < 3; ++i) {
+        ecs.addComponent<Transform>(ecs.createEntity());
+    }
+
+    ecs.setSystemSignature<MemberCountingSystem, Transform>();
+    MemberCountingSystem* system = ecs.registerSystem<MemberCountingSystem>();
+    ecs.updateSystems(0.016f);
+    CHECK(system->passes == 1);
+    CHECK(system->lastMemberCount == 3);
+
+    // Membership keeps tracking after registration.
+    ecs.addComponent<Transform>(ecs.createEntity());
+    ecs.updateSystems(0.016f);
+    CHECK(system->lastMemberCount == 4);
+}
+
+// --- FrameClock::restart --------------------------------------------------------
+
+TEST_CASE("a restarted clock does not count its epoch as the first frame")
+{
+    // A steady clock reports seconds since an unspecified epoch: system uptime
+    // on Linux. Measured from zero, the first frame clamped to maxElapsed and
+    // ran eight fixed steps at once.
+    FrameClock clock(1.0 / 60.0, 0.25, 8);
+    clock.restart(5000.0);
+    clock.beginFrame(5000.0);
+    FrameClock::FrameStep step = clock.endFrame();
+    CHECK(step.steps == 0);
+    CHECK(clock.discardedSteps() == 0);
+
+    clock.beginFrame(5000.0 + 1.0 / 60.0 + 1e-9);
+    step = clock.endFrame();
+    CHECK(step.steps == 1);
+    CHECK(clock.discardedSteps() == 0);
+
+    // Restarting also drops banked time, so a second run() starts clean.
+    clock.beginFrame(5000.0 + 1.5 / 60.0);
+    clock.restart(6000.0);
+    clock.beginFrame(6000.0);
+    CHECK(clock.endFrame().steps == 0);
 }

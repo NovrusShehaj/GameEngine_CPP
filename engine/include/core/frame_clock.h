@@ -72,6 +72,18 @@ public:
         return m_maxSteps;
     }
 
+    // Starts timing from `now`: the next beginFrame() measures from here, and
+    // any banked time is dropped. Application::run() calls this before its
+    // first frame. Without it the first frame measured from zero, which for a
+    // steady clock is its epoch (system uptime on Linux), so it clamped to
+    // maxElapsed and ran a full burst of fixed steps before anything was drawn.
+    void restart(Seconds now)
+    {
+        m_lastNow = std::isfinite(now) ? now : 0.0;
+        m_elapsed = 0.0;
+        m_accumulator = 0.0;
+    }
+
     // Call once at the top of the frame with the current monotonic time.
     void beginFrame(Seconds now)
     {

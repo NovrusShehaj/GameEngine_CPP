@@ -117,10 +117,14 @@ void ECSManager::updateSystems(float deltaTime)
     m_inUpdatePass = true;
     {
         const UpdatePassGuard guard{m_inUpdatePass};
-        for (auto& entry : m_systems) {
-            const auto membersIt = m_systemEntities.find(entry.first);
-            if (membersIt != m_systemEntities.end()) {
-                entry.second->update(deltaTime, membersIt->second);
+        // Registration order. Indexed rather than range-based, so a system
+        // registered during the pass cannot invalidate the iteration.
+        for (std::size_t i = 0; i < m_systemOrder.size(); ++i) {
+            const std::type_index type = m_systemOrder[i];
+            const auto systemIt = m_systems.find(type);
+            const auto membersIt = m_systemEntities.find(type);
+            if (systemIt != m_systems.end() && membersIt != m_systemEntities.end()) {
+                systemIt->second->update(deltaTime, membersIt->second);
             }
         }
     }
