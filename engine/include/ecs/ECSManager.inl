@@ -131,6 +131,14 @@ T* ECSManager::registerSystem(Args&&... args)
         // Duplicate registration returns the existing instance.
         return static_cast<T*>(result.first->second.get());
     }
+    m_systemOrder.push_back(std::type_index(typeid(T)));
+    // A signature declared before the system was registered applies now. Its
+    // membership set is already current: setSystemSignature() builds it, and
+    // component changes keep it up to date, whether or not the system exists.
+    if (const auto stored = m_systemSignatures.find(std::type_index(typeid(T)));
+        stored != m_systemSignatures.end()) {
+        static_cast<System*>(raw)->m_signature = stored->second;
+    }
     return raw;
 }
 
@@ -151,12 +159,14 @@ void ECSManager::setSystemSignature()
     m_systemSignatures[std::type_index(typeid(T))] = signature;
 
     System* sys = system(std::type_index(typeid(T)));
-    if (sys == nullptr) {
-        return;
+    if (sys != nullptr) {
+        sys->m_signature = signature;
     }
-    sys->m_signature = signature;
 
-    // Refresh membership for all live entities against the new signature.
+    // Refresh membership for all live entities against the new signature. This
+    // runs even before the system is registered (returning early here left
+    // out every entity that already matched), and registerSystem() picks the
+    // stored signature up.
     std::set<Entity>& members = m_systemEntities[std::type_index(typeid(T))];
     members.clear();
     for (EntityIndex index = 0; index < m_generations.size(); ++index) {
