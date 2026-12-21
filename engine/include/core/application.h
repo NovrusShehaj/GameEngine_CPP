@@ -91,6 +91,11 @@ protected:
     {
         (void)event;
     }
+    // Whether the current frame is suspended: no fixed updates, no render, and
+    // the loop waits for events instead of spinning. The default suspends while
+    // the window is minimized, or unfocused when Config::pauseWhenUnfocused is
+    // set.
+    virtual bool isSuspended() const;
 
     void setClock(Clock* clock)
     {

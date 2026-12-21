@@ -53,6 +53,10 @@ public:
     // Drains native events and dispatches them to the registered listener.
     // Also applies any pending cursor-capture request.
     void pollEvents();
+    // Like pollEvents(), but blocks until an event arrives or `timeoutSeconds`
+    // passes. Used while the application is suspended, so the loop sleeps
+    // instead of spinning a core.
+    void waitEvents(double timeoutSeconds);
     // Presents the back buffer. No-op while the framebuffer has zero area.
     void swapBuffers();
 
