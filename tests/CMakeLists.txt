@@ -46,6 +46,15 @@ gameengine_set_warnings(engine_tests)
 add_test(NAME engine_tests COMMAND engine_tests)
 set_tests_properties(engine_tests PROPERTIES LABELS "cpu" TIMEOUT 120)
 
+# Allocation-failure injection replaces the global operator new, so it runs in
+# its own binary instead of inside engine_tests.
+add_executable(pool_failure_tests test_main.cpp pool_failure_tests.cpp)
+target_link_libraries(pool_failure_tests PRIVATE GameEngine::engine)
+target_include_directories(pool_failure_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+gameengine_set_warnings(pool_failure_tests)
+add_test(NAME pool_failure_tests COMMAND pool_failure_tests)
+set_tests_properties(pool_failure_tests PROPERTIES LABELS "cpu" TIMEOUT 60)
+
 if(NOT GAMEENGINE_HEADLESS)
     # Real-context suite: opens a window and issues real GL calls.
     add_executable(gl_context_tests
@@ -65,6 +74,17 @@ if(NOT GAMEENGINE_HEADLESS)
     set_tests_properties(gl_context_tests PROPERTIES
         LABELS "gl"
         TIMEOUT 180
+        SKIP_RETURN_CODE 77)
+
+    # The real Application loop with a window, driven by a counting clock.
+    add_executable(application_loop_tests application_loop_tests.cpp)
+    target_link_libraries(application_loop_tests PRIVATE GameEngine::engine)
+    target_include_directories(application_loop_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    gameengine_set_warnings(application_loop_tests)
+    add_test(NAME application_loop_tests COMMAND application_loop_tests)
+    set_tests_properties(application_loop_tests PROPERTIES
+        LABELS "gl"
+        TIMEOUT 60
         SKIP_RETURN_CODE 77)
 endif()
 

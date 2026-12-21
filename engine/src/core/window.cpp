@@ -285,6 +285,12 @@ void Window::pollEvents()
     applyCaptureRequest();
 }
 
+void Window::waitEvents(double timeoutSeconds)
+{
+    glfwWaitEventsTimeout(timeoutSeconds > 0.0 ? timeoutSeconds : 0.0);
+    applyCaptureRequest();
+}
+
 void Window::swapBuffers()
 {
     if (m_window == nullptr) {

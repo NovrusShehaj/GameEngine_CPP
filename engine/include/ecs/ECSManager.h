@@ -201,6 +201,10 @@ private:
 
     std::unordered_map<ComponentTypeId, std::unique_ptr<IComponentPool>> m_pools;
     std::unordered_map<std::type_index, std::unique_ptr<System>> m_systems;
+    // Registration order; updateSystems() runs systems in it. Iterating the
+    // hash map instead ran them in an order that could change between
+    // compilers, platforms and builds.
+    std::vector<std::type_index> m_systemOrder;
     std::unordered_map<std::type_index, Signature> m_systemSignatures;
     std::unordered_map<std::type_index, std::set<Entity>> m_systemEntities;
 

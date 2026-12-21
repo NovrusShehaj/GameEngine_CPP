@@ -39,6 +39,9 @@ void* glfwProcAddress(const char* name)
 // terminates a session it did not start.
 bool g_glfwInitialized = false;
 
+// How long a suspended frame waits for events before looping again.
+constexpr double kSuspendedWaitSeconds = 0.1;
+
 std::string glVersionString()
 {
     // GLFW defines GL_VERSION and GL_RENDERER as macros, so the engine's enum
@@ -158,6 +161,10 @@ void Application::run()
 
     m_running = true;
     m_quitRequested = false;
+    // Time starts now. Measuring the first frame from the clock's epoch (for
+    // the steady clock, system uptime) ran a full burst of fixed steps before
+    // anything was drawn.
+    m_clock.restart(m_clockSource->now());
 
     while (!m_window->shouldClose() && !m_quitRequested) {
         // 1. Poll first so this frame's input is available to this frame's
@@ -167,8 +174,7 @@ void Application::run()
         // 2. Suspension policy: a minimized window is not rendered or
         //    simulated, and the clock is paused so resuming does not replay
         //    the time spent minimized as a catch-up burst.
-        const bool suspended =
-            m_window->isMinimized() || (m_config.pauseWhenUnfocused && !m_window->isFocused());
+        const bool suspended = isSuspended();
         if (suspended) {
             m_clock.pause();
         } else {
@@ -193,9 +199,21 @@ void Application::run()
         // 5. Present, then clear this frame's input edges.
         present();
         m_window->input().newFrame();
+
+        // 6. A suspended frame drew nothing, so block until the next event,
+        //    with a short timeout so a quit request is still seen promptly.
+        //    Polling here kept a core at 100% while the window was minimized.
+        if (suspended) {
+            m_window->waitEvents(kSuspendedWaitSeconds);
+        }
     }
 
     m_running = false;
+}
+
+bool Application::isSuspended() const
+{
+    return m_window->isMinimized() || (m_config.pauseWhenUnfocused && !m_window->isFocused());
 }
 
 void Application::present()

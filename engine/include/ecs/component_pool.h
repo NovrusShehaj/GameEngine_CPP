@@ -53,14 +53,25 @@ public:
         }
 
         // Construct first, then record the slot. If construction throws, no
-        // array grows and no lookup entry is written (M1-05).
+        // array grows and no lookup entry is written (M1-05). If recording runs
+        // out of memory, every container that already grew is rolled back, so
+        // the parallel arrays never disagree in length.
         m_components.emplace_back(std::forward<Args>(args)...);
         const std::size_t slot = m_components.size() - 1;
+        std::size_t recorded = 0;
         try {
             m_slots.push_back(index);
+            recorded = 1;
             m_generations.emplace_back(generation);
+            recorded = 2;
             m_lookup.emplace(index, slot);
         } catch (...) {
+            if (recorded >= 2) {
+                m_generations.pop_back();
+            }
+            if (recorded >= 1) {
+                m_slots.pop_back();
+            }
             m_components.pop_back();
             throw;
         }
