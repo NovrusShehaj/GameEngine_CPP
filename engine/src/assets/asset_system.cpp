@@ -152,6 +152,7 @@ AssetSystem::~AssetSystem()
     {
         std::lock_guard<std::mutex> qlock(m_gpuQueueMutex);
         m_gpuFinalizeQueue.clear();
+        m_deferredFinalizers.clear();
     }
 }
 
@@ -401,21 +402,42 @@ void AssetSystem::enqueueGpuFinalizer(std::function<void()> mainThreadGpuJob)
     m_gpuFinalizeQueue.push_back(std::move(mainThreadGpuJob));
 }
 
+void AssetSystem::deferGpuFinalizer(std::function<void()> mainThreadGpuJob)
+{
+    std::lock_guard<std::mutex> lock(m_gpuQueueMutex);
+    m_deferredFinalizers.push_back(std::move(mainThreadGpuJob));
+}
+
 std::size_t AssetSystem::processMainThreadQueue(std::size_t maxFinalizations)
 {
     std::size_t processed = 0;
+    // Deferred jobs (a material waiting on its textures) get a turn at the
+    // start of each drain, and again whenever another job made progress since
+    // they were deferred. A pass in which every job only deferred itself ends
+    // the drain, so waiting never spins the main thread.
+    bool progressSinceDeferral = true;
     for (;;) {
         if (maxFinalizations > 0 && processed >= maxFinalizations) {
             break;
         }
         std::function<void()> job;
+        std::size_t deferredBefore = 0;
         {
             std::lock_guard<std::mutex> lock(m_gpuQueueMutex);
             if (m_gpuFinalizeQueue.empty()) {
-                break;
+                if (m_deferredFinalizers.empty() || !progressSinceDeferral) {
+                    break;
+                }
+                for (auto& deferred : m_deferredFinalizers) {
+                    m_gpuFinalizeQueue.push_back(std::move(deferred));
+                }
+                m_deferredFinalizers.clear();
+                progressSinceDeferral = false;
+                continue;
             }
             job = std::move(m_gpuFinalizeQueue.front());
             m_gpuFinalizeQueue.pop_front();
+            deferredBefore = m_deferredFinalizers.size();
         }
         if (job) {
             if (std::this_thread::get_id() == m_mainThreadId) {
@@ -423,6 +445,10 @@ std::size_t AssetSystem::processMainThreadQueue(std::size_t maxFinalizations)
             }
             job();
             ++processed;
+            std::lock_guard<std::mutex> lock(m_gpuQueueMutex);
+            if (m_deferredFinalizers.size() == deferredBefore) {
+                progressSinceDeferral = true;
+            }
         }
     }
     return processed;
@@ -431,7 +457,7 @@ std::size_t AssetSystem::processMainThreadQueue(std::size_t maxFinalizations)
 std::size_t AssetSystem::pendingGpuFinalizationCount() const noexcept
 {
     std::lock_guard<std::mutex> lock(m_gpuQueueMutex);
-    return m_gpuFinalizeQueue.size();
+    return m_gpuFinalizeQueue.size() + m_deferredFinalizers.size();
 }
 
 void AssetSystem::waitForAllAsyncLoads()
@@ -476,16 +502,13 @@ std::size_t AssetSystem::collectGarbage()
 }
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
-bool AssetSystem::makeRoomLocked(std::size_t capacity)
+template <typename Table>
+bool AssetSystem::makeRoomLocked(Table& table)
 {
-    if (m_audios.size() >= capacity || m_meshes.size() >= capacity ||
-        m_textures.size() >= capacity || m_materials.size() >= capacity ||
-        m_shaders.size() >= capacity || m_scenes.size() >= capacity) {
+    if (table.size() >= kMaxResidentAssets) {
         collectGarbageLocked();
     }
-    return m_audios.size() < capacity && m_meshes.size() < capacity &&
-           m_textures.size() < capacity && m_materials.size() < capacity &&
-           m_shaders.size() < capacity && m_scenes.size() < capacity;
+    return table.size() < kMaxResidentAssets;
 }
 #endif
 
@@ -548,7 +571,10 @@ AssetHandle<T> AssetSystem::requestCpuAssetByGuid(CpuTable<T>& table, const Asse
         }
         Sha256Digest sha{};
         std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
-        cb->logicalPath = logicalPath;
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->logicalPath = logicalPath;
+        }
         completeControlBlock(cb, std::move(data), sha, watched);
     });
     return handle;
@@ -801,7 +827,7 @@ MeshHandle AssetSystem::requestMeshAsync(const AssetGuid& guid)
         if (const auto it = m_meshes.find(key); it != m_meshes.end()) {
             return MeshHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_meshes)) {
             GE_LOG_ERROR("AssetSystem: mesh cache limit reached");
             return MeshHandle{};
         }
@@ -830,7 +856,10 @@ MeshHandle AssetSystem::requestMeshAsync(const AssetGuid& guid)
             failControlBlock(cb, "Cooked mesh rejected: " + err);
             return;
         }
-        cb->logicalPath = logicalPath;
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->logicalPath = logicalPath;
+        }
         cb->state.store(AssetState::PendingGpu, std::memory_order_release);
         Sha256Digest sha{};
         std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
@@ -886,7 +915,7 @@ MeshHandle AssetSystem::requestMeshAsync(const std::string& path)
         if (const auto it = m_meshes.find(key); it != m_meshes.end()) {
             return MeshHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_meshes)) {
             return MeshHandle{};
         }
         cb = std::make_shared<detail::AssetControlBlock<render::Mesh>>();
@@ -944,7 +973,7 @@ TextureHandle AssetSystem::requestTextureAsync(const AssetGuid& guid)
         if (const auto it = m_textures.find(key); it != m_textures.end()) {
             return TextureHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_textures)) {
             GE_LOG_ERROR("AssetSystem: texture cache limit reached");
             return TextureHandle{};
         }
@@ -973,7 +1002,10 @@ TextureHandle AssetSystem::requestTextureAsync(const AssetGuid& guid)
             failControlBlock(cb, "Cooked texture rejected: " + err);
             return;
         }
-        cb->logicalPath = logicalPath;
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->logicalPath = logicalPath;
+        }
         cb->state.store(AssetState::PendingGpu, std::memory_order_release);
         Sha256Digest sha{};
         std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
@@ -1031,7 +1063,7 @@ TextureHandle AssetSystem::requestTextureAsync(const std::string& path,
         if (const auto it = m_textures.find(key); it != m_textures.end()) {
             return TextureHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_textures)) {
             GE_LOG_ERROR("AssetSystem: texture cache limit reached (" << kMaxResidentAssets
                                                                       << " live entries)");
             return TextureHandle{};
@@ -1097,7 +1129,7 @@ MaterialHandle AssetSystem::requestMaterialAsync(const AssetGuid& guid)
         if (const auto it = m_materials.find(key); it != m_materials.end()) {
             return MaterialHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_materials)) {
             return MaterialHandle{};
         }
         cb = std::make_shared<detail::AssetControlBlock<render::Material>>();
@@ -1132,6 +1164,12 @@ MaterialHandle AssetSystem::requestMaterialAsync(const AssetGuid& guid)
             TextureHandle normal;
             TextureHandle occlusion;
             TextureHandle emissive;
+
+            bool anyPending() const
+            {
+                return baseColor.isPending() || metallicRoughness.isPending() ||
+                       normal.isPending() || occlusion.isPending() || emissive.isPending();
+            }
         };
         auto deps = std::make_shared<DepTextures>();
         if (decoded->baseColorTexGuid.valid()) {
@@ -1165,36 +1203,29 @@ MaterialHandle AssetSystem::requestMaterialAsync(const AssetGuid& guid)
                 requestTextureAsync(decoded->emissiveTexPath, render::TextureColorSpace::SrgbColor);
         }
 
-        cb->logicalPath = logicalPath;
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->logicalPath = logicalPath;
+        }
         cb->state.store(AssetState::PendingGpu, std::memory_order_release);
         Sha256Digest sha{};
         std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
 
-        enqueueGpuFinalizer([this, cb, decoded = std::move(decoded), deps = std::move(deps), sha,
-                             watched]() mutable {
-            // If any dependency texture is still decoding on a worker thread, re-queue
-            // this material finalizer behind it without blocking the render thread!
-            if (deps->baseColor.isPending() || deps->metallicRoughness.isPending() ||
-                deps->normal.isPending() || deps->occlusion.isPending() ||
-                deps->emissive.isPending()) {
-                enqueueGpuFinalizer([cb, decoded = std::move(decoded), deps = std::move(deps), sha,
-                                     watched]() mutable {
-                    auto mat = createRuntimeMaterialFromCooked(*decoded);
-                    mat->baseColorTexture = deps->baseColor.get();
-                    mat->metallicRoughnessTexture = deps->metallicRoughness.get();
-                    mat->normalTexture = deps->normal.get();
-                    mat->occlusionTexture = deps->occlusion.get();
-                    mat->emissiveTexture = deps->emissive.get();
-                    {
-                        std::lock_guard<std::mutex> rlock(cb->mutex);
-                        cb->lastMaterialSpec = *decoded;
-                        cb->dependencies = std::move(deps);
-                    }
-                    completeControlBlock(cb, std::move(mat), sha, watched);
-                });
+        // Finalize once every referenced texture has finished loading, Ready or
+        // Failed. While one is still loading, the finalizer defers itself: the
+        // drain retries it after other jobs (the textures' own uploads) make
+        // progress, or in the next drain. Re-queueing it once, as before, could
+        // run it again before the texture upload was even queued, completing the
+        // material with null textures that nothing filled in later.
+        auto finalize = std::make_shared<std::function<void()>>();
+        const std::weak_ptr<std::function<void()>> weakFinalize = finalize;
+        *finalize = [this, cb, decoded, deps, sha, watched, weakFinalize]() {
+            if (deps->anyPending()) {
+                if (const auto self = weakFinalize.lock()) {
+                    deferGpuFinalizer([self] { (*self)(); });
+                }
                 return;
             }
-
             auto mat = createRuntimeMaterialFromCooked(*decoded);
             mat->baseColorTexture = deps->baseColor.get();
             mat->metallicRoughnessTexture = deps->metallicRoughness.get();
@@ -1207,10 +1238,11 @@ MaterialHandle AssetSystem::requestMaterialAsync(const AssetGuid& guid)
                 // Without this the texture handles die with this lambda, the
                 // textures' ref counts drop to zero, and a texture edit never
                 // hot-reloads into a material that is on screen.
-                cb->dependencies = std::move(deps);
+                cb->dependencies = deps;
             }
             completeControlBlock(cb, std::move(mat), sha, watched);
-        });
+        };
+        enqueueGpuFinalizer([finalize] { (*finalize)(); });
     });
     return handle;
 }
@@ -1250,7 +1282,7 @@ MaterialHandle AssetSystem::requestMaterialAsync(const std::string& path)
         if (const auto it = m_materials.find(key); it != m_materials.end()) {
             return MaterialHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_materials)) {
             return MaterialHandle{};
         }
         cb = std::make_shared<detail::AssetControlBlock<render::Material>>();
@@ -1325,7 +1357,7 @@ ShaderHandle AssetSystem::requestShaderAsync(const AssetGuid& guid,
         if (const auto it = m_shaders.find(key); it != m_shaders.end()) {
             return ShaderHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_shaders)) {
             return ShaderHandle{};
         }
         cb = std::make_shared<detail::AssetControlBlock<render::ShaderVariant>>();
@@ -1354,7 +1386,10 @@ ShaderHandle AssetSystem::requestShaderAsync(const AssetGuid& guid,
             failControlBlock(cb, "Cooked shader rejected: " + err);
             return;
         }
-        cb->logicalPath = logicalPath;
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->logicalPath = logicalPath;
+        }
         cb->state.store(AssetState::PendingGpu, std::memory_order_release);
         Sha256Digest sha{};
         std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
@@ -1413,7 +1448,7 @@ ShaderHandle AssetSystem::requestShaderAsync(const std::string& vertOrCookedPath
         if (const auto it = m_shaders.find(key); it != m_shaders.end()) {
             return ShaderHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_shaders)) {
             return ShaderHandle{};
         }
         cb = std::make_shared<detail::AssetControlBlock<render::ShaderVariant>>();
@@ -1479,7 +1514,7 @@ SceneAssetHandle AssetSystem::requestSceneAsync(const AssetGuid& guid)
         if (const auto it = m_scenes.find(key); it != m_scenes.end()) {
             return SceneAssetHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_scenes)) {
             return SceneAssetHandle{};
         }
         cb = std::make_shared<detail::AssetControlBlock<render::GltfSceneAsset>>();
@@ -1532,7 +1567,10 @@ SceneAssetHandle AssetSystem::requestSceneAsync(const AssetGuid& guid)
             queueTexIfNeeded(cm.emissiveTexGuid);
         }
 
-        cb->logicalPath = logicalPath;
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->logicalPath = logicalPath;
+        }
         cb->state.store(AssetState::PendingGpu, std::memory_order_release);
         Sha256Digest sha{};
         std::memcpy(sha.bytes.data(), bytes.data() + 36u, 32u);
@@ -1620,7 +1658,7 @@ SceneAssetHandle AssetSystem::requestSceneAsync(const std::string& path)
         if (const auto it = m_scenes.find(key); it != m_scenes.end()) {
             return SceneAssetHandle(it->second);
         }
-        if (!makeRoomLocked(kMaxResidentAssets)) {
+        if (!makeRoomLocked(m_scenes)) {
             return SceneAssetHandle{};
         }
         cb = std::make_shared<detail::AssetControlBlock<render::GltfSceneAsset>>();

@@ -91,6 +91,10 @@ struct MockDeviceState {
     bool failNextShaderCompile = false;
     bool failNextShaderLink = false;
     std::vector<std::string> recordedCommands;
+    // Values passed to setUniformFloat / setUniformMat4 (valid locations only),
+    // in call order.
+    std::vector<float> uniformFloats;
+    std::vector<glm::mat4> uniformMat4s;
 };
 
 std::unique_ptr<IDevice> createMockDevice(MockDeviceState* sharedState = nullptr);

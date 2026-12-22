@@ -184,10 +184,15 @@ public:
         return m_block ? m_block->guid : AssetGuid::nil();
     }
 
-    const std::string& logicalPath() const noexcept
+    // A copy taken under the entry's lock: a GUID load fills the path in on a
+    // worker thread, so returning a reference raced with that write.
+    std::string logicalPath() const
     {
-        static const std::string kEmpty;
-        return m_block ? m_block->logicalPath : kEmpty;
+        if (!m_block) {
+            return {};
+        }
+        std::lock_guard<std::mutex> lock(m_block->mutex);
+        return m_block->logicalPath;
     }
 
     std::string error() const
@@ -432,10 +437,18 @@ private:
 
     void scheduleWorkerJob(std::function<void()> cpuJob);
     void enqueueGpuFinalizer(std::function<void()> mainThreadGpuJob);
+    // For a finalizer that is waiting on other assets (a material on its
+    // textures): it runs again later in this drain if another job makes
+    // progress, otherwise in the next drain, so it never spins the main thread.
+    void deferGpuFinalizer(std::function<void()> mainThreadGpuJob);
     std::size_t collectGarbageLocked();
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
-    bool makeRoomLocked(std::size_t capacity);
+    // Makes room in one table: collects garbage when that table is full and
+    // reports whether it has room now. Each GPU table has its own limit, so a
+    // full mesh table no longer blocks texture, material or shader loads.
+    template <typename Table>
+    bool makeRoomLocked(Table& table);
     void propagateReloadedTextureToMaterials(const AssetGuid& texGuid,
                                              const std::shared_ptr<rhi::ITexture>& newTexture);
 
@@ -474,6 +487,7 @@ private:
 
     mutable std::mutex m_gpuQueueMutex;
     std::deque<std::function<void()>> m_gpuFinalizeQueue;
+    std::deque<std::function<void()>> m_deferredFinalizers;
 
     std::mutex m_asyncWaitMutex;
     std::condition_variable m_asyncDoneCv;

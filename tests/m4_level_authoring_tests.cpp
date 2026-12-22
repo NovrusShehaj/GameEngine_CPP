@@ -734,7 +734,9 @@ TEST_CASE("m4-06 level cook bakes Collider/NavArea entities and placed models")
     // CPU model data for servers.
     assets::ModelDataHandle md = sys.loadModelData(arenaGuid);
     REQUIRE(md.isReady());
-    CHECK(md.get()->collisionShapes.size() == 3u);
+    const auto modelData = md.get();
+    REQUIRE(modelData != nullptr);
+    CHECK(modelData->collisionShapes.size() == 3u);
 }
 
 TEST_CASE("m4-04 cooked formats reject schema and component version mismatches")

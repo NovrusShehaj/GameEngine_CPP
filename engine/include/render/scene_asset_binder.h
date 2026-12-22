@@ -61,6 +61,9 @@ private:
         bool visible = true;
         bool applied = false;
         bool seen = false;
+        // The binder added a RenderableComponent for this binding. Separate
+        // from `applied`, which is reset whenever the reference changes.
+        bool addedRenderable = false;
     };
     struct ModelBinding {
         assets::AssetGuid model{};

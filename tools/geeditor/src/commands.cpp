@@ -132,6 +132,19 @@ bool SnapshotCommand::apply(EditorContext& ctx, std::string* outError)
         }
         ctx.markStructureChanged();
         m_after = ctx.snapshot();
+        if (m_after.empty()) {
+            // The edit left a document that cannot be captured, for example a
+            // prefab with a second root. Recording it would put a command in
+            // the history that can never be redone, and the next structural
+            // command would capture an empty "before" it could not undo to.
+            // Undo the edit instead.
+            ctx.restore(m_before, nullptr);
+            ctx.markStructureChanged();
+            if (outError != nullptr && outError->empty()) {
+                *outError = "'" + name() + "' would leave a document that cannot be saved";
+            }
+            return false;
+        }
         m_applied = true;
         return true;
     }

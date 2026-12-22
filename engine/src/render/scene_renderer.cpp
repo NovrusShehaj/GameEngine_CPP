@@ -64,12 +64,15 @@ layout(binding = 0) uniform sampler2D uBaseColorTex;
 
 uniform int uAlphaMaskEnable;
 uniform float uAlphaCutoff;
+// baseColorFactor.a: the forward pass tests texture alpha times this factor, so
+// the prepass must too, or it writes depth the forward pass then discards.
+uniform float uBaseColorAlpha;
 
 in vec2 vUV;
 
 void main() {
     if (uAlphaMaskEnable != 0) {
-        if (texture(uBaseColorTex, vUV).a < uAlphaCutoff) {
+        if (texture(uBaseColorTex, vUV).a * uBaseColorAlpha < uAlphaCutoff) {
             discard;
         }
     }
@@ -779,7 +782,17 @@ void SceneRenderer::renderFrame(const RenderWorld& world, rhi::IFramebuffer* out
     const glm::mat4 jitteredVp = jitteredProj * view;
     const glm::mat4 invProj = glm::inverse(unjitteredProj);
     const glm::mat4 invViewProj = glm::inverse(unjitteredVp);
-    const glm::mat4 prevVp = m_hasPrevViewProj ? m_prevUnjitteredViewProj : unjitteredVp;
+    // The previous frame's view-projection, re-expressed for this frame's
+    // camera origin. The view matrix is rotation-only (camera-relative
+    // rendering, D-13), so a point is p - c1 relative to this frame's camera
+    // and was p - c0 = (p - c1) + (c1 - c0) relative to the previous one.
+    // Without the offset, TAA reprojected to the same screen position while
+    // the camera translated and smeared the history.
+    glm::mat4 prevVp = unjitteredVp;
+    if (m_hasPrevViewProj) {
+        const WorldPosition moved = world.camera.worldPosition - m_prevCameraWorldPosition;
+        prevVp = m_prevUnjitteredViewProj * glm::translate(glm::mat4(1.0f), glm::vec3(moved));
+    }
 
     // 2. Job-parallel frustum culling & LOD selection across `world.objects` (M3-08)
     const FrustumPlanes frustum = FrustumPlanes::fromViewProj(unjitteredVp);
@@ -1147,6 +1160,7 @@ void SceneRenderer::renderFrame(const RenderWorld& world, rhi::IFramebuffer* out
 
             const std::int32_t locMask = m_depthPrepassShader->uniformLocation("uAlphaMaskEnable");
             const std::int32_t locCut = m_depthPrepassShader->uniformLocation("uAlphaCutoff");
+            const std::int32_t locAlpha = m_depthPrepassShader->uniformLocation("uBaseColorAlpha");
 
             for (const InstancedBatch& batch : opaqueBatches) {
                 const MeshLodGpu& lod = batch.mesh->lod(batch.lodIndex);
@@ -1158,6 +1172,7 @@ void SceneRenderer::renderFrame(const RenderWorld& world, rhi::IFramebuffer* out
                 cmd.setUniformInt(locMask, isMask ? 1 : 0);
                 if (isMask) {
                     cmd.setUniformFloat(locCut, batch.material->alphaCutoff);
+                    cmd.setUniformFloat(locAlpha, batch.material->baseColorFactor.a);
                     const rhi::ITexture* tex = batch.material->baseColorTexture
                                                    ? batch.material->baseColorTexture.get()
                                                    : m_defaultMaterials.whiteSrgb.get();
@@ -1411,6 +1426,7 @@ void SceneRenderer::renderFrame(const RenderWorld& world, rhi::IFramebuffer* out
     m_stats.rhiCacheStats = m_device.stateCacheStats();
 
     m_prevUnjitteredViewProj = unjitteredVp;
+    m_prevCameraWorldPosition = world.camera.worldPosition;
     m_hasPrevViewProj = true;
     ++m_frameIndex;
 }

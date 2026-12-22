@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -55,7 +56,21 @@ public:
     }
 
 private:
+    // One parallelFor dispatch. Each dispatch owns its counters, and workers
+    // hold it by shared_ptr. A worker still leaving an earlier dispatch can
+    // only see that dispatch's exhausted counters, never a later one's. With
+    // shared counters, a late worker could claim indices after the next
+    // dispatch reset them and run the previous, already-destroyed body.
+    struct Batch {
+        const std::function<void(std::size_t, std::size_t)>* body = nullptr;
+        std::size_t itemCount = 0;
+        std::size_t grainSize = 1;
+        std::atomic<std::size_t> nextIndex{0};
+        std::atomic<std::size_t> remainingChunks{0};
+    };
+
     void workerLoop();
+    void runBatch(Batch& batch);
 
     std::vector<std::thread> m_workers;
     std::mutex m_dispatchMutex;
@@ -66,11 +81,7 @@ private:
 
     bool m_shutdown = false;
     std::uint64_t m_batchGeneration = 0;
-    std::size_t m_itemCount = 0;
-    std::size_t m_grainSize = 64;
-    std::atomic<std::size_t> m_nextIndex{0};
-    std::atomic<std::size_t> m_activeChunks{0};
-    const std::function<void(std::size_t, std::size_t)>* m_currentBody = nullptr;
+    std::shared_ptr<Batch> m_currentBatch;
 
     std::deque<std::function<void()>> m_taskQueue;
     std::atomic<std::size_t> m_inFlightTasks{0};

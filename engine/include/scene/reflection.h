@@ -191,7 +191,7 @@ public:
     explicit ComponentBinding(ComponentTypeInfo& info) : m_info(&info) {}
 
     template <typename F>
-    ComponentBinding& field(std::string name, F T::* member, PropertyMeta meta = {})
+    ComponentBinding& field(std::string name, F T::*member, PropertyMeta meta = {})
     {
         PropertyInfo p;
         p.name = std::move(name);
@@ -210,7 +210,7 @@ public:
     }
 
     template <typename E>
-    ComponentBinding& enumField(std::string name, E T::* member, std::vector<std::string> names,
+    ComponentBinding& enumField(std::string name, E T::*member, std::vector<std::string> names,
                                 PropertyMeta meta = {})
     {
         static_assert(std::is_enum_v<E>, "enumField requires an enum member");
