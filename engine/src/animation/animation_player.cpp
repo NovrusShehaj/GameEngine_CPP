@@ -134,6 +134,35 @@ void soaToJoints(const std::vector<ozz::math::SoaTransform>& soa,
     }
 }
 
+// One joint's translation from a SoA pose.
+glm::vec3 jointTranslation(const std::vector<ozz::math::SoaTransform>& soa, std::size_t joint)
+{
+    const std::size_t soaIndex = joint / 4;
+    const std::size_t lane = joint % 4;
+    if (soaIndex >= soa.size()) {
+        return glm::vec3(0.0f);
+    }
+    alignas(16) float tx[4];
+    alignas(16) float ty[4];
+    alignas(16) float tz[4];
+    ozz::math::StorePtr(soa[soaIndex].translation.x, tx);
+    ozz::math::StorePtr(soa[soaIndex].translation.y, ty);
+    ozz::math::StorePtr(soa[soaIndex].translation.z, tz);
+    return glm::vec3(tx[lane], ty[lane], tz[lane]);
+}
+
+// Scales a blend's weights so they sum to `total`, for merging two blends.
+void scaleBlendWeights(std::vector<BlendEntry>& entries, float total)
+{
+    float sum = 0.0f;
+    for (const BlendEntry& entry : entries) {
+        sum += std::max(entry.weight, 0.0f);
+    }
+    for (BlendEntry& entry : entries) {
+        entry.weight = sum > 1.0e-5f ? std::max(entry.weight, 0.0f) / sum * total : 0.0f;
+    }
+}
+
 // Blends two local poses by weight.
 void blendPoses(const std::vector<JointTransform>& a, const std::vector<JointTransform>& b,
                 float weight, std::vector<JointTransform>& out)
@@ -170,6 +199,7 @@ struct AnimationPlayer::Impl {
     std::vector<JointTransform> poseA;
     std::vector<JointTransform> poseB;
     std::vector<JointTransform> blended;
+    std::vector<JointTransform> outgoing;
 
     ozz::animation::SamplingJob::Context& contextFor(const Clip* clip, int maxTracks)
     {
@@ -220,6 +250,7 @@ AnimationPlayer::AnimationPlayer(SkeletonPtr skeleton, const AnimationPlayerConf
     m_impl->poseA.assign(joints, JointTransform{});
     m_impl->poseB.assign(joints, JointTransform{});
     m_impl->blended.assign(joints, JointTransform{});
+    m_impl->outgoing.assign(joints, JointTransform{});
 }
 
 AnimationPlayer::~AnimationPlayer() = default;
@@ -244,6 +275,9 @@ void AnimationPlayer::play(ClipPtr clip, float speed, bool loop)
     // A direct play cancels the state machine, so the two cannot fight.
     m_currentState.clear();
     m_previousState.clear();
+    m_outgoingBlend.clear();
+    m_transitionDuration = 0.0f;
+    m_transitionElapsed = 0.0f;
 }
 
 void AnimationPlayer::setBlend(std::vector<BlendEntry> entries)
@@ -251,13 +285,19 @@ void AnimationPlayer::setBlend(std::vector<BlendEntry> entries)
     m_blend = std::move(entries);
     m_currentState.clear();
     m_previousState.clear();
+    m_outgoingBlend.clear();
+    m_transitionDuration = 0.0f;
+    m_transitionElapsed = 0.0f;
 }
 
 void AnimationPlayer::clear()
 {
     m_blend.clear();
+    m_outgoingBlend.clear();
     m_currentState.clear();
     m_previousState.clear();
+    m_transitionDuration = 0.0f;
+    m_transitionElapsed = 0.0f;
     m_additiveLayers.clear();
     m_events.clear();
 }
@@ -305,20 +345,45 @@ bool AnimationPlayer::setState(std::string_view name, float blendTime)
     if (m_currentState == name) {
         return true;
     }
+    beginTransition(it->first, it->second, blendTime >= 0.0f ? blendTime : it->second.blendInTime);
+    return true;
+}
+
+void AnimationPlayer::beginTransition(const std::string& name, const AnimationState& state,
+                                      float duration)
+{
+    // What is on screen now becomes the pose to fade from. Mid-transition that
+    // is both sides of the current blend, weighted by how far it has got, so
+    // an interrupted transition does not snap either.
+    std::vector<BlendEntry> outgoing;
+    if (duration > 0.0f && !m_blend.empty()) {
+        const float fadeIn =
+            m_transitionDuration > 0.0f && !m_outgoingBlend.empty()
+                ? glm::clamp(m_transitionElapsed / m_transitionDuration, 0.0f, 1.0f)
+                : 1.0f;
+        outgoing = std::move(m_outgoingBlend);
+        scaleBlendWeights(outgoing, 1.0f - fadeIn);
+        std::vector<BlendEntry> current = std::move(m_blend);
+        scaleBlendWeights(current, fadeIn);
+        for (BlendEntry& entry : current) {
+            outgoing.push_back(std::move(entry));
+        }
+    }
+    m_outgoingBlend = std::move(outgoing);
+
     m_previousState = m_currentState;
-    m_currentState = std::string(name);
-    m_transitionDuration = blendTime >= 0.0f ? blendTime : it->second.blendInTime;
+    m_currentState = name;
+    m_transitionDuration = std::max(duration, 0.0f);
     m_transitionElapsed = 0.0f;
-    // Restart the new state's clip from the beginning.
+    // Start the new state's clip from the beginning.
     m_blend.clear();
     BlendEntry entry;
-    entry.clip = it->second.clip;
-    entry.speed = it->second.speed;
-    entry.loop = it->second.loop;
+    entry.clip = state.clip;
+    entry.speed = state.speed;
+    entry.loop = state.loop;
     entry.time = 0.0f;
     entry.weight = 1.0f;
     m_blend.push_back(std::move(entry));
-    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -412,10 +477,60 @@ void AnimationPlayer::advanceClip(BlendEntry& entry, float deltaSeconds)
     }
 }
 
-void AnimationPlayer::sampleBlend(std::vector<JointTransform>& outPose, float deltaSeconds)
+int AnimationPlayer::rootJointIndex() const
+{
+    return m_config.rootJoint.empty() ? 0 : m_skeleton->findJoint(m_config.rootJoint);
+}
+
+glm::vec3 AnimationPlayer::rootTranslationAt(const Clip& clip, float time)
+{
+    const int root = rootJointIndex();
+    const float duration = clip.duration();
+    if (root < 0 || duration <= 0.0f) {
+        return glm::vec3(0.0f);
+    }
+    auto& context = m_impl->contextFor(&clip, static_cast<int>(clip.data().jointCount));
+    if (!sampleClip(clip, time / duration, context, m_impl->soaScratchB)) {
+        return glm::vec3(0.0f);
+    }
+    return jointTranslation(m_impl->soaScratchB, static_cast<std::size_t>(root));
+}
+
+void AnimationPlayer::advanceWithRootMotion(BlendEntry& entry, float deltaSeconds,
+                                            float motionWeight)
+{
+    const float before = entry.time;
+    const float unwrapped = before + deltaSeconds * entry.speed;
+    advanceClip(entry, deltaSeconds);
+    if (!m_config.extractRootMotion || !entry.clip || motionWeight <= 1.0e-5f) {
+        return;
+    }
+    const Clip& clip = *entry.clip;
+    const float duration = clip.duration();
+    if (duration <= 0.0f) {
+        return;
+    }
+    // The displacement since the last update, not the sampled position: a clip
+    // that moves the root 1 m per second reports 0.1 m for a 0.1 s update. A
+    // clamped, finished clip reports nothing.
+    glm::vec3 delta = rootTranslationAt(clip, entry.time) - rootTranslationAt(clip, before);
+    if (entry.loop) {
+        // Each wrap adds one full cycle of motion (negative when playing
+        // backwards).
+        const float cycles = std::floor(unwrapped / duration);
+        if (cycles != 0.0f) {
+            delta += cycles * (rootTranslationAt(clip, duration) - rootTranslationAt(clip, 0.0f));
+        }
+    }
+    m_frameRootDelta += delta * motionWeight;
+}
+
+void AnimationPlayer::sampleBlend(std::vector<BlendEntry>& entries,
+                                  std::vector<JointTransform>& outPose, float deltaSeconds,
+                                  float motionWeight)
 {
     const std::size_t joints = outPose.size();
-    if (m_blend.empty()) {
+    if (entries.empty()) {
         // No clip: hold the rest pose.
         const SkeletonData& data = m_skeleton->data();
         for (std::size_t i = 0; i < joints; ++i) {
@@ -427,9 +542,9 @@ void AnimationPlayer::sampleBlend(std::vector<JointTransform>& outPose, float de
     // A single clip at full weight is the common case and skips the blend. A
     // zero weight is not the common case: it must fall back to the rest pose,
     // so it goes through the general path below.
-    if (m_blend.size() == 1 && m_blend.front().weight > 1.0e-5f) {
-        BlendEntry& entry = m_blend.front();
-        advanceClip(entry, deltaSeconds);
+    if (entries.size() == 1 && entries.front().weight > 1.0e-5f) {
+        BlendEntry& entry = entries.front();
+        advanceWithRootMotion(entry, deltaSeconds, motionWeight);
         const float duration = entry.clip->duration();
         const float ratio = duration > 0.0f ? entry.time / duration : 0.0f;
         auto& context =
@@ -449,9 +564,15 @@ void AnimationPlayer::sampleBlend(std::vector<JointTransform>& outPose, float de
     // two clips is folded left to right, which is exact for the common
     // locomotion blend (idle/walk/run).
     float totalWeight = 0.0f;
-    for (BlendEntry& entry : m_blend) {
-        advanceClip(entry, deltaSeconds);
+    for (const BlendEntry& entry : entries) {
         totalWeight += std::max(entry.weight, 0.0f);
+    }
+    for (BlendEntry& entry : entries) {
+        // Every clip keeps time, even at zero weight; root motion is weighted
+        // by each clip's share of the blend.
+        const float share =
+            totalWeight > 1.0e-5f ? std::max(entry.weight, 0.0f) / totalWeight : 0.0f;
+        advanceWithRootMotion(entry, deltaSeconds, share * motionWeight);
     }
     if (totalWeight <= 1.0e-5f) {
         const SkeletonData& data = m_skeleton->data();
@@ -463,7 +584,7 @@ void AnimationPlayer::sampleBlend(std::vector<JointTransform>& outPose, float de
 
     bool first = true;
     float accumulated = 0.0f;
-    for (BlendEntry& entry : m_blend) {
+    for (BlendEntry& entry : entries) {
         const float weight = std::max(entry.weight, 0.0f) / totalWeight;
         if (weight <= 1.0e-5f) {
             continue;
@@ -515,24 +636,22 @@ void AnimationPlayer::sampleStateMachine(std::vector<JointTransform>& outPose, f
             // must reset the clip to zero just like a change of state. Skipping
             // it here is what made a re-triggerable attack play through once and
             // never restart.
-            m_previousState = m_currentState;
-            m_currentState = transition.to;
-            m_transitionDuration = transition.blendTime;
-            m_transitionElapsed = 0.0f;
-            const AnimationState& state = m_states[transition.to];
-            m_blend.clear();
-            BlendEntry entry;
-            entry.clip = state.clip;
-            entry.speed = state.speed;
-            entry.loop = state.loop;
-            entry.time = 0.0f;
-            entry.weight = 1.0f;
-            m_blend.push_back(std::move(entry));
+            beginTransition(transition.to, m_states[transition.to], transition.blendTime);
             break;
         }
     }
 
-    sampleBlend(outPose, deltaSeconds);
+    if (m_transitionDuration > 0.0f && !m_outgoingBlend.empty()) {
+        // Cross-fade: the outgoing clips keep playing and fade out while the
+        // new state fades in over the blend time.
+        const float fadeIn =
+            glm::clamp((m_transitionElapsed + deltaSeconds) / m_transitionDuration, 0.0f, 1.0f);
+        sampleBlend(m_outgoingBlend, m_impl->outgoing, deltaSeconds, 1.0f - fadeIn);
+        sampleBlend(m_blend, outPose, deltaSeconds, fadeIn);
+        blendPoses(m_impl->outgoing, outPose, fadeIn, outPose);
+        return;
+    }
+    sampleBlend(m_blend, outPose, deltaSeconds, 1.0f);
 }
 
 void AnimationPlayer::applyAdditiveLayers(std::vector<JointTransform>& pose, float deltaSeconds)
@@ -603,11 +722,12 @@ void AnimationPlayer::extractRootMotionFromPose(std::vector<JointTransform>& loc
         return;
     }
     JointTransform& root = localPose[static_cast<std::size_t>(rootIndex)];
-    // The root's translation is the motion; removing it keeps the mesh anchored
-    // to the character while gameplay applies the delta to the controller.
-    m_rootMotion.translation += root.translation;
+    // The root's displacement this update (sampled per clip while advancing)
+    // is the motion. Removing the root's translation keeps the mesh anchored to
+    // the character while gameplay applies the motion to the controller.
+    m_rootMotion.translation += m_frameRootDelta;
     m_rootMotion.rotation = root.rotation;
-    m_rootMotion.hasMotion = glm::length(root.translation) > 1.0e-6f;
+    m_rootMotion.hasMotion = glm::length(m_rootMotion.translation) > 1.0e-6f;
     root.translation = glm::vec3(0.0f);
 }
 
@@ -847,12 +967,13 @@ void AnimationPlayer::update(float deltaSeconds)
     m_elapsed += dt;
 
     // 1-2. Sample the base layer.
+    m_frameRootDelta = glm::vec3(0.0f);
     std::vector<JointTransform>& pose = m_impl->blended;
     pose.assign(m_jointTransforms.size(), JointTransform{});
     if (!m_currentState.empty()) {
         sampleStateMachine(pose, dt);
     } else {
-        sampleBlend(pose, dt);
+        sampleBlend(m_blend, pose, dt, 1.0f);
     }
 
     // 3. Additive layers.
@@ -876,6 +997,7 @@ void AnimationPlayer::update(float deltaSeconds)
         m_transitionElapsed += dt;
         if (m_transitionElapsed >= m_transitionDuration) {
             m_previousState.clear();
+            m_outgoingBlend.clear();
             m_transitionDuration = 0.0f;
             m_transitionElapsed = 0.0f;
         }

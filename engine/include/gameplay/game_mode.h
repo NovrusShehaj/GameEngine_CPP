@@ -300,6 +300,9 @@ protected:
     ShotResolver m_resolver;
 
 private:
+    // Moves the player entity's Transform to the character controller, which
+    // is what AI sight, AI aim and hitbox resolution read.
+    void syncPlayerTransform();
     void updatePlayer(float deltaSeconds, const InputMapping* input);
     void updatePickups(float deltaSeconds);
     void updateTriggers();

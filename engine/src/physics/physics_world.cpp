@@ -31,7 +31,9 @@
 #include <Jolt/Physics/Body/BodyInterface.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollidePointResult.h>
+#include <Jolt/Physics/Collision/CollisionGroup.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/GroupFilter.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
@@ -164,6 +166,26 @@ public:
         const auto a = static_cast<ObjectLayer>(inLayer1);
         const auto b = static_cast<ObjectLayer>(inLayer2);
         return layersCollide(a, defaultCollisionMask(a), b, defaultCollisionMask(b));
+    }
+};
+
+// The per-body half of collision filtering. The pair filter above applies each
+// layer's default mask; this applies each body's own mask, which every body
+// carries in its collision group (group id = mask, sub-group id = layer). A
+// body's mask therefore narrows its layer's default; it cannot widen it.
+class LayerMaskGroupFilter final : public JPH::GroupFilter
+{
+public:
+    bool CanCollide(const JPH::CollisionGroup& inGroup1,
+                    const JPH::CollisionGroup& inGroup2) const override
+    {
+        // A body created outside createBody() has no mask to apply.
+        if (inGroup1.GetGroupFilter() != this || inGroup2.GetGroupFilter() != this) {
+            return true;
+        }
+        return layersCollide(
+            static_cast<ObjectLayer>(inGroup1.GetSubGroupID()), inGroup1.GetGroupID(),
+            static_cast<ObjectLayer>(inGroup2.GetSubGroupID()), inGroup2.GetGroupID());
     }
 };
 
@@ -478,7 +500,13 @@ struct PhysicsWorldImpl {
     BroadPhaseLayerImpl broadPhaseLayer;
     ObjectVsBroadPhaseLayerFilterImpl objectVsBroadPhase;
     ObjectLayerPairFilterImpl objectLayerPair;
+    JPH::Ref<LayerMaskGroupFilter> groupFilter = new LayerMaskGroupFilter();
     JPH::PhysicsSystem system;
+
+    JPH::CollisionGroup collisionGroup(ObjectLayer layer, LayerMask mask) const
+    {
+        return JPH::CollisionGroup(groupFilter, mask, static_cast<JPH::uint32>(layer));
+    }
 
     // Per-body engine state, keyed by Jolt body id (index+sequence).
     struct BodyRecord {
@@ -486,6 +514,9 @@ struct PhysicsWorldImpl {
         ObjectLayer layer = ObjectLayer::Static;
         LayerMask collisionMask = kAllLayers;
         bool sensor = false;
+        // The collider's centre in the entity's local frame: the body sits at
+        // entity position + rotation * offset, so writeback removes it.
+        glm::vec3 entityOffset{0.0f};
         // Previous fixed-step transform, for render interpolation.
         glm::dvec3 prevPosition{0.0};
         glm::quat prevRotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -638,6 +669,7 @@ std::uint32_t PhysicsWorld::createBody(const BodyDesc& desc)
     settings.mAngularDamping = std::max(desc.angularDamping, 0.0f);
     settings.mGravityFactor = desc.gravityFactor;
     settings.mIsSensor = desc.isSensor;
+    settings.mCollisionGroup = m_impl->collisionGroup(desc.layer, desc.collisionMask);
     settings.mAllowSleeping = desc.allowSleeping;
     settings.mLinearVelocity = toJolt(desc.linearVelocity);
     settings.mAngularVelocity = toJolt(desc.angularVelocity);
@@ -807,6 +839,8 @@ void PhysicsWorld::setObjectLayer(std::uint32_t bodyId, ObjectLayer layer, Layer
     }
     m_impl->system.GetBodyInterface().SetObjectLayer(JPH::BodyID(bodyId),
                                                      static_cast<JPH::ObjectLayer>(layer));
+    m_impl->system.GetBodyInterface().SetCollisionGroup(JPH::BodyID(bodyId),
+                                                        m_impl->collisionGroup(layer, mask));
     m_impl->bodies[bodyId].layer = layer;
     m_impl->bodies[bodyId].collisionMask = mask;
 }
@@ -1366,7 +1400,9 @@ std::size_t PhysicsWorld::buildFromScene(Scene& scene)
         desc.isSensor = collider->isTrigger;
         desc.entity = entity;
 
-        if (createBody(desc) != 0) {
+        const std::uint32_t bodyId = createBody(desc);
+        if (bodyId != 0) {
+            m_impl->bodies[bodyId].entityOffset = collider->center;
             ++created;
         }
     }
@@ -1398,7 +1434,9 @@ std::size_t PhysicsWorld::syncToScene(Scene& scene, float alpha)
         if (!interpolatedTransform(bodyId, alpha, interpolated)) {
             continue;
         }
-        transform->setPosition(interpolated.position);
+        // The body sits at the collider's centre; the entity is offset from it.
+        transform->setPosition(interpolated.position -
+                               glm::dvec3(interpolated.rotation * record.entityOffset));
         transform->setRotation(interpolated.rotation);
         ++updated;
     }

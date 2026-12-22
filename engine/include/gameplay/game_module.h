@@ -93,9 +93,15 @@ public:
     GameModuleHost(GameModuleHost&&) = delete;
     GameModuleHost& operator=(GameModuleHost&&) = delete;
 
-    // Loads a module from a shared library. Unloads any current module first,
-    // carrying its state across when `preserveState` is true. Returns false and
-    // sets lastError() on failure.
+    // Loads a module from a shared library, replacing any current module and
+    // carrying its state across when `preserveState` is true. The new library
+    // is opened and checked first: on any failure this returns false, sets
+    // lastError() and leaves the current module running with its state.
+    //
+    // Each load opens a private copy of the library under a unique name, so a
+    // rebuilt library at the same path is always the code that runs (the
+    // dynamic loader would otherwise hand back the image it already has), and
+    // the build can overwrite the original while it is loaded.
     bool load(const std::filesystem::path& libraryPath, bool preserveState = true);
     void unload();
     bool isLoaded() const noexcept
@@ -141,6 +147,9 @@ public:
 
 private:
     void* m_library = nullptr;
+    // The private copy the loaded library was opened from, when it still has
+    // to be deleted after unloading (Windows cannot delete a loaded DLL).
+    std::filesystem::path m_libraryCopy;
     GameModule* m_module = nullptr;
     DestroyModuleFn m_destroy = nullptr;
     std::filesystem::path m_path;

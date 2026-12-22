@@ -601,19 +601,37 @@ InputSource InputMapping::sourceFromName(std::string_view name)
     return source;
 }
 
+namespace
+{
+// A global binding has an empty context, which whitespace-separated records
+// cannot hold: the next field would be read as the context. It is written as
+// this token instead.
+constexpr std::string_view kGlobalContextToken = "*";
+
+std::string_view contextToken(const std::string& context)
+{
+    return context.empty() ? kGlobalContextToken : std::string_view(context);
+}
+
+std::string contextFromToken(const std::string& token)
+{
+    return token == kGlobalContextToken ? std::string() : token;
+}
+} // namespace
+
 std::string InputMapping::serialize() const
 {
     std::ostringstream out;
     out << "ge.input v1\n";
     for (const ActionBinding& binding : m_actionBindings) {
-        out << "action " << binding.action << ' ' << binding.context;
+        out << "action " << binding.action << ' ' << contextToken(binding.context);
         for (const InputSource& source : binding.sources) {
             out << ' ' << sourceName(source);
         }
         out << '\n';
     }
     for (const AxisBinding& binding : m_axisBindings) {
-        out << "axis " << binding.axis << ' ' << binding.context << ' '
+        out << "axis " << binding.axis << ' ' << contextToken(binding.context) << ' '
             << static_cast<int>(binding.curve.kind) << ' ' << binding.curve.deadzone << ' '
             << binding.curve.exponent << ' ' << binding.curve.scale << ' '
             << (binding.curve.bidirectional ? 1 : 0) << ' ' << (binding.combineDirections ? 1 : 0)
@@ -661,6 +679,7 @@ bool InputMapping::deserialize(std::string_view text, std::string* outError)
                 }
                 return false;
             }
+            binding.context = contextFromToken(binding.context);
             std::string sourceText;
             while (lineStream >> sourceText) {
                 const InputSource source = sourceFromName(sourceText);
@@ -687,6 +706,7 @@ bool InputMapping::deserialize(std::string_view text, std::string* outError)
                 }
                 return false;
             }
+            binding.context = contextFromToken(binding.context);
             if (curveKind < 0 || curveKind > static_cast<int>(AxisCurve::Kind::Power)) {
                 if (outError != nullptr) {
                     *outError = "invalid axis curve at line " + std::to_string(lineNumber);

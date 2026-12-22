@@ -723,10 +723,17 @@ std::size_t AudioSystem::mixBlock(float* outInterleaved, std::size_t frameCount)
         const float pitch = std::max(voice->desc.pitch, 0.01f);
         const std::uint32_t sourceChannels = std::max(decoded.channels, 1u);
         const double sourceFrames = static_cast<double>(decoded.frameCount);
+        // Source frames per output frame: pitch times the rate ratio, which is
+        // also how update() advances the playhead after the block. A 24 kHz clip
+        // on a 48 kHz output steps half a source frame per output frame.
+        const double rateRatio =
+            decoded.sampleRate > 0 && m_config.sampleRate > 0
+                ? static_cast<double>(decoded.sampleRate) / static_cast<double>(m_config.sampleRate)
+                : 1.0;
+        const double step = static_cast<double>(pitch) * rateRatio;
 
         for (std::size_t frame = 0; frame < frameCount; ++frame) {
-            double playhead =
-                voice->playheadFrames + static_cast<double>(frame) * static_cast<double>(pitch);
+            double playhead = voice->playheadFrames + static_cast<double>(frame) * step;
             if (voice->desc.loop) {
                 if (sourceFrames > 0.0) {
                     playhead = std::fmod(playhead, sourceFrames);

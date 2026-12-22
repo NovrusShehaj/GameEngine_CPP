@@ -71,6 +71,8 @@ private:
     render::ShaderSystem* m_shaders = nullptr;
     std::shared_ptr<render::ShaderVariant> m_shader;
     std::shared_ptr<rhi::IPipeline> m_pipeline;
+    std::int32_t m_locViewportSize = -1;
+    std::int32_t m_locTranslation = -1;
     std::shared_ptr<rhi::ITexture> m_whiteTexture;
     std::shared_ptr<rhi::ISampler> m_whiteSampler;
 

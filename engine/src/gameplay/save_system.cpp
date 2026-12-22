@@ -524,19 +524,25 @@ bool writeSaveFile(const std::filesystem::path& path, const SaveGame& save, std:
             return false;
         }
     }
-    std::error_code errorCode;
-    std::filesystem::rename(temporary, path, errorCode);
-    if (errorCode) {
-        // A rename across filesystems fails; fall back to copy-and-remove.
+    std::error_code renameError;
+    std::filesystem::rename(temporary, path, renameError);
+    if (renameError) {
+        // A rename across filesystems fails; fall back to copy-and-remove. The
+        // copy's own result decides success: removing the temporary afterwards
+        // must not overwrite it, and when the copy fails the temporary (the
+        // only copy of the new data) is kept.
+        std::error_code copyError;
         std::filesystem::copy_file(temporary, path,
-                                   std::filesystem::copy_options::overwrite_existing, errorCode);
-        std::filesystem::remove(temporary, errorCode);
-        if (errorCode) {
+                                   std::filesystem::copy_options::overwrite_existing, copyError);
+        if (copyError) {
             if (outError != nullptr) {
-                *outError = "cannot rename '" + temporary.string() + "' to '" + path.string() + "'";
+                *outError = "cannot move '" + temporary.string() + "' to '" + path.string() +
+                            "': " + copyError.message();
             }
             return false;
         }
+        std::error_code removeError;
+        std::filesystem::remove(temporary, removeError);
     }
     return true;
 }
