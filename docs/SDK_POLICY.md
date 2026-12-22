@@ -38,8 +38,10 @@ The symbol scan is conservative: it can also capture private implementation
 members. The M2 ECS rewrite removed two such entries from this baseline,
 `ECSManager::refreshMembership` and the old `syncSystemMembership` overload.
 The M3-M4 review fixes removed a third, `AssetSystem::makeRoomLocked(unsigned
-long)`, which became a private per-table template. All three were private;
-their removal does not waive checks for public API changes.
+long)`, which became a private per-table template, and the M5 review fixes a
+fourth, the old `AnimationPlayer::sampleBlend` overload, which now takes the
+clips to sample. All four were private; their removal does not waive checks
+for public API changes.
 
 ## ABI
 

@@ -275,7 +275,6 @@ ge::animation::AnimationPlayer::extractRootMotionFromPose(std::vector<ge::animat
 ge::animation::AnimationPlayer::jointTransform(std::basic_string_view<char, std::char_traits<char> >, ge::animation::JointTransform&) const
 ge::animation::AnimationPlayer::play(std::shared_ptr<ge::animation::Clip const>, float, bool)
 ge::animation::AnimationPlayer::removeAdditiveLayer(unsigned long)
-ge::animation::AnimationPlayer::sampleBlend(std::vector<ge::animation::JointTransform, std::allocator<ge::animation::JointTransform> >&, float)
 ge::animation::AnimationPlayer::sampleStateMachine(std::vector<ge::animation::JointTransform, std::allocator<ge::animation::JointTransform> >&, float)
 ge::animation::AnimationPlayer::setAdditiveWeight(unsigned long, float)
 ge::animation::AnimationPlayer::setAimIK(ge::animation::AimIK const&)
