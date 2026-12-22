@@ -204,6 +204,7 @@ private:
     std::shared_ptr<rhi::ISampler> m_presentSampler;
 
     glm::mat4 m_prevUnjitteredViewProj{1.0f};
+    WorldPosition m_prevCameraWorldPosition{0.0};
     bool m_hasPrevViewProj = false;
     std::uint64_t m_frameIndex = 0;
     FrameRenderStats m_stats{};

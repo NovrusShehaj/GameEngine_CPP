@@ -132,6 +132,7 @@ private:
     std::int32_t m_locLightViewProj = -1;
     std::int32_t m_locAlphaCutoff = -1;
     std::int32_t m_locAlphaMaskEnable = -1;
+    std::int32_t m_locBaseColorAlpha = -1;
 };
 
 } // namespace ge::render

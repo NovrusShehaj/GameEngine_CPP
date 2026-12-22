@@ -51,19 +51,24 @@ std::vector<Entity> GltfSceneAsset::instantiateInto(Scene& scene, const WorldPos
         return created;
     }
 
-    std::vector<Entity> created;
-    created.reserve(nodes.size());
-
-    Entity groupRoot{};
     const bool useGroupRoot =
         (glm::length(rootOffset) > 0.0 || std::abs(uniformScale - 1.0f) > 1e-5f);
+    std::vector<Entity> created;
+    created.reserve(nodes.size() + (useGroupRoot ? 1u : 0u));
+
+    // The group root comes first in the result. Pushing it here, instead of
+    // inserting it at the front afterwards, also avoids a GCC Release
+    // -Wnull-dereference false positive in vector::insert.
+    Entity groupRoot{};
     if (useGroupRoot) {
         groupRoot = scene.createEntity("GltfRoot");
         if (Transform* rt = scene.transform(groupRoot)) {
             rt->setPosition(rootOffset);
             rt->setScale(glm::vec3(uniformScale));
         }
+        created.push_back(groupRoot);
     }
+    const std::size_t firstNode = created.size();
 
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         const GltfNodeTemplate& n = nodes[i];
@@ -93,15 +98,12 @@ std::vector<Entity> GltfSceneAsset::instantiateInto(Scene& scene, const WorldPos
 
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         const int parentIdx = nodes[i].parentIndex;
-        if (parentIdx >= 0 && static_cast<std::size_t>(parentIdx) < created.size()) {
-            scene.setParent(created[i], created[static_cast<std::size_t>(parentIdx)]);
+        const Entity node = created[firstNode + i];
+        if (parentIdx >= 0 && static_cast<std::size_t>(parentIdx) < nodes.size()) {
+            scene.setParent(node, created[firstNode + static_cast<std::size_t>(parentIdx)]);
         } else if (useGroupRoot) {
-            scene.setParent(created[i], groupRoot);
+            scene.setParent(node, groupRoot);
         }
-    }
-
-    if (useGroupRoot) {
-        created.insert(created.begin(), groupRoot);
     }
 
     scene.updateTransforms();

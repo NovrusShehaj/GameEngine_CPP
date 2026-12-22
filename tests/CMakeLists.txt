@@ -17,6 +17,7 @@ set(GE_CPU_TEST_SOURCES
     input_tests.cpp
     lifecycle_tests.cpp
     regression_tests.cpp
+    m4_review_core_tests.cpp
     m4_scene_serialization_tests.cpp
     m5_physics_tests.cpp
     m5_character_tests.cpp
@@ -56,7 +57,8 @@ if(TARGET GameEngine::gecook_lib)
         m4_runtime_asset_system_tests.cpp
     )
     if(NOT GAMEENGINE_HEADLESS)
-        list(APPEND GE_CPU_TEST_SOURCES asset_policy_tests.cpp m4_level_authoring_tests.cpp)
+        list(APPEND GE_CPU_TEST_SOURCES asset_policy_tests.cpp m4_level_authoring_tests.cpp
+             m4_review_tests.cpp)
     endif()
 endif()
 
@@ -66,7 +68,7 @@ if(TARGET GameEngine::gecook_lib)
     target_link_libraries(engine_tests PRIVATE GameEngine::gecook_lib)
 endif()
 if(TARGET GameEngine::geeditor_core)
-    target_sources(engine_tests PRIVATE m4_editor_tests.cpp)
+    target_sources(engine_tests PRIVATE m4_editor_tests.cpp m4_review_editor_tests.cpp)
     target_link_libraries(engine_tests PRIVATE GameEngine::geeditor_core)
 endif()
 if(TARGET gecook)
@@ -219,8 +221,11 @@ if(UNIX AND NOT APPLE)
                      -DENGINE_SOURCE_DIR=${CMAKE_SOURCE_DIR}/engine
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/check_runtime_parsers.cmake)
     set_tests_properties(runtime_parser_isolation PROPERTIES LABELS "cpu" TIMEOUT 120)
+endif()
 
-    # The real Application loop with a window, driven by a counting clock.
+# The real Application loop with a window, driven by a counting clock. Headless
+# builds have no Application.
+if(NOT GAMEENGINE_HEADLESS)
     add_executable(application_loop_tests application_loop_tests.cpp)
     target_link_libraries(application_loop_tests PRIVATE GameEngine::engine)
     target_include_directories(application_loop_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

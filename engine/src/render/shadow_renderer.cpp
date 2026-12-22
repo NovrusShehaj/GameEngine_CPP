@@ -44,12 +44,14 @@ layout(binding = 0) uniform sampler2D uBaseColorTex;
 
 uniform int uAlphaMaskEnable;
 uniform float uAlphaCutoff;
+// baseColorFactor.a, as in the forward and depth-prepass alpha tests.
+uniform float uBaseColorAlpha;
 
 in vec2 vUV;
 
 void main() {
     if (uAlphaMaskEnable != 0) {
-        float a = texture(uBaseColorTex, vUV).a;
+        float a = texture(uBaseColorTex, vUV).a * uBaseColorAlpha;
         if (a < uAlphaCutoff) {
             discard;
         }
@@ -138,6 +140,7 @@ ShadowRenderer::ShadowRenderer(rhi::IDevice& device, ShaderSystem& shaders, Shad
     m_locLightViewProj = m_shadowShader->uniformLocation("uLightViewProj");
     m_locAlphaCutoff = m_shadowShader->uniformLocation("uAlphaCutoff");
     m_locAlphaMaskEnable = m_shadowShader->uniformLocation("uAlphaMaskEnable");
+    m_locBaseColorAlpha = m_shadowShader->uniformLocation("uBaseColorAlpha");
 
     rhi::GraphicsPipelineDesc pipeDesc;
     pipeDesc.shader = m_shadowShader->sharedProgram();
@@ -381,6 +384,7 @@ void ShadowRenderer::executeShadowDraws(rhi::ICommandList& cmd, const glm::mat4&
         cmd.setUniformInt(m_locAlphaMaskEnable, isMasked ? 1 : 0);
         if (isMasked) {
             cmd.setUniformFloat(m_locAlphaCutoff, item.material->alphaCutoff);
+            cmd.setUniformFloat(m_locBaseColorAlpha, item.material->baseColorFactor.a);
             const rhi::ITexture* tex = item.material->baseColorTexture
                                            ? item.material->baseColorTexture.get()
                                            : defaultMats.whiteSrgb.get();
