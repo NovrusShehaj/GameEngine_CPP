@@ -37,7 +37,9 @@ minor version ships. The record comes from a windowed GCC build without LTO.
 The symbol scan is conservative: it can also capture private implementation
 members. The M2 ECS rewrite removed two such entries from this baseline,
 `ECSManager::refreshMembership` and the old `syncSystemMembership` overload.
-Both were private; their removal does not waive checks for public API changes.
+The M3-M4 review fixes removed a third, `AssetSystem::makeRoomLocked(unsigned
+long)`, which became a private per-table template. All three were private;
+their removal does not waive checks for public API changes.
 
 ## ABI
 

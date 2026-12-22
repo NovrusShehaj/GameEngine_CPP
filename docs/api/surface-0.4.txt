@@ -349,7 +349,6 @@ ge::assets::AssetSystem::loadShader(std::__cxx11::basic_string<char, std::char_t
 ge::assets::AssetSystem::loadTexture(ge::assets::AssetGuid const&)
 ge::assets::AssetSystem::loadTexture(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, ge::render::TextureColorSpace)
 ge::assets::AssetSystem::makeCpuRoomLocked(unsigned long)
-ge::assets::AssetSystem::makeRoomLocked(unsigned long)
 ge::assets::AssetSystem::mountPak(std::filesystem::__cxx11::path const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
 ge::assets::AssetSystem::mountPakMemory(std::span<unsigned char const, 18446744073709551615ul>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
 ge::assets::AssetSystem::mountedPakCount() const
