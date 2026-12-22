@@ -35,6 +35,7 @@ set(GE_CPU_TEST_SOURCES
     m7_population_tests.cpp
     m7_open_world_tests.cpp
     m7_telemetry_tests.cpp
+    m5_review_tests.cpp
 )
 
 set(GE_RENDER_CPU_TEST_SOURCES
@@ -71,6 +72,22 @@ if(TARGET GameEngine::geeditor_core)
     target_sources(engine_tests PRIVATE m4_editor_tests.cpp m4_review_editor_tests.cpp)
     target_link_libraries(engine_tests PRIVATE GameEngine::geeditor_core)
 endif()
+
+# One game module built twice, for the hot-reload tests in m5_review_tests.cpp.
+foreach(_ge_module a b)
+    add_library(ge_test_game_module_${_ge_module} MODULE m5_test_game_module.cpp)
+    target_link_libraries(ge_test_game_module_${_ge_module} PRIVATE GameEngine::engine)
+    target_compile_definitions(ge_test_game_module_${_ge_module} PRIVATE
+        "GE_TEST_MODULE_NAME=\"module-${_ge_module}\"")
+    gameengine_set_warnings(ge_test_game_module_${_ge_module})
+    add_dependencies(engine_tests ge_test_game_module_${_ge_module})
+endforeach()
+# The tag is the module's letter ('a' = 97, 'b' = 98).
+target_compile_definitions(ge_test_game_module_a PRIVATE GE_TEST_MODULE_TAG=97)
+target_compile_definitions(ge_test_game_module_b PRIVATE GE_TEST_MODULE_TAG=98)
+target_compile_definitions(engine_tests PRIVATE
+    "GE_TEST_MODULE_A=\"$<TARGET_FILE:ge_test_game_module_a>\""
+    "GE_TEST_MODULE_B=\"$<TARGET_FILE:ge_test_game_module_b>\"")
 if(TARGET gecook)
     add_dependencies(engine_tests gecook)
     target_compile_definitions(engine_tests PRIVATE
@@ -112,7 +129,16 @@ if(NOT GAMEENGINE_HEADLESS)
         gl_context_tests.cpp
         demo_render_tests.cpp
         m3_golden_renderer_tests.cpp
+        m5_review_gl_tests.cpp
     )
+    # m5_review_gl_tests.cpp drives the engine's RmlUi renderer, whose header
+    # includes RmlUi. The engine adds RmlUi's include path privately (see
+    # engine/CMakeLists.txt), so this target adds it the same way.
+    if(TARGET rmlui_core)
+        target_include_directories(gl_context_tests SYSTEM PRIVATE "${GE_RMLUI_SOURCE_DIR}/Include")
+        target_compile_definitions(gl_context_tests PRIVATE
+            $<TARGET_PROPERTY:rmlui_core,INTERFACE_COMPILE_DEFINITIONS>)
+    endif()
     target_link_libraries(gl_context_tests PRIVATE GameEngine::engine GameEngine::importers)
     if(TARGET GameEngine::gecook_lib)
         target_link_libraries(gl_context_tests PRIVATE GameEngine::gecook_lib)

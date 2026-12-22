@@ -58,9 +58,10 @@ glm::vec3 aiAimDirection(const AiAgent& agent, Scene& scene, Entity target)
                             : glm::vec3(0.0f, 0.0f, -1.0f);
 }
 
-void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics, Entity playerEntity,
-                   const ShotResolver& resolver, float deltaSeconds, std::uint32_t& rngState,
-                   std::uint32_t& outShotsFired, std::vector<AiFireEvent>& fireEvents)
+void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
+                   Entity playerEntity, const ShotResolver& resolver, float deltaSeconds,
+                   std::uint32_t& rngState, std::uint32_t& outShotsFired,
+                   std::vector<AiFireEvent>& fireEvents, const AiDamageFn& applyDamage)
 {
     (void)rngState;
     const float dt = std::max(deltaSeconds, 0.0f);
@@ -82,9 +83,8 @@ void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
     const glm::dvec3 agentPosition = entityPosition(scene, agent.entity);
     const glm::dvec3 playerPosition = entityPosition(scene, playerEntity);
     const float distanceToPlayer =
-        playerEntity.isValid()
-            ? static_cast<float>(glm::length(playerPosition - agentPosition))
-            : 1.0e9f;
+        playerEntity.isValid() ? static_cast<float>(glm::length(playerPosition - agentPosition))
+                               : 1.0e9f;
 
     // --- State transitions ------------------------------------------------
     switch (agent.state) {
@@ -145,15 +145,15 @@ void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
             agent.patrolIndex = (agent.patrolIndex + 1) % agent.patrolPath.size();
             break;
         }
-        const glm::dvec3 step = delta / static_cast<double>(distance) * static_cast<double>(moveStep);
+        const glm::dvec3 step =
+            delta / static_cast<double>(distance) * static_cast<double>(moveStep);
         // Move through the physics world so the agent cannot walk through a
         // wall: a shape cast finds the first blocker.
         const physics::ShapeCastHit cast = physics.shapeCast(
             physics::ShapeDesc::capsule(0.3f, 0.5f), agentPosition + glm::dvec3(0.0, 0.9, 0.0),
             glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(step), moveStep);
-        const glm::dvec3 allowed = cast.hit
-                                       ? step * static_cast<double>(std::max(cast.fraction - 0.05f, 0.0f))
-                                       : step;
+        const glm::dvec3 allowed =
+            cast.hit ? step * static_cast<double>(std::max(cast.fraction - 0.05f, 0.0f)) : step;
         if (Transform* transform = scene.transform(agent.entity)) {
             transform->setPosition(agentPosition + allowed);
         }
@@ -169,13 +169,13 @@ void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
         if (distance < 1.0e-4f) {
             break;
         }
-        const glm::dvec3 step = delta / static_cast<double>(distance) * static_cast<double>(moveStep);
+        const glm::dvec3 step =
+            delta / static_cast<double>(distance) * static_cast<double>(moveStep);
         const physics::ShapeCastHit cast = physics.shapeCast(
             physics::ShapeDesc::capsule(0.3f, 0.5f), agentPosition + glm::dvec3(0.0, 0.9, 0.0),
             glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(step), moveStep);
-        const glm::dvec3 allowed = cast.hit
-                                       ? step * static_cast<double>(std::max(cast.fraction - 0.05f, 0.0f))
-                                       : step;
+        const glm::dvec3 allowed =
+            cast.hit ? step * static_cast<double>(std::max(cast.fraction - 0.05f, 0.0f)) : step;
         if (Transform* transform = scene.transform(agent.entity)) {
             transform->setPosition(agentPosition + allowed);
         }
@@ -216,7 +216,11 @@ void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
                     info.direction = aim;
                     info.hitPoint = result.hitPoint;
                     info.hitNormal = result.hitNormal;
-                    damageEntity(scene.ecs(), result.hitEntity, info);
+                    if (applyDamage) {
+                        applyDamage(result.hitEntity, info);
+                    } else {
+                        damageEntity(scene.ecs(), result.hitEntity, info);
+                    }
                 }
             }
         }

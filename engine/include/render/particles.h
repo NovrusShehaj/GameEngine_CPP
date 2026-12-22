@@ -56,22 +56,29 @@ struct ParticleSpawn {
 
 // A particle's live state. The GPU keeps this; the CPU mirrors it only in a
 // headless build, where the simulation runs on the CPU.
+// The layout matches the std430 `Particle` struct in the simulation and draw
+// shaders, where vec3 and vec4 members are 16-byte aligned. The padding members
+// keep the C++ offsets equal to the GPU ones (particles.cpp checks them).
 struct ParticleState {
     glm::vec3 position{0.0f};
+    float padding0 = 0.0f;
     glm::vec3 velocity{0.0f};
     float age = 0.0f;
     float lifetime = 1.0f;
     float startSize = 0.1f;
     float endSize = 0.0f;
+    float padding1 = 0.0f;
     glm::vec4 startColor{1.0f, 1.0f, 1.0f, 1.0f};
     glm::vec4 endColor{1.0f, 1.0f, 1.0f, 0.0f};
     glm::vec3 acceleration{0.0f, -9.81f, 0.0f};
     float drag = 0.0f;
     float rotation = 0.0f;
     float rotationRate = 0.0f;
+    float padding2[2] = {0.0f, 0.0f};
     glm::vec4 atlasRect{0.0f, 0.0f, 1.0f, 1.0f};
     // 0 when the slot is free.
     std::uint32_t alive = 0;
+    std::uint32_t padding3[3] = {0u, 0u, 0u};
 };
 
 // A named emitter: a spawn rate, a spawn volume and a spawn parameter template.
@@ -165,8 +172,9 @@ public:
     void clear();
 
     // --- Rendering --------------------------------------------------------
-    // Issues the particle draw. `viewProj` is camera-relative (D-13), so the
-    // particle positions must already be camera-relative.
+    // Issues the particle draw. Particle positions are in world space;
+    // `viewProj` is camera-relative (D-13), so the shader subtracts
+    // `cameraPosition` before projecting.
     void draw(rhi::ICommandList& cmd, const glm::mat4& viewProj, const glm::vec3& cameraRight,
               const glm::vec3& cameraUp, const glm::vec3& cameraPosition);
     // Sets the texture atlas the particles sample.
@@ -219,10 +227,30 @@ private:
     std::shared_ptr<rhi::IBuffer> m_counterBuffer;
     std::shared_ptr<rhi::IPipeline> m_simulatePipeline;
     std::shared_ptr<rhi::IPipeline> m_drawPipeline;
-    std::shared_ptr<rhi::IBuffer> m_quadVertexBuffer;
-    std::shared_ptr<rhi::IBuffer> m_quadIndexBuffer;
+    std::int32_t m_locCount = -1;
+    std::int32_t m_locDeltaTime = -1;
+    std::int32_t m_locViewProj = -1;
+    std::int32_t m_locCameraRight = -1;
+    std::int32_t m_locCameraUp = -1;
+    std::int32_t m_locCameraPosition = -1;
+    // GPU-path slot bookkeeping. The particle buffer is mapped write-only, so
+    // the CPU never reads it back; instead it ages each slot exactly as the
+    // compute shader does. A slot that expires waits kSlotReuseDelay updates
+    // before reuse, so a dispatch still in flight cannot overwrite a new spawn.
+    struct GpuSlot {
+        float age = 0.0f;
+        float lifetime = 0.0f;
+        bool alive = false;
+        std::uint8_t reuseDelay = 0;
+    };
+    static constexpr std::uint8_t kSlotReuseDelay = 2;
+    std::vector<GpuSlot> m_gpuSlots;
     std::shared_ptr<rhi::ITexture> m_atlas;
     std::shared_ptr<rhi::ISampler> m_atlasSampler;
+    // Sampled when no atlas is set, so untextured particles draw in their
+    // colour instead of black.
+    std::shared_ptr<rhi::ITexture> m_whiteTexture;
+    std::shared_ptr<rhi::ISampler> m_whiteSampler;
     bool m_gpuReady = false;
 
     std::uint64_t m_emittedTotal = 0;

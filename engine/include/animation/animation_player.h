@@ -103,7 +103,7 @@ struct AnimationEvent {
 struct RootMotion {
     glm::vec3 translation{0.0f};
     glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    // True when the clip actually moved the root this update.
+    // True while `translation` holds motion that has not been consumed.
     bool hasMotion = false;
 };
 
@@ -242,7 +242,17 @@ public:
 private:
     struct Impl;
 
-    void sampleBlend(std::vector<JointTransform>& outPose, float deltaSeconds);
+    // Samples `entries` (advancing their clips) into `outPose`. Their root
+    // displacement this update, scaled by `motionWeight`, is added to the
+    // frame's root motion.
+    void sampleBlend(std::vector<BlendEntry>& entries, std::vector<JointTransform>& outPose,
+                     float deltaSeconds, float motionWeight);
+    // Switches the state machine to `name`, keeping the outgoing clips playing
+    // so they can be faded out over `duration`.
+    void beginTransition(const std::string& name, const AnimationState& state, float duration);
+    void advanceWithRootMotion(BlendEntry& entry, float deltaSeconds, float motionWeight);
+    glm::vec3 rootTranslationAt(const Clip& clip, float time);
+    int rootJointIndex() const;
     void sampleStateMachine(std::vector<JointTransform>& outPose, float deltaSeconds);
     void applyAdditiveLayers(std::vector<JointTransform>& pose, float deltaSeconds);
     void applyIK(std::vector<JointTransform>& pose);
@@ -256,6 +266,12 @@ private:
     std::unique_ptr<Impl> m_impl;
 
     std::vector<BlendEntry> m_blend;
+    // The previous state's clips during a transition, faded out as m_blend
+    // fades in.
+    std::vector<BlendEntry> m_outgoingBlend;
+    // Root displacement sampled this update, before it is added to
+    // m_rootMotion.
+    glm::vec3 m_frameRootDelta{0.0f};
 
     std::unordered_map<std::string, AnimationState> m_states;
     std::vector<AnimationTransition> m_transitions;

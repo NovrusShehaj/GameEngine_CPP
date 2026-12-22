@@ -13,7 +13,7 @@ The roadmap and per-item evidence live in
 
 ## Current status
 
-- **C++20, CMake 3.25+, Ninja**, pinned middleware via `CPM.cmake` (`D-07`, `D-08`) with `GAMEENGINE_USE_SYSTEM_DEPS=ON` support.
+- **C++20, CMake 3.30+, Ninja**, pinned middleware via `CPM.cmake` (`D-07`, `D-08`) with `GAMEENGINE_USE_SYSTEM_DEPS=ON` support.
 - **OpenGL 4.6 Core behind `ge::rhi` (`D-02`, `D-03`, `D-04`)**: generated `glad` loader confined strictly to `engine/src/rhi/gl46/`. Automated CTest binary symbol & header checks enforce **zero OpenGL headers or `gl*` symbols outside `rhi/gl46`**. macOS is dropped (`D-02`).
 - **412 CPU test cases, 20 real-GL / golden-image test cases and 30 M6 network cases pass** with GCC 16.2 (Debug and Release), Clang 23.1 Release, and Clang 23.1 ASan + UBSan + LeakSanitizer on Mesa OpenGL 4.6. The headless build passes its 310 CPU cases and the 30 network cases.
 - **Offline Asset Database, `gecook`, & Async Runtime `AssetSystem` (`M4-01..M4-03`, `D-12`)**: stable 128-bit GUIDs, `.meta` sidecars, cycle-checked dependency DAG, content-hashed cook cache, deterministic `GECK` binaries (`.gemesh`, `.getex`, `.gemat`, `.geshader`, `.geaudio`, `.gescene`), `.gepak` archives (cold-loading Khronos Sponza in `0.56 s`), reference-counted `AssetHandle<T>` streaming on `JobSystem` with main-thread GPU finalization, and `< 20 ms` live hot reload from the cook cache (replacing `AssetManager`).
@@ -64,6 +64,10 @@ sudo pacman -S --needed cmake ninja gcc clang glfw glm
 # Debian/Ubuntu
 sudo apt install cmake ninja-build g++ clang libglfw3-dev libglm-dev libgl1-mesa-dev xvfb
 ```
+
+CMake 3.30 or newer is required (ozz-animation 0.17.0 needs it). Ubuntu 24.04
+ships 3.28, so install a newer one there, for example with `pipx install cmake`
+or from Kitware's APT repository.
 
 Configure, build, and test:
 

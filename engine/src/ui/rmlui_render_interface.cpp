@@ -18,6 +18,7 @@
 #include <RmlUi/Core/Vertex.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 
 namespace ge::ui
@@ -26,12 +27,15 @@ namespace
 {
 
 // The UI shader: position in pixels, UV, colour, sampled from an RGBA8 atlas.
+// RmlUi's colours and generated textures are premultiplied by alpha.
 const char* kUiVertGlsl = R"(#version 460 core
 layout(location = 0) in vec2 aPosition;
 layout(location = 1) in vec2 aUv;
 layout(location = 2) in vec4 aColor;
 
 uniform vec2 uViewportSize;
+// The per-draw offset RmlUi passes to RenderGeometry, in pixels.
+uniform vec2 uTranslation;
 
 out vec2 vUv;
 out vec4 vColor;
@@ -39,8 +43,9 @@ out vec4 vColor;
 void main() {
     // RmlUi works in pixels with the origin at the top-left; clip space has the
     // origin at the centre and +Y up, so flip Y and map to [-1, 1].
-    vec2 ndc = vec2(aPosition.x / uViewportSize.x * 2.0 - 1.0,
-                    1.0 - aPosition.y / uViewportSize.y * 2.0);
+    vec2 position = aPosition + uTranslation;
+    vec2 ndc = vec2(position.x / uViewportSize.x * 2.0 - 1.0,
+                    1.0 - position.y / uViewportSize.y * 2.0);
     gl_Position = vec4(ndc, 0.0, 1.0);
     vUv = aUv;
     vColor = aColor;
@@ -100,16 +105,31 @@ RmlRenderInterface::RmlRenderInterface(rhi::IDevice& device, render::ShaderSyste
         pipelineDesc.shader = shader->sharedProgram();
         pipelineDesc.debugName = "RmlUi:Ui";
         pipelineDesc.topology = rhi::PrimitiveTopology::Triangles;
+        // Rml::Vertex: position, premultiplied RGBA8 colour, texture coordinate.
+        // Without this layout the GL backend enables no attributes and every
+        // vertex reads the same default values, so nothing is drawn.
+        pipelineDesc.vertexLayout.bindings = {{0, sizeof(Rml::Vertex), false}};
+        pipelineDesc.vertexLayout.attributes = {
+            {0, 0, rhi::VertexFormat::Float2,
+             static_cast<std::uint32_t>(offsetof(Rml::Vertex, position))},
+            {1, 0, rhi::VertexFormat::Float2,
+             static_cast<std::uint32_t>(offsetof(Rml::Vertex, tex_coord))},
+            {2, 0, rhi::VertexFormat::UByte4Norm,
+             static_cast<std::uint32_t>(offsetof(Rml::Vertex, colour))},
+        };
         pipelineDesc.raster.cullMode = rhi::CullMode::None;
         pipelineDesc.depthStencil.depthTestEnable = false;
         pipelineDesc.depthStencil.depthWriteEnable = false;
         pipelineDesc.blend.blendEnable = true;
-        pipelineDesc.blend.srcColorFactor = rhi::BlendFactor::SrcAlpha;
+        // Premultiplied alpha, as RmlUi's own GL backend blends.
+        pipelineDesc.blend.srcColorFactor = rhi::BlendFactor::One;
         pipelineDesc.blend.dstColorFactor = rhi::BlendFactor::OneMinusSrcAlpha;
         pipelineDesc.blend.srcAlphaFactor = rhi::BlendFactor::One;
         pipelineDesc.blend.dstAlphaFactor = rhi::BlendFactor::OneMinusSrcAlpha;
         m_pipeline = m_device->createGraphicsPipeline(pipelineDesc);
         m_shader = shader;
+        m_locViewportSize = shader->uniformLocation("uViewportSize");
+        m_locTranslation = shader->uniformLocation("uTranslation");
     }
     if (!m_pipeline) {
         GE_LOG_ERROR("RmlUi: failed to build the UI pipeline");
@@ -134,12 +154,8 @@ void RmlRenderInterface::beginFrame(rhi::ICommandList& cmd)
         Rml::Vector2i(static_cast<int>(m_viewportWidth), static_cast<int>(m_viewportHeight)));
     if (m_pipeline) {
         cmd.bindPipeline(m_pipeline.get());
-        if (m_shader) {
-            const int viewportLocation = m_shader->uniformLocation("uViewportSize");
-            cmd.setUniformVec2(viewportLocation,
-                               glm::vec2(static_cast<float>(m_viewportWidth),
-                                         static_cast<float>(m_viewportHeight)));
-        }
+        cmd.setUniformVec2(m_locViewportSize, glm::vec2(static_cast<float>(m_viewportWidth),
+                                                        static_cast<float>(m_viewportHeight)));
     }
 }
 
@@ -151,8 +167,9 @@ void RmlRenderInterface::endFrame()
 // ---------------------------------------------------------------------------
 // Geometry
 // ---------------------------------------------------------------------------
-Rml::CompiledGeometryHandle RmlRenderInterface::CompileGeometry(
-    Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices)
+Rml::CompiledGeometryHandle
+RmlRenderInterface::CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
+                                    Rml::Span<const int> indices)
 {
     if (vertices.empty() || indices.empty() || m_device == nullptr) {
         return 0;
@@ -190,8 +207,7 @@ Rml::CompiledGeometryHandle RmlRenderInterface::CompileGeometry(
 }
 
 void RmlRenderInterface::RenderGeometry(Rml::CompiledGeometryHandle geometryHandle,
-                                        Rml::Vector2f translation,
-                                        Rml::TextureHandle textureHandle)
+                                        Rml::Vector2f translation, Rml::TextureHandle textureHandle)
 {
     if (m_commandList == nullptr || geometryHandle == 0) {
         return;
@@ -228,10 +244,9 @@ void RmlRenderInterface::RenderGeometry(Rml::CompiledGeometryHandle geometryHand
         m_commandList->bindTexture(0, m_whiteTexture.get(), m_whiteSampler.get());
     }
 
-    // RmlUi's translation is in pixels; the shader would need it per draw, so
-    // the vertices are offset here instead. That keeps the shader free of a
-    // per-draw uniform and is what RmlUi's own GL backend does.
-    (void)translation;
+    // RmlUi's per-draw translation, in pixels. Positioned and scrolled
+    // elements reuse one compiled geometry at different offsets.
+    m_commandList->setUniformVec2(m_locTranslation, glm::vec2(translation.x, translation.y));
 
     m_commandList->bindVertexBuffer(0, geometry->vertexBuffer.get(), 0, sizeof(Rml::Vertex));
     m_commandList->bindIndexBuffer(geometry->indexBuffer.get(), rhi::IndexType::UInt32);
@@ -251,7 +266,7 @@ void RmlRenderInterface::ReleaseGeometry(Rml::CompiledGeometryHandle geometryHan
 // Textures
 // ---------------------------------------------------------------------------
 Rml::TextureHandle RmlRenderInterface::LoadTexture(Rml::Vector2i& textureDimensions,
-                                                     const Rml::String& source)
+                                                   const Rml::String& source)
 {
     // File-backed textures are not loaded here: the engine's asset pipeline owns
     // image decoding (D-12), and a UI texture should arrive as a cooked asset
@@ -264,7 +279,7 @@ Rml::TextureHandle RmlRenderInterface::LoadTexture(Rml::Vector2i& textureDimensi
 }
 
 Rml::TextureHandle RmlRenderInterface::GenerateTexture(Rml::Span<const Rml::byte> source,
-                                                         Rml::Vector2i sourceDimensions)
+                                                       Rml::Vector2i sourceDimensions)
 {
     if (m_device == nullptr || sourceDimensions.x <= 0 || sourceDimensions.y <= 0) {
         return 0;

@@ -293,12 +293,12 @@ TEST_CASE("m5-08 damageEntity routes through the ECS and calls the death callbac
     DamageInfo info;
     info.amount = 50.0f;
     info.instigatorTeam = Team::Player;
-    const DamageResult result = damageEntity(
-        fixture.ecs, target, info,
-        [&died, &diedEntity](ECSManager&, Entity victim, const DamageInfo&) {
-            died = true;
-            diedEntity = victim;
-        });
+    const DamageResult result =
+        damageEntity(fixture.ecs, target, info,
+                     [&died, &diedEntity](ECSManager&, Entity victim, const DamageInfo&) {
+                         died = true;
+                         diedEntity = victim;
+                     });
 
     CHECK(result.killed);
     CHECK(died);
@@ -462,9 +462,8 @@ TEST_CASE("m5-08 a hitscan shot resolves against a target and deals damage")
 
     const ShotResolver resolver = makePhysicsShotResolver(fixture.world, fixture.scene);
     std::uint32_t rng = 1;
-    const std::vector<ShotResult> results =
-        fireShot(weapon, glm::dvec3(0.0, 1.2, 0.0), glm::vec3(0.0f, 0.0f, -1.0f), Entity{},
-                 resolver, rng);
+    const std::vector<ShotResult> results = fireShot(
+        weapon, glm::dvec3(0.0, 1.2, 0.0), glm::vec3(0.0f, 0.0f, -1.0f), Entity{}, resolver, rng);
 
     REQUIRE(results.size() == 1);
     CHECK(results[0].hit);
@@ -486,9 +485,8 @@ TEST_CASE("m5-08 a shot that misses reports no hit")
     const ShotResolver resolver = makePhysicsShotResolver(fixture.world, fixture.scene);
     std::uint32_t rng = 1;
     // Aim straight up: nothing is there.
-    const std::vector<ShotResult> results =
-        fireShot(weapon, glm::dvec3(0.0, 1.2, 0.0), glm::vec3(0.0f, 1.0f, 0.0f), Entity{},
-                 resolver, rng);
+    const std::vector<ShotResult> results = fireShot(
+        weapon, glm::dvec3(0.0, 1.2, 0.0), glm::vec3(0.0f, 1.0f, 0.0f), Entity{}, resolver, rng);
     REQUIRE(results.size() == 1);
     CHECK(!results[0].hit);
 }
@@ -513,9 +511,8 @@ TEST_CASE("m5-08 a wall blocks a shot at a target behind it")
 
     const ShotResolver resolver = makePhysicsShotResolver(fixture.world, fixture.scene);
     std::uint32_t rng = 1;
-    const std::vector<ShotResult> results =
-        fireShot(weapon, glm::dvec3(0.0, 1.2, 0.0), glm::vec3(0.0f, 0.0f, -1.0f), Entity{},
-                 resolver, rng);
+    const std::vector<ShotResult> results = fireShot(
+        weapon, glm::dvec3(0.0, 1.2, 0.0), glm::vec3(0.0f, 0.0f, -1.0f), Entity{}, resolver, rng);
 
     REQUIRE(results.size() == 1);
     // The wall was hit, not the target behind it.
@@ -534,9 +531,8 @@ TEST_CASE("m5-08 a shotgun fires several pellets")
 
     const ShotResolver resolver = makePhysicsShotResolver(fixture.world, fixture.scene);
     std::uint32_t rng = 1;
-    const std::vector<ShotResult> results =
-        fireShot(weapon, glm::dvec3(0.0, 1.2, 0.0), glm::vec3(0.0f, 0.0f, -1.0f), Entity{},
-                 resolver, rng);
+    const std::vector<ShotResult> results = fireShot(
+        weapon, glm::dvec3(0.0, 1.2, 0.0), glm::vec3(0.0f, 0.0f, -1.0f), Entity{}, resolver, rng);
 
     CHECK(results.size() == weapon.desc.pellets);
     // The spread means the pellets do not all land on the same point.

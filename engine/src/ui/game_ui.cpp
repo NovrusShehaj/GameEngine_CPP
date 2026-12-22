@@ -113,19 +113,15 @@ bool validateSettings(GameSettings& settings, std::string* outWarning)
     graphics.antiAliasing = std::clamp(graphics.antiAliasing, 0, 2);
     if (!std::isfinite(graphics.renderScale) || graphics.renderScale < 0.25f ||
         graphics.renderScale > 2.0f) {
-        graphics.renderScale = std::clamp(std::isfinite(graphics.renderScale)
-                                              ? graphics.renderScale
-                                              : 1.0f,
-                                          0.25f, 2.0f);
+        graphics.renderScale = std::clamp(
+            std::isfinite(graphics.renderScale) ? graphics.renderScale : 1.0f, 0.25f, 2.0f);
         valid = false;
         warnings << "render scale clamped; ";
     }
     if (!std::isfinite(graphics.fieldOfView) || graphics.fieldOfView < 60.0f ||
         graphics.fieldOfView > 120.0f) {
-        graphics.fieldOfView = std::clamp(std::isfinite(graphics.fieldOfView)
-                                              ? graphics.fieldOfView
-                                              : 90.0f,
-                                          60.0f, 120.0f);
+        graphics.fieldOfView = std::clamp(
+            std::isfinite(graphics.fieldOfView) ? graphics.fieldOfView : 90.0f, 60.0f, 120.0f);
         valid = false;
         warnings << "field of view clamped; ";
     }
@@ -148,9 +144,8 @@ bool validateSettings(GameSettings& settings, std::string* outWarning)
     InputSettings& input = settings.input;
     if (!std::isfinite(input.mouseSensitivity) || input.mouseSensitivity < 0.05f ||
         input.mouseSensitivity > 10.0f) {
-        input.mouseSensitivity =
-            std::clamp(std::isfinite(input.mouseSensitivity) ? input.mouseSensitivity : 1.0f,
-                       0.05f, 10.0f);
+        input.mouseSensitivity = std::clamp(
+            std::isfinite(input.mouseSensitivity) ? input.mouseSensitivity : 1.0f, 0.05f, 10.0f);
         valid = false;
         warnings << "mouse sensitivity clamped; ";
     }
@@ -164,9 +159,8 @@ bool validateSettings(GameSettings& settings, std::string* outWarning)
     }
     if (!std::isfinite(input.gamepadDeadzone) || input.gamepadDeadzone < 0.0f ||
         input.gamepadDeadzone > 0.9f) {
-        input.gamepadDeadzone =
-            std::clamp(std::isfinite(input.gamepadDeadzone) ? input.gamepadDeadzone : 0.18f,
-                       0.0f, 0.9f);
+        input.gamepadDeadzone = std::clamp(
+            std::isfinite(input.gamepadDeadzone) ? input.gamepadDeadzone : 0.18f, 0.0f, 0.9f);
         valid = false;
         warnings << "gamepad deadzone clamped; ";
     }
@@ -247,13 +241,11 @@ GameUI::GameUI(rhi::IDevice& device, const GameUiConfig& config)
     if (sharedShaders == nullptr) {
         sharedShaders = new render::ShaderSystem(device);
     }
-    m_impl->renderInterface =
-        std::make_unique<RmlRenderInterface>(device, *sharedShaders);
+    m_impl->renderInterface = std::make_unique<RmlRenderInterface>(device, *sharedShaders);
     m_impl->renderInterface->setViewport(m_config.width, m_config.height);
 
     m_impl->context = Rml::CreateContext(
-        "game", Rml::Vector2i(static_cast<int>(m_config.width),
-                                static_cast<int>(m_config.height)),
+        "game", Rml::Vector2i(static_cast<int>(m_config.width), static_cast<int>(m_config.height)),
         m_impl->renderInterface.get());
     if (m_impl->context == nullptr) {
         m_lastError = "RmlUi failed to create a context";
@@ -534,7 +526,8 @@ bool GameUI::deserializeSettings(std::string_view text, std::string* outError)
             }
         } else if (key == "graphics.height") {
             if (parseInt(value, intValue)) {
-                parsed.graphics.resolutionHeight = static_cast<std::uint32_t>(std::max(intValue, 1));
+                parsed.graphics.resolutionHeight =
+                    static_cast<std::uint32_t>(std::max(intValue, 1));
             }
         } else if (key == "graphics.fullscreen") {
             parsed.graphics.fullscreen = value == "1";
