@@ -19,7 +19,21 @@ SceneAssetBinder::SceneAssetBinder(assets::AssetSystem& assets,
 bool SceneAssetBinder::bindMesh(Scene& scene, Entity e, MeshBinding& b)
 {
     ECSManager& ecs = scene.ecs();
-    if (!b.meshHandle.valid() || b.meshHandle.isPending()) {
+    if (!b.meshHandle.valid()) {
+        // No mesh referenced, for example after the reference was cleared in
+        // the inspector. That is not a pending load: drop the renderable an
+        // earlier binding added, or the old mesh stays on screen.
+        b.applied = true; // nothing to load or draw
+        b.meshRevision = 0;
+        b.materialRevisions.clear();
+        if (b.addedRenderable) {
+            ecs.removeComponent<RenderableComponent>(e);
+            b.addedRenderable = false;
+            return true;
+        }
+        return false;
+    }
+    if (b.meshHandle.isPending()) {
         ++m_pending;
         return false;
     }
@@ -51,6 +65,7 @@ bool SceneAssetBinder::bindMesh(Scene& scene, Entity e, MeshBinding& b)
                                               << " failed: " << b.meshHandle.error());
     }
     ecs.addComponent<RenderableComponent>(e, std::move(rc));
+    b.addedRenderable = true;
     b.meshRevision = b.meshHandle.revision();
     b.materialRevisions = std::move(matRevs);
     b.applied = true;
@@ -67,7 +82,17 @@ void SceneAssetBinder::despawn(Scene& scene, ModelBinding& b)
 
 bool SceneAssetBinder::bindModel(Scene& scene, Entity e, ModelBinding& b)
 {
-    if (!b.handle.valid() || b.handle.isPending()) {
+    if (!b.handle.valid()) {
+        // No model referenced: despawn what an earlier binding spawned.
+        b.applied = true; // nothing to load or draw
+        b.revision = 0;
+        if (!b.spawned.empty()) {
+            despawn(scene, b);
+            return true;
+        }
+        return false;
+    }
+    if (b.handle.isPending()) {
         ++m_pending;
         return false;
     }
@@ -199,7 +224,7 @@ std::size_t SceneAssetBinder::update(Scene& scene)
             continue;
         }
         const Entity e = ecs.findEntity(static_cast<EntityIndex>(it->first & 0xFFFFFFFFu));
-        if (e.isValid() && key(e) == it->first && it->second.applied) {
+        if (e.isValid() && key(e) == it->first && it->second.addedRenderable) {
             ecs.removeComponent<RenderableComponent>(e);
         }
         it = m_meshes.erase(it);

@@ -17,6 +17,8 @@ compile_commands.json
 # Compiled objects / binaries
 *.o
 *.obj
+# Test fixtures are source meshes, not compiled objects.
+!tests/fixtures/**/*.obj
 *.a
 *.lib
 *.so

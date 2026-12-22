@@ -657,8 +657,15 @@ bool EditorContext::duplicateEntities(const std::vector<IdPath>& paths,
                 const auto records = subtreeRecords(doc, p.front());
                 scene::SceneDocument frag =
                     remapFragment(records, p.front(), [&ctx] { return ctx.m_nextId++; }, {});
-                // Instantiate without the external parent, then attach.
-                const std::uint64_t newRoot = frag.entities.front().id;
+                // Instantiate without the external parent, then attach. The
+                // records are in id order, so the root is not always first:
+                // parenting an older entity under a newer one puts the child
+                // ahead of it. Take the copy made from the selected root.
+                const auto rootRecord =
+                    std::find_if(records.begin(), records.end(),
+                                 [&p](const scene::EntityRecord* r) { return r->id == p.front(); });
+                const std::uint64_t newRoot =
+                    frag.entities[static_cast<std::size_t>(rootRecord - records.begin())].id;
                 if (!ctx.instantiateInto(frag, err)) {
                     return false;
                 }
