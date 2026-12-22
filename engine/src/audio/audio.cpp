@@ -107,8 +107,7 @@ public:
         (void)interleavedSamples;
         (void)frameCount;
     }
-    bool decode(const assets::AssetGuid& clip, DecodedClip& outClip,
-                std::string* outError) override
+    bool decode(const assets::AssetGuid& clip, DecodedClip& outClip, std::string* outError) override
     {
         // With no device there is nothing to play, so decoding is a no-op that
         // reports failure rather than allocating a silent buffer: a headless
@@ -252,8 +251,8 @@ void AudioSystem::setListener(const glm::dvec3& position, const glm::vec3& forwa
 {
     m_listenerPosition = position;
     const float forwardLength = glm::length(forward);
-    m_listenerForward = forwardLength > 1.0e-6f ? forward / forwardLength
-                                                : glm::vec3(0.0f, 0.0f, -1.0f);
+    m_listenerForward =
+        forwardLength > 1.0e-6f ? forward / forwardLength : glm::vec3(0.0f, 0.0f, -1.0f);
     const float upLength = glm::length(up);
     m_listenerUp = upLength > 1.0e-6f ? up / upLength : glm::vec3(0.0f, 1.0f, 0.0f);
 }
@@ -388,8 +387,8 @@ VoiceId AudioSystem::play(const VoiceDesc& desc)
     return id;
 }
 
-VoiceId AudioSystem::playAt(const assets::AssetGuid& clip, const glm::dvec3& position,
-                            float volume, Bus bus)
+VoiceId AudioSystem::playAt(const assets::AssetGuid& clip, const glm::dvec3& position, float volume,
+                            Bus bus)
 {
     VoiceDesc desc;
     desc.clip = clip;
@@ -477,10 +476,10 @@ std::vector<VoiceState> AudioSystem::voices() const
         state.coneGain = voice->coneGain;
         state.effectiveGain = computeVoiceGain(*voice);
         state.priority = voice->desc.priority;
-        state.playheadSeconds = voice->decoded.sampleRate > 0
-                                    ? static_cast<float>(voice->playheadFrames /
-                                                         voice->decoded.sampleRate)
-                                    : 0.0f;
+        state.playheadSeconds =
+            voice->decoded.sampleRate > 0
+                ? static_cast<float>(voice->playheadFrames / voice->decoded.sampleRate)
+                : 0.0f;
         states.push_back(state);
     }
     return states;
@@ -539,8 +538,8 @@ float AudioSystem::computeDistanceGain(const Voice& voice) const
     case AttenuationModel::Inverse:
     default:
         // 1 / (1 + rolloff * (d - min)), clamped to the max distance.
-        return clampGain(1.0f / (1.0f + std::max(voice.desc.rolloff, 0.0f) *
-                                           (distance - minDistance)));
+        return clampGain(1.0f /
+                         (1.0f + std::max(voice.desc.rolloff, 0.0f) * (distance - minDistance)));
     }
 }
 
@@ -751,7 +750,8 @@ std::size_t AudioSystem::mixBlock(float* outInterleaved, std::size_t frameCount)
             for (std::size_t channel = 0; channel < channels; ++channel) {
                 // Mono sources feed every output channel; a stereo source maps
                 // its channels across, repeating if the output has more.
-                const std::size_t sourceChannel = sourceChannels == 1 ? 0 : channel % sourceChannels;
+                const std::size_t sourceChannel =
+                    sourceChannels == 1 ? 0 : channel % sourceChannels;
                 const std::size_t sampleA = index * sourceChannels + sourceChannel;
                 const std::size_t sampleB = nextIndex * sourceChannels + sourceChannel;
                 if (sampleA >= decoded.samples.size() || sampleB >= decoded.samples.size()) {
@@ -769,7 +769,8 @@ std::size_t AudioSystem::mixBlock(float* outInterleaved, std::size_t frameCount)
                             glm::normalize(glm::cross(m_listenerForward, m_listenerUp));
                         const float side = glm::dot(toVoice / distance, right);
                         // Equal-power panning: the near channel gets more.
-                        const float panAngle = (glm::clamp(side, -1.0f, 1.0f) + 1.0f) * 0.25f * 3.14159265f;
+                        const float panAngle =
+                            (glm::clamp(side, -1.0f, 1.0f) + 1.0f) * 0.25f * 3.14159265f;
                         pan = channel == 0 ? std::cos(panAngle) * 1.41421356f
                                            : std::sin(panAngle) * 1.41421356f;
                     }
@@ -834,7 +835,8 @@ std::size_t AudioSystem::update(float deltaSeconds)
         if (!voice->playing) {
             continue;
         }
-        voice->playheadFrames += blockSeconds * static_cast<double>(std::max(voice->desc.pitch, 0.01f)) *
+        voice->playheadFrames += blockSeconds *
+                                 static_cast<double>(std::max(voice->desc.pitch, 0.01f)) *
                                  static_cast<double>(voice->decoded.sampleRate);
         if (!voice->desc.loop) {
             if (voice->playheadFrames >= static_cast<double>(voice->decoded.frameCount)) {

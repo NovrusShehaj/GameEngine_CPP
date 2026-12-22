@@ -91,7 +91,7 @@ struct ProjectileStep {
     bool expired = false;
 };
 
-ProjectileStep stepProjectile(Projectile& projectile, physics::PhysicsWorld& world, float deltaSeconds,
-                              const physics::QueryFilter& filter);
+ProjectileStep stepProjectile(Projectile& projectile, physics::PhysicsWorld& world,
+                              float deltaSeconds, const physics::QueryFilter& filter);
 
 } // namespace ge::gameplay

@@ -136,8 +136,7 @@ void setStanceKeepingFeet(JPH::CharacterVirtual& character, const JPH::Shape* sh
 
 } // namespace
 
-struct CharacterController::Impl
-{
+struct CharacterController::Impl {
     JPH::TempAllocatorImpl tempAllocator{4u * 1024u * 1024u};
     JPH::PhysicsSystem* system = nullptr;
     JPH::Ref<JPH::CharacterVirtual> character;
@@ -159,8 +158,8 @@ CharacterController::CharacterController(PhysicsWorld& world, const CharacterCon
 
     m_config.radius = std::max(m_config.radius, 0.05f);
     m_config.standingHeight = std::max(m_config.standingHeight, m_config.radius * 2.0f + 0.1f);
-    m_config.crouchedHeight =
-        glm::clamp(m_config.crouchedHeight, m_config.radius * 2.0f + 0.05f, m_config.standingHeight);
+    m_config.crouchedHeight = glm::clamp(m_config.crouchedHeight, m_config.radius * 2.0f + 0.05f,
+                                         m_config.standingHeight);
 
     m_impl->standingShape = new JPH::CapsuleShape(
         capsuleHalfHeightOf(m_config.standingHeight, m_config.radius), m_config.radius);
@@ -195,7 +194,7 @@ bool CharacterController::spawn(const glm::dvec3& feetPosition, float yawRadians
         feetPosition + glm::dvec3(0.0, static_cast<double>(m_config.standingHeight) * 0.5, 0.0);
 
     m_impl->character = new JPH::CharacterVirtual(&settings, toJoltR(centre), yawToQuat(yawRadians),
-                                                 m_impl->system);
+                                                  m_impl->system);
     m_spawned = true;
     m_verticalVelocity = 0.0f;
     m_timeSinceGrounded = 0.0f;
@@ -245,8 +244,9 @@ float CharacterController::capsuleHeight() const noexcept
 
 glm::dvec3 CharacterController::eyePosition() const
 {
-    return m_state.position + glm::dvec3(0.0, static_cast<double>(m_state.eyeHeight) -
-                                                  static_cast<double>(m_currentHeight * 0.5f),
+    return m_state.position + glm::dvec3(0.0,
+                                         static_cast<double>(m_state.eyeHeight) -
+                                             static_cast<double>(m_currentHeight * 0.5f),
                                          0.0);
 }
 
@@ -352,8 +352,8 @@ void CharacterController::update(const CharacterInput& input, float fixedDelta)
             m_currentHeight = m_config.standingHeight;
         } else {
             // Refused: put the capsule back where it was.
-            setStanceKeepingFeet(*m_impl->character, m_impl->crouchedShape,
-                                 m_config.standingHeight, oldHeight);
+            setStanceKeepingFeet(*m_impl->character, m_impl->crouchedShape, m_config.standingHeight,
+                                 oldHeight);
         }
     }
     m_state.crouching = crouching;
@@ -502,8 +502,8 @@ void CharacterController::update(const CharacterInput& input, float fixedDelta)
     }
 
     m_state.velocity = glm::vec3(actualVelocity.x, m_verticalVelocity, actualVelocity.z);
-    m_state.horizontalSpeed =
-        std::sqrt(m_state.velocity.x * m_state.velocity.x + m_state.velocity.z * m_state.velocity.z);
+    m_state.horizontalSpeed = std::sqrt(m_state.velocity.x * m_state.velocity.x +
+                                        m_state.velocity.z * m_state.velocity.z);
 
     // Yaw comes from the look input; the capsule itself stays upright, which is
     // what keeps a first-person character from tipping over.

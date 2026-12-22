@@ -259,11 +259,10 @@ void Effects::update(float deltaSeconds)
     for (ScreenEffect& effect : m_screenEffects) {
         effect.age += dt;
     }
-    m_screenEffects.erase(std::remove_if(m_screenEffects.begin(), m_screenEffects.end(),
-                                         [](const ScreenEffect& effect) {
-                                             return effect.age >= effect.duration;
-                                         }),
-                          m_screenEffects.end());
+    m_screenEffects.erase(
+        std::remove_if(m_screenEffects.begin(), m_screenEffects.end(),
+                       [](const ScreenEffect& effect) { return effect.age >= effect.duration; }),
+        m_screenEffects.end());
 }
 
 void Effects::clear()

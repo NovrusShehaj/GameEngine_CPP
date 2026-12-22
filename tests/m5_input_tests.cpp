@@ -121,9 +121,9 @@ TEST_CASE("m5-03 an action with several sources is held when any is held")
 {
     InputMapping mapping;
     mapping.pushContext("Gameplay");
-    mapping.bindAction("Jump", {InputSource::key(Key::Space),
-                                InputSource::gamepadButton(
-                                    static_cast<std::uint8_t>(GamepadButton::A))});
+    mapping.bindAction("Jump",
+                       {InputSource::key(Key::Space),
+                        InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::A))});
 
     mapping.update(withKeys({Key::Space}), kStep);
     CHECK(mapping.action("Jump").held);
@@ -165,9 +165,8 @@ TEST_CASE("m5-03 an analog axis passes the stick value through")
 {
     InputMapping mapping;
     mapping.pushContext("Gameplay");
-    mapping.bindAnalogAxis("LookX",
-                           InputSource::gamepadAxis(
-                               static_cast<std::uint8_t>(GamepadAxis::RightX), 1));
+    mapping.bindAnalogAxis(
+        "LookX", InputSource::gamepadAxis(static_cast<std::uint8_t>(GamepadAxis::RightX), 1));
 
     mapping.update(withPadAxis(GamepadAxis::RightX, 0.5f), kStep);
     CHECK(std::abs(mapping.axis("LookX") - 0.5f) < 1e-4f);
@@ -184,9 +183,8 @@ TEST_CASE("m5-03 a gamepad axis direction works as a button")
 {
     InputMapping mapping;
     mapping.pushContext("Gameplay");
-    mapping.bindAction("ThrottleUp",
-                       {InputSource::gamepadAxis(
-                           static_cast<std::uint8_t>(GamepadAxis::LeftY), -1)});
+    mapping.bindAction("ThrottleUp", {InputSource::gamepadAxis(
+                                         static_cast<std::uint8_t>(GamepadAxis::LeftY), -1)});
 
     // Pushing the stick up (negative Y in the standard mapping) presses it.
     mapping.update(withPadAxis(GamepadAxis::LeftY, -0.9f), kStep);
@@ -400,19 +398,18 @@ TEST_CASE("m5-03 unbinding an action or axis removes it entirely")
 TEST_CASE("m5-03 a mapping round-trips through serialize and deserialize")
 {
     InputMapping original;
-    original.bindAction("Jump", {InputSource::key(Key::Space),
-                                 InputSource::gamepadButton(
-                                     static_cast<std::uint8_t>(GamepadButton::A))});
+    original.bindAction("Jump",
+                        {InputSource::key(Key::Space),
+                         InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::A))});
     original.bindAction("Fire", {InputSource::mouse(MouseButton::Left)});
     original.bindAxis("MoveForward", {InputSource::key(Key::W)}, {InputSource::key(Key::S)});
     AxisCurve curve;
     curve.kind = AxisCurve::Kind::Power;
     curve.deadzone = 0.2f;
     curve.exponent = 2.5f;
-    original.bindAnalogAxis("LookX",
-                            InputSource::gamepadAxis(
-                                static_cast<std::uint8_t>(GamepadAxis::RightX), 1),
-                            curve);
+    original.bindAnalogAxis(
+        "LookX", InputSource::gamepadAxis(static_cast<std::uint8_t>(GamepadAxis::RightX), 1),
+        curve);
 
     const std::string text = original.serialize();
     CHECK(!text.empty());

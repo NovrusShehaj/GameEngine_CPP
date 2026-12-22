@@ -71,8 +71,7 @@ ClipData makeSpineClipData(const Skeleton& skeleton, const std::string& name, fl
     for (std::size_t joint = 0; joint < data.jointCount; ++joint) {
         for (std::size_t sample = 0; sample < data.sampleCount; ++sample) {
             const std::size_t index = joint * data.sampleCount + sample;
-            const float t = static_cast<float>(sample) /
-                            static_cast<float>(data.sampleCount - 1);
+            const float t = static_cast<float>(sample) / static_cast<float>(data.sampleCount - 1);
             data.translations[index] = skelData.restPoses[joint].translation;
             data.scales[index] = skelData.restPoses[joint].scale;
             if (joint == 1) {
@@ -103,8 +102,7 @@ ClipData makeRootMotionClipData(const Skeleton& skeleton, float distance, float 
     for (std::size_t joint = 0; joint < data.jointCount; ++joint) {
         for (std::size_t sample = 0; sample < data.sampleCount; ++sample) {
             const std::size_t index = joint * data.sampleCount + sample;
-            const float t = static_cast<float>(sample) /
-                            static_cast<float>(data.sampleCount - 1);
+            const float t = static_cast<float>(sample) / static_cast<float>(data.sampleCount - 1);
             data.translations[index] = skelData.restPoses[joint].translation;
             if (joint == 0) {
                 data.translations[index].x += distance * t;
@@ -125,7 +123,6 @@ ClipPtr makeClip(const ClipData& data, const Skeleton& skeleton)
     }
     return clip;
 }
-
 
 // Advances a player to the last frame of a non-looping clip, which is where the
 // clip's full effect is visible. A looping clip wraps, so `update(duration)`

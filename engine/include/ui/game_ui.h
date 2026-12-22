@@ -42,7 +42,7 @@ namespace ge::rhi
 {
 class IDevice;
 class ICommandList;
-}
+} // namespace ge::rhi
 
 namespace ge::ui
 {

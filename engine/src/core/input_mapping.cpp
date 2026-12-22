@@ -19,8 +19,7 @@ float applyDeadzoneAndCurve(float value, const AxisCurve& curve) noexcept
     if (!std::isfinite(value)) {
         return 0.0f;
     }
-    float v = curve.bidirectional ? glm::clamp(value, -1.0f, 1.0f)
-                                  : glm::clamp(value, 0.0f, 1.0f);
+    float v = curve.bidirectional ? glm::clamp(value, -1.0f, 1.0f) : glm::clamp(value, 0.0f, 1.0f);
 
     // Deadzone: rescale the remaining range so the axis still reaches 1 at the
     // edge instead of losing that much travel.
@@ -121,8 +120,7 @@ void InputMapping::bindAction(std::string action, std::vector<InputSource> sourc
 }
 
 void InputMapping::bindAxis(std::string axis, std::vector<InputSource> positive,
-                            std::vector<InputSource> negative, AxisCurve curve,
-                            std::string context)
+                            std::vector<InputSource> negative, AxisCurve curve, std::string context)
 {
     if (axis.empty()) {
         return;
@@ -197,19 +195,17 @@ void InputMapping::unbindAction(std::string_view action)
 
 void InputMapping::unbindAxis(std::string_view axis)
 {
-    m_axisBindings.erase(
-        std::remove_if(m_axisBindings.begin(), m_axisBindings.end(),
-                       [axis](const AxisBinding& b) { return b.axis == axis; }),
-        m_axisBindings.end());
+    m_axisBindings.erase(std::remove_if(m_axisBindings.begin(), m_axisBindings.end(),
+                                        [axis](const AxisBinding& b) { return b.axis == axis; }),
+                         m_axisBindings.end());
     m_axisValues.erase(std::string(axis));
 }
 
 void InputMapping::unbindSource(const InputSource& source)
 {
     for (ActionBinding& binding : m_actionBindings) {
-        binding.sources.erase(
-            std::remove(binding.sources.begin(), binding.sources.end(), source),
-            binding.sources.end());
+        binding.sources.erase(std::remove(binding.sources.begin(), binding.sources.end(), source),
+                              binding.sources.end());
     }
     for (AxisBinding& binding : m_axisBindings) {
         binding.positive.erase(
@@ -253,8 +249,7 @@ void InputMapping::clearContexts()
 
 bool InputMapping::isContextActive(std::string_view context) const
 {
-    return std::find(m_contextStack.begin(), m_contextStack.end(), context) !=
-           m_contextStack.end();
+    return std::find(m_contextStack.begin(), m_contextStack.end(), context) != m_contextStack.end();
 }
 
 bool InputMapping::contextAllows(const std::string& bindingContext) const
@@ -621,8 +616,8 @@ std::string InputMapping::serialize() const
         out << "axis " << binding.axis << ' ' << binding.context << ' '
             << static_cast<int>(binding.curve.kind) << ' ' << binding.curve.deadzone << ' '
             << binding.curve.exponent << ' ' << binding.curve.scale << ' '
-            << (binding.curve.bidirectional ? 1 : 0) << ' '
-            << (binding.combineDirections ? 1 : 0) << " +";
+            << (binding.curve.bidirectional ? 1 : 0) << ' ' << (binding.combineDirections ? 1 : 0)
+            << " +";
         for (const InputSource& source : binding.positive) {
             out << ' ' << sourceName(source);
         }
@@ -729,8 +724,8 @@ bool InputMapping::deserialize(std::string_view text, std::string* outError)
             }
             if (!sawMarker) {
                 if (outError != nullptr) {
-                    *outError = "axis binding missing +/- markers at line " +
-                                std::to_string(lineNumber);
+                    *outError =
+                        "axis binding missing +/- markers at line " + std::to_string(lineNumber);
                 }
                 return false;
             }
@@ -763,30 +758,30 @@ InputMapping makeDefaultShooterMapping()
     mapping.bindAxis("MoveRight", {InputSource::key(Key::D)}, {InputSource::key(Key::A)});
     // A gamepad stick drives the same axes as an analog source. Two bindings
     // for one axis are allowed; the larger magnitude wins.
-    mapping.addAnalogAxis("MoveForward", InputSource::gamepadAxis(
-                                             static_cast<std::uint8_t>(GamepadAxis::LeftY), -1),
-                          AxisCurve{AxisCurve::Kind::Power, 0.18f, 2.0f, 1.0f, true});
-    mapping.addAnalogAxis("MoveRight", InputSource::gamepadAxis(
-                                           static_cast<std::uint8_t>(GamepadAxis::LeftX), 1),
-                          AxisCurve{AxisCurve::Kind::Power, 0.18f, 2.0f, 1.0f, true});
+    mapping.addAnalogAxis(
+        "MoveForward", InputSource::gamepadAxis(static_cast<std::uint8_t>(GamepadAxis::LeftY), -1),
+        AxisCurve{AxisCurve::Kind::Power, 0.18f, 2.0f, 1.0f, true});
+    mapping.addAnalogAxis(
+        "MoveRight", InputSource::gamepadAxis(static_cast<std::uint8_t>(GamepadAxis::LeftX), 1),
+        AxisCurve{AxisCurve::Kind::Power, 0.18f, 2.0f, 1.0f, true});
 
     // --- Look -------------------------------------------------------------
     // Mouse look is read from lookDelta(), not from an axis; the gamepad right
     // stick is folded into the same value.
-    mapping.bindAnalogAxis("LookYaw", InputSource::gamepadAxis(
-                                          static_cast<std::uint8_t>(GamepadAxis::RightX), 1),
-                           AxisCurve{AxisCurve::Kind::Power, 0.15f, 2.0f, 1.0f, true});
-    mapping.bindAnalogAxis("LookPitch", InputSource::gamepadAxis(
-                                            static_cast<std::uint8_t>(GamepadAxis::RightY), -1),
-                           AxisCurve{AxisCurve::Kind::Power, 0.15f, 2.0f, 1.0f, true});
+    mapping.bindAnalogAxis(
+        "LookYaw", InputSource::gamepadAxis(static_cast<std::uint8_t>(GamepadAxis::RightX), 1),
+        AxisCurve{AxisCurve::Kind::Power, 0.15f, 2.0f, 1.0f, true});
+    mapping.bindAnalogAxis(
+        "LookPitch", InputSource::gamepadAxis(static_cast<std::uint8_t>(GamepadAxis::RightY), -1),
+        AxisCurve{AxisCurve::Kind::Power, 0.15f, 2.0f, 1.0f, true});
 
     // --- Actions ----------------------------------------------------------
-    mapping.bindAction("Jump", {InputSource::key(Key::Space),
-                                InputSource::gamepadButton(
-                                    static_cast<std::uint8_t>(GamepadButton::A))});
-    mapping.bindAction("Crouch", {InputSource::key(Key::LeftControl),
-                                  InputSource::gamepadButton(
-                                      static_cast<std::uint8_t>(GamepadButton::B))});
+    mapping.bindAction("Jump",
+                       {InputSource::key(Key::Space),
+                        InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::A))});
+    mapping.bindAction("Crouch",
+                       {InputSource::key(Key::LeftControl),
+                        InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::B))});
     mapping.bindAction("Sprint", {InputSource::key(Key::LeftShift),
                                   InputSource::gamepadButton(
                                       static_cast<std::uint8_t>(GamepadButton::LeftThumb))});
@@ -796,12 +791,12 @@ InputMapping makeDefaultShooterMapping()
     mapping.bindAction("AltFire", {InputSource::mouse(MouseButton::Right),
                                    InputSource::gamepadAxis(
                                        static_cast<std::uint8_t>(GamepadAxis::LeftTrigger), 1)});
-    mapping.bindAction("Reload", {InputSource::key(Key::R),
-                                  InputSource::gamepadButton(
-                                      static_cast<std::uint8_t>(GamepadButton::X))});
-    mapping.bindAction("Interact", {InputSource::key(Key::E),
-                                    InputSource::gamepadButton(
-                                        static_cast<std::uint8_t>(GamepadButton::Y))});
+    mapping.bindAction("Reload",
+                       {InputSource::key(Key::R),
+                        InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::X))});
+    mapping.bindAction("Interact",
+                       {InputSource::key(Key::E),
+                        InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::Y))});
     mapping.bindAction("Weapon1", {InputSource::key(Key::Num1)});
     mapping.bindAction("Weapon2", {InputSource::key(Key::Num2)});
     mapping.bindAction("Weapon3", {InputSource::key(Key::Num3)});
@@ -811,39 +806,43 @@ InputMapping makeDefaultShooterMapping()
     mapping.bindAction("WeaponPrev", {InputSource::key(Key::Q),
                                       InputSource::gamepadButton(
                                           static_cast<std::uint8_t>(GamepadButton::LeftBumper))});
-    mapping.bindAction("Scoreboard", {InputSource::key(Key::Tab),
-                                      InputSource::gamepadButton(
-                                          static_cast<std::uint8_t>(GamepadButton::Back))});
+    mapping.bindAction(
+        "Scoreboard", {InputSource::key(Key::Tab),
+                       InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::Back))});
 
     // --- Menu context -----------------------------------------------------
     // The same Escape key means "pause" in gameplay and "back" in a menu, which
     // is exactly what contexts exist for.
-    mapping.bindAction("Pause", {InputSource::key(Key::Escape),
-                                 InputSource::gamepadButton(
-                                     static_cast<std::uint8_t>(GamepadButton::Start))});
-    mapping.bindAction("MenuUp", {InputSource::key(Key::Up),
-                                  InputSource::gamepadButton(
-                                      static_cast<std::uint8_t>(GamepadButton::DpadUp))},
+    mapping.bindAction(
+        "Pause", {InputSource::key(Key::Escape),
+                  InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::Start))});
+    mapping.bindAction(
+        "MenuUp",
+        {InputSource::key(Key::Up),
+         InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::DpadUp))},
+        "Menu");
+    mapping.bindAction(
+        "MenuDown",
+        {InputSource::key(Key::Down),
+         InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::DpadDown))},
+        "Menu");
+    mapping.bindAction(
+        "MenuLeft",
+        {InputSource::key(Key::Left),
+         InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::DpadLeft))},
+        "Menu");
+    mapping.bindAction(
+        "MenuRight",
+        {InputSource::key(Key::Right),
+         InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::DpadRight))},
+        "Menu");
+    mapping.bindAction("MenuAccept",
+                       {InputSource::key(Key::Enter),
+                        InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::A))},
                        "Menu");
-    mapping.bindAction("MenuDown", {InputSource::key(Key::Down),
-                                    InputSource::gamepadButton(
-                                        static_cast<std::uint8_t>(GamepadButton::DpadDown))},
-                       "Menu");
-    mapping.bindAction("MenuLeft", {InputSource::key(Key::Left),
-                                    InputSource::gamepadButton(
-                                        static_cast<std::uint8_t>(GamepadButton::DpadLeft))},
-                       "Menu");
-    mapping.bindAction("MenuRight", {InputSource::key(Key::Right),
-                                     InputSource::gamepadButton(
-                                         static_cast<std::uint8_t>(GamepadButton::DpadRight))},
-                       "Menu");
-    mapping.bindAction("MenuAccept", {InputSource::key(Key::Enter),
-                                      InputSource::gamepadButton(
-                                          static_cast<std::uint8_t>(GamepadButton::A))},
-                       "Menu");
-    mapping.bindAction("MenuBack", {InputSource::key(Key::Escape),
-                                    InputSource::gamepadButton(
-                                        static_cast<std::uint8_t>(GamepadButton::B))},
+    mapping.bindAction("MenuBack",
+                       {InputSource::key(Key::Escape),
+                        InputSource::gamepadButton(static_cast<std::uint8_t>(GamepadButton::B))},
                        "Menu");
 
     mapping.pushContext("Gameplay");

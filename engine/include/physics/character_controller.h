@@ -108,8 +108,8 @@ struct CharacterInput {
     glm::vec3 moveDirection{0.0f};
     bool sprint = false;
     bool crouch = false;
-    bool jumpPressed = false;  // edge, this step
-    bool jumpHeld = false;     // level
+    bool jumpPressed = false; // edge, this step
+    bool jumpHeld = false;    // level
     // Look angles, radians. Yaw about +Y, pitch about the local right axis.
     float yaw = 0.0f;
     float pitch = 0.0f;
@@ -117,10 +117,10 @@ struct CharacterInput {
 
 // Read-only state a HUD or camera reads after update().
 struct CharacterState {
-    glm::dvec3 position{0.0};   // capsule centre, world space
+    glm::dvec3 position{0.0}; // capsule centre, world space
     glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    glm::vec3 velocity{0.0f};   // world space
-    float eyeHeight = 1.62f;    // current, crouch-interpolated
+    glm::vec3 velocity{0.0f}; // world space
+    float eyeHeight = 1.62f;  // current, crouch-interpolated
     bool onGround = false;
     bool onSteepSlope = false;
     bool crouching = false;

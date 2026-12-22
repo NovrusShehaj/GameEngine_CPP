@@ -25,9 +25,7 @@ int SkeletonData::findJoint(std::string_view name) const
 // ---------------------------------------------------------------------------
 // Skeleton
 // ---------------------------------------------------------------------------
-Skeleton::Skeleton(SkeletonData data) : m_data(std::move(data)), m_impl(std::make_unique<Impl>())
-{
-}
+Skeleton::Skeleton(SkeletonData data) : m_data(std::move(data)), m_impl(std::make_unique<Impl>()) {}
 
 Skeleton::~Skeleton() = default;
 

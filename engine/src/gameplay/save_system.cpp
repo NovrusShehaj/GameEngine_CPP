@@ -315,10 +315,10 @@ SaveGame captureSave(const Scene& scene, const scene::ComponentRegistry& registr
     save.formatVersion = kSaveFormatVersion;
     save.engineVersion = "0.3.0";
     save.label = std::move(label);
-    save.timestamp = static_cast<std::int64_t>(
-        std::chrono::duration_cast<std::chrono::seconds>(
-            std::chrono::system_clock::now().time_since_epoch())
-            .count());
+    save.timestamp =
+        static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::seconds>(
+                                      std::chrono::system_clock::now().time_since_epoch())
+                                      .count());
     save.gameplay = gameplay;
 
     const ECSManager& ecs = scene.ecs();
@@ -367,11 +367,9 @@ bool restoreSave(const SaveGame& save, Scene& scene, const scene::ComponentRegis
     LoadReport report;
     report.sourceVersion = save.formatVersion;
 
-    if (save.formatVersion < kMinSupportedSaveVersion ||
-        save.formatVersion > kSaveFormatVersion) {
+    if (save.formatVersion < kMinSupportedSaveVersion || save.formatVersion > kSaveFormatVersion) {
         if (outError != nullptr) {
-            *outError = "save version " + std::to_string(save.formatVersion) +
-                        " is not supported";
+            *outError = "save version " + std::to_string(save.formatVersion) + " is not supported";
         }
         return false;
     }
@@ -430,13 +428,12 @@ bool restoreSave(const SaveGame& save, Scene& scene, const scene::ComponentRegis
             if (savedComponent.version < info->version) {
                 std::string upgradeError;
                 if (!scene::upgradeComponentJson(*info, savedComponent.version, properties,
-                                          &upgradeError)) {
+                                                 &upgradeError)) {
                     if (outError != nullptr) {
                         *outError = "entity " + std::to_string(saved.sourceIndex) +
                                     ": cannot upgrade component '" + savedComponent.type +
-                                    "' from version " +
-                                    std::to_string(savedComponent.version) + ": " +
-                                    upgradeError;
+                                    "' from version " + std::to_string(savedComponent.version) +
+                                    ": " + upgradeError;
                     }
                     return false;
                 }
@@ -445,8 +442,8 @@ bool restoreSave(const SaveGame& save, Scene& scene, const scene::ComponentRegis
                 // A newer component than this build understands: refuse rather
                 // than guess at its fields.
                 if (outError != nullptr) {
-                    *outError = "entity " + std::to_string(saved.sourceIndex) +
-                                ": component '" + savedComponent.type + "' is version " +
+                    *outError = "entity " + std::to_string(saved.sourceIndex) + ": component '" +
+                                savedComponent.type + "' is version " +
                                 std::to_string(savedComponent.version) +
                                 ", newer than this build's " + std::to_string(info->version);
                 }
@@ -467,8 +464,8 @@ bool restoreSave(const SaveGame& save, Scene& scene, const scene::ComponentRegis
             std::string componentError;
             if (!scene::componentFromJson(*info, properties, component, false, &componentError)) {
                 if (outError != nullptr) {
-                    *outError = "entity " + std::to_string(saved.sourceIndex) +
-                                ": component '" + savedComponent.type + "': " + componentError;
+                    *outError = "entity " + std::to_string(saved.sourceIndex) + ": component '" +
+                                savedComponent.type + "': " + componentError;
                 }
                 return false;
             }
@@ -485,8 +482,8 @@ bool restoreSave(const SaveGame& save, Scene& scene, const scene::ComponentRegis
         const auto childIt = bySourceIndex.find(saved.sourceIndex);
         const auto parentIt = bySourceIndex.find(saved.parentIndex);
         if (childIt == bySourceIndex.end() || parentIt == bySourceIndex.end()) {
-            report.warnings.push_back("entity " + std::to_string(saved.sourceIndex) +
-                                      ": parent " + std::to_string(saved.parentIndex) +
+            report.warnings.push_back("entity " + std::to_string(saved.sourceIndex) + ": parent " +
+                                      std::to_string(saved.parentIndex) +
                                       " is missing; left as a root");
             continue;
         }
@@ -605,15 +602,13 @@ std::vector<SaveSlots::SlotInfo> SaveSlots::list() const
         }
         const std::string filename = entry.path().filename().string();
         // save<N>.gesave
-        if (filename.rfind("save", 0) != 0 ||
-            filename.size() < 11 ||
+        if (filename.rfind("save", 0) != 0 || filename.size() < 11 ||
             filename.substr(filename.size() - 7) != ".gesave") {
             continue;
         }
         const std::string numberText = filename.substr(4, filename.size() - 11);
-        if (numberText.empty() ||
-            !std::all_of(numberText.begin(), numberText.end(),
-                         [](char c) { return c >= '0' && c <= '9'; })) {
+        if (numberText.empty() || !std::all_of(numberText.begin(), numberText.end(),
+                                               [](char c) { return c >= '0' && c <= '9'; })) {
             continue;
         }
         SlotInfo info;

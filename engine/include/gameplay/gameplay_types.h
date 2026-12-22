@@ -66,17 +66,17 @@ struct DamageResult {
 
 // A weapon's firing behaviour.
 enum class WeaponKind : std::uint8_t {
-    Hitscan = 0,  // instant ray, no travel time
-    Projectile,   // a simulated body that travels
-    Melee,        // a short shape cast
+    Hitscan = 0, // instant ray, no travel time
+    Projectile,  // a simulated body that travels
+    Melee,       // a short shape cast
     Count,
 };
 
 // How a weapon is fired.
 enum class FireMode : std::uint8_t {
-    Semi = 0,   // one shot per trigger press
-    Auto,       // repeats while held
-    Burst,      // `burstCount` shots per press
+    Semi = 0, // one shot per trigger press
+    Auto,     // repeats while held
+    Burst,    // `burstCount` shots per press
     Count,
 };
 

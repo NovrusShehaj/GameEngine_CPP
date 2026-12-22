@@ -71,8 +71,8 @@ SkeletonPtr buildSkeleton(SkeletonData data, std::string* outError)
     }
     if (rootCount != 1) {
         if (outError != nullptr) {
-            *outError = "skeleton must have exactly one root joint, found " +
-                        std::to_string(rootCount);
+            *outError =
+                "skeleton must have exactly one root joint, found " + std::to_string(rootCount);
         }
         return nullptr;
     }
@@ -85,7 +85,8 @@ SkeletonPtr buildSkeleton(SkeletonData data, std::string* outError)
     ozz::animation::offline::RawSkeleton raw;
     raw.roots.resize(1);
 
-    auto fillJoint = [&data](ozz::animation::offline::RawSkeleton::Joint& joint, std::size_t index) {
+    auto fillJoint = [&data](ozz::animation::offline::RawSkeleton::Joint& joint,
+                             std::size_t index) {
         joint.name = data.jointNames[index].c_str();
         joint.transform.translation = toOzz(data.restPoses[index].translation);
         joint.transform.rotation = toOzz(data.restPoses[index].rotation);

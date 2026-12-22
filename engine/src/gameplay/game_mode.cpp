@@ -108,8 +108,8 @@ glm::vec3 GameMode::aimDirection() const
     const float cosPitch = std::cos(m_pawn.pitch + m_pawn.recoilPitch);
     const float sinPitch = std::sin(m_pawn.pitch + m_pawn.recoilPitch);
     const float yaw = m_pawn.yaw + m_pawn.recoilYaw;
-    return glm::normalize(glm::vec3(-std::sin(yaw) * cosPitch, sinPitch,
-                                    -std::cos(yaw) * cosPitch));
+    return glm::normalize(
+        glm::vec3(-std::sin(yaw) * cosPitch, sinPitch, -std::cos(yaw) * cosPitch));
 }
 
 glm::dvec3 GameMode::muzzlePosition() const
@@ -120,8 +120,7 @@ glm::dvec3 GameMode::muzzlePosition() const
     // A little forward and right of the eye, which is where a weapon model sits.
     const glm::vec3 forward = aimDirection();
     const glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f)));
-    return m_pawn.controller->eyePosition() + glm::dvec3(forward) * 0.35 +
-           glm::dvec3(right) * 0.12;
+    return m_pawn.controller->eyePosition() + glm::dvec3(forward) * 0.35 + glm::dvec3(right) * 0.12;
 }
 
 // ---------------------------------------------------------------------------
@@ -152,8 +151,8 @@ std::vector<ShotResult> GameMode::playerFire()
         ++m_lastStep.shotsFired;
         // Recoil kicks the view up and slightly sideways.
         m_pawn.recoilPitch += weapon.desc.recoilPitch;
-        m_pawn.recoilYaw += (static_cast<float>(m_rngState % 2001) / 1000.0f - 1.0f) *
-                            weapon.desc.recoilYaw;
+        m_pawn.recoilYaw +=
+            (static_cast<float>(m_rngState % 2001) / 1000.0f - 1.0f) * weapon.desc.recoilYaw;
 
         FireEvent event;
         event.origin = muzzlePosition();
@@ -207,22 +206,22 @@ bool GameMode::selectWeapon(std::int32_t index)
 // ---------------------------------------------------------------------------
 DamageResult GameMode::applyDamageTo(Entity target, const DamageInfo& info)
 {
-    const DamageResult result = damageEntity(
-        m_scene.ecs(), target, info,
-        [this](ECSManager&, Entity victim, const DamageInfo& deathInfo) {
-            ++m_lastStep.kills;
-            // A kill by the player scores and counts.
-            if (deathInfo.instigator == m_pawn.entity) {
-                ++m_kills;
-                addScore(100);
-            }
-            onEntityKilled(victim, deathInfo.instigator, deathInfo);
-            // The player dying is a distinct event.
-            if (victim == m_pawn.entity) {
-                ++m_deaths;
-                onPlayerDied();
-            }
-        });
+    const DamageResult result =
+        damageEntity(m_scene.ecs(), target, info,
+                     [this](ECSManager&, Entity victim, const DamageInfo& deathInfo) {
+                         ++m_lastStep.kills;
+                         // A kill by the player scores and counts.
+                         if (deathInfo.instigator == m_pawn.entity) {
+                             ++m_kills;
+                             addScore(100);
+                         }
+                         onEntityKilled(victim, deathInfo.instigator, deathInfo);
+                         // The player dying is a distinct event.
+                         if (victim == m_pawn.entity) {
+                             ++m_deaths;
+                             onPlayerDied();
+                         }
+                     });
     return result;
 }
 
@@ -387,13 +386,14 @@ void GameMode::updateAi(float deltaSeconds)
         if (!agent.entity.isValid() || !m_scene.isAlive(agent.entity)) {
             continue;
         }
-        const HealthComponent* health = m_scene.ecs().tryGetComponent<HealthComponent>(agent.entity);
+        const HealthComponent* health =
+            m_scene.ecs().tryGetComponent<HealthComponent>(agent.entity);
         if (health != nullptr && health->dead) {
             agent.state = AiState::Dead;
             continue;
         }
-        updateAiAgent(agent, m_scene, m_physics, m_pawn.entity, m_resolver, deltaSeconds, m_rngState,
-                      m_lastStep.aiShotsFired, m_fireEvents);
+        updateAiAgent(agent, m_scene, m_physics, m_pawn.entity, m_resolver, deltaSeconds,
+                      m_rngState, m_lastStep.aiShotsFired, m_fireEvents);
     }
 }
 
@@ -434,8 +434,9 @@ void GameMode::updatePickups(float deltaSeconds)
             // Top up every weapon's reserve.
             for (WeaponState& weapon : m_pawn.weapons) {
                 const std::int32_t before = weapon.ammoReserve;
-                weapon.ammoReserve = std::min(weapon.ammoReserve + static_cast<std::int32_t>(pickup.desc.amount),
-                                              weapon.desc.maxReserve);
+                weapon.ammoReserve =
+                    std::min(weapon.ammoReserve + static_cast<std::int32_t>(pickup.desc.amount),
+                             weapon.desc.maxReserve);
                 collected = collected || weapon.ammoReserve > before;
             }
             break;
@@ -489,13 +490,12 @@ void GameMode::updateTriggers()
         const glm::dvec3 centre =
             transform != nullptr ? transform->worldPosition() : glm::dvec3(0.0);
         const glm::dvec3 delta = playerPosition - centre;
-        const bool inside =
-            std::abs(delta.x) <= static_cast<double>(trigger.halfExtents.x) &&
-            std::abs(delta.y) <= static_cast<double>(trigger.halfExtents.y) &&
-            std::abs(delta.z) <= static_cast<double>(trigger.halfExtents.z);
+        const bool inside = std::abs(delta.x) <= static_cast<double>(trigger.halfExtents.x) &&
+                            std::abs(delta.y) <= static_cast<double>(trigger.halfExtents.y) &&
+                            std::abs(delta.z) <= static_cast<double>(trigger.halfExtents.z);
 
-        const auto occupant = std::find(trigger.occupants.begin(), trigger.occupants.end(),
-                                        m_pawn.entity);
+        const auto occupant =
+            std::find(trigger.occupants.begin(), trigger.occupants.end(), m_pawn.entity);
         const bool wasInside = occupant != trigger.occupants.end();
 
         if (inside && !wasInside) {

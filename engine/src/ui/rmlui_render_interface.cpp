@@ -136,9 +136,8 @@ void RmlRenderInterface::beginFrame(rhi::ICommandList& cmd)
         cmd.bindPipeline(m_pipeline.get());
         if (m_shader) {
             const int viewportLocation = m_shader->uniformLocation("uViewportSize");
-            cmd.setUniformVec2(viewportLocation,
-                               glm::vec2(static_cast<float>(m_viewportWidth),
-                                         static_cast<float>(m_viewportHeight)));
+            cmd.setUniformVec2(viewportLocation, glm::vec2(static_cast<float>(m_viewportWidth),
+                                                           static_cast<float>(m_viewportHeight)));
         }
     }
 }
@@ -151,8 +150,9 @@ void RmlRenderInterface::endFrame()
 // ---------------------------------------------------------------------------
 // Geometry
 // ---------------------------------------------------------------------------
-Rml::CompiledGeometryHandle RmlRenderInterface::CompileGeometry(
-    Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices)
+Rml::CompiledGeometryHandle
+RmlRenderInterface::CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
+                                    Rml::Span<const int> indices)
 {
     if (vertices.empty() || indices.empty() || m_device == nullptr) {
         return 0;
@@ -190,8 +190,7 @@ Rml::CompiledGeometryHandle RmlRenderInterface::CompileGeometry(
 }
 
 void RmlRenderInterface::RenderGeometry(Rml::CompiledGeometryHandle geometryHandle,
-                                        Rml::Vector2f translation,
-                                        Rml::TextureHandle textureHandle)
+                                        Rml::Vector2f translation, Rml::TextureHandle textureHandle)
 {
     if (m_commandList == nullptr || geometryHandle == 0) {
         return;
@@ -251,7 +250,7 @@ void RmlRenderInterface::ReleaseGeometry(Rml::CompiledGeometryHandle geometryHan
 // Textures
 // ---------------------------------------------------------------------------
 Rml::TextureHandle RmlRenderInterface::LoadTexture(Rml::Vector2i& textureDimensions,
-                                                     const Rml::String& source)
+                                                   const Rml::String& source)
 {
     // File-backed textures are not loaded here: the engine's asset pipeline owns
     // image decoding (D-12), and a UI texture should arrive as a cooked asset
@@ -264,7 +263,7 @@ Rml::TextureHandle RmlRenderInterface::LoadTexture(Rml::Vector2i& textureDimensi
 }
 
 Rml::TextureHandle RmlRenderInterface::GenerateTexture(Rml::Span<const Rml::byte> source,
-                                                         Rml::Vector2i sourceDimensions)
+                                                       Rml::Vector2i sourceDimensions)
 {
     if (m_device == nullptr || sourceDimensions.x <= 0 || sourceDimensions.y <= 0) {
         return 0;

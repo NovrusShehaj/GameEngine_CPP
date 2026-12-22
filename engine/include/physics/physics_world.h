@@ -45,9 +45,9 @@ struct PhysicsWorldImpl;
 
 // A body's motion type. Mirrors Jolt's EMotionType without exposing it.
 enum class MotionType : std::uint8_t {
-    Static = 0,   // never moves, infinite mass
+    Static = 0,    // never moves, infinite mass
     Kinematic = 1, // moved by code, pushes dynamics, unaffected by them
-    Dynamic = 2,  // fully simulated
+    Dynamic = 2,   // fully simulated
 };
 
 // Shape description for a body. Primitive shapes are fully described here;
@@ -76,7 +76,8 @@ struct ShapeDesc {
     // capsule height is 2*(halfHeight + radius).
     static ShapeDesc capsule(float radius, float halfHeight);
     static ShapeDesc convexHull(std::vector<glm::vec3> points);
-    static ShapeDesc triangleMesh(std::vector<glm::vec3> points, std::vector<std::uint32_t> indices);
+    static ShapeDesc triangleMesh(std::vector<glm::vec3> points,
+                                  std::vector<std::uint32_t> indices);
 };
 
 // Body creation parameters.
@@ -94,7 +95,7 @@ struct BodyDesc {
     float linearDamping = 0.05f;
     float angularDamping = 0.05f;
     float gravityFactor = 1.0f;
-    bool isSensor = false;      // overlap events only, no contact response
+    bool isSensor = false; // overlap events only, no contact response
     bool allowSleeping = true;
     bool startActive = true;
     // Entity this body belongs to. Stored as the body's user data so queries
@@ -105,11 +106,11 @@ struct BodyDesc {
 // Result of a ray cast.
 struct RayHit {
     bool hit = false;
-    float fraction = 1.0f;     // along the ray, in [0, 1]
-    glm::dvec3 position{0.0};  // world-space hit point
+    float fraction = 1.0f;    // along the ray, in [0, 1]
+    glm::dvec3 position{0.0}; // world-space hit point
     glm::vec3 normal{0.0f, 1.0f, 0.0f};
-    Entity entity;             // invalid when the body has no entity
-    std::uint32_t bodyId = 0;  // stable within this world's lifetime
+    Entity entity;            // invalid when the body has no entity
+    std::uint32_t bodyId = 0; // stable within this world's lifetime
     ObjectLayer layer = ObjectLayer::Static;
     bool isSensor = false;
 };
@@ -228,12 +229,10 @@ public:
     glm::vec3 bodyLinearVelocity(std::uint32_t bodyId) const;
     glm::vec3 bodyAngularVelocity(std::uint32_t bodyId) const;
     // Applies an impulse at a world-space point (a bullet hit).
-    void addImpulse(std::uint32_t bodyId, const glm::vec3& impulse,
-                    const glm::dvec3& worldPoint);
+    void addImpulse(std::uint32_t bodyId, const glm::vec3& impulse, const glm::dvec3& worldPoint);
 
     // Current simulation transform (not interpolated).
-    bool bodyTransform(std::uint32_t bodyId, glm::dvec3& outPosition,
-                       glm::quat& outRotation) const;
+    bool bodyTransform(std::uint32_t bodyId, glm::dvec3& outPosition, glm::quat& outRotation) const;
     // Transform interpolated by `alpha` between the last two fixed steps. This
     // is what a renderer should use.
     bool interpolatedTransform(std::uint32_t bodyId, float alpha,
@@ -268,11 +267,11 @@ public:
                                          const QueryFilter& filter = {}) const;
     // Sweeps a shape from `position` along `direction` for `maxDistance`.
     ShapeCastHit shapeCast(const ShapeDesc& shape, const glm::dvec3& position,
-                           const glm::quat& rotation, const glm::vec3& direction,
-                           float maxDistance, const QueryFilter& filter = {}) const;
+                           const glm::quat& rotation, const glm::vec3& direction, float maxDistance,
+                           const QueryFilter& filter = {}) const;
     // True when any body overlaps the shape (cheap early-out).
-    bool overlapsAny(const ShapeDesc& shape, const glm::dvec3& position,
-                     const glm::quat& rotation, const QueryFilter& filter = {}) const;
+    bool overlapsAny(const ShapeDesc& shape, const glm::dvec3& position, const glm::quat& rotation,
+                     const QueryFilter& filter = {}) const;
     // Convenience: is `point` inside any solid body.
     bool pointInside(const glm::dvec3& point, const QueryFilter& filter = {}) const;
 
