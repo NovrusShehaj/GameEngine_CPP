@@ -96,6 +96,11 @@ protected:
     // the window is minimized, or unfocused when Config::pauseWhenUnfocused is
     // set.
     virtual bool isSuspended() const;
+    // Called once per loop iteration while suspended, in place of the fixed
+    // updates and render. The loop wakes at least every 0.1 s then, so work
+    // that must not stop while the window is minimized (servicing a network
+    // connection, for one) goes here.
+    virtual void suspendedFrame() {}
 
     void setClock(Clock* clock)
     {
