@@ -51,7 +51,13 @@ using AiDamageFn = std::function<DamageResult(Entity target, const DamageInfo& i
 void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
                    Entity playerEntity, const ShotResolver& resolver, float deltaSeconds,
                    std::uint32_t& rngState, std::uint32_t& outShotsFired,
-                   std::vector<AiFireEvent>& fireEvents, const AiDamageFn& applyDamage = {});
+                   std::vector<AiFireEvent>& fireEvents, const AiDamageFn& applyDamage);
+// The same step with hits applied straight through damageEntity(). An overload
+// rather than a default argument, so the function keeps its exported symbol.
+void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
+                   Entity playerEntity, const ShotResolver& resolver, float deltaSeconds,
+                   std::uint32_t& rngState, std::uint32_t& outShotsFired,
+                   std::vector<AiFireEvent>& fireEvents);
 
 // True when `agent` can see `target` (a ray from the agent's eye to the target's
 // chest is unobstructed).
