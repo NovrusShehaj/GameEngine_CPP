@@ -141,7 +141,9 @@ void Application::run()
             update(m_clock.fixedStep());
         }
 
-        if (!suspended) {
+        if (suspended) {
+            suspendedFrame();
+        } else {
             render(step.interpolation);
         }
 

@@ -473,6 +473,14 @@ void FpsApp::tickNetwork(double t, double /*frameSeconds*/)
     if (c.ready() && !m_joined) {
         m_joined = m_options.mode == ClientMode::Spectate ? c.requestSpectate() : c.requestJoin();
     }
+    if (c.world().sequence != m_lastWorldSequence) {
+        m_lastWorldSequence = c.world().sequence;
+        m_lastSnapshotTime = t;
+    }
+    if (m_options.suspendFor > 0.0 && m_suspendUntil < 0.0 && c.inGame()) {
+        m_suspendUntil = t + m_options.suspendFor;
+        GE_LOG_INFO("gefps: acting minimized for " << m_options.suspendFor << " s");
+    }
     if (c.inGame() && c.welcome().mapName != m_mapPath) {
         loadMap(c.welcome().mapName);
         m_lookInitialized = false;
@@ -846,6 +854,25 @@ void FpsApp::fillHud(const std::vector<PawnView>& pawns, double t)
     (void)t;
 }
 
+bool FpsApp::isSuspended() const
+{
+    return now() < m_suspendUntil || Application::isSuspended();
+}
+
+void FpsApp::suspendedFrame()
+{
+    // Minimized: render() does not run, but the server disconnects a client
+    // that goes quiet for 15 s, so keep the connection serviced. Nothing can
+    // be held while the window is hidden, so every command is neutral.
+    const double t = now();
+    const double frameSeconds = std::clamp(t - m_lastFrame, 0.0, 0.25);
+    m_lastFrame = t;
+    m_input.update(ge::InputDeviceState{}, static_cast<float>(frameSeconds));
+    if (m_client) {
+        tickNetwork(t, frameSeconds);
+    }
+}
+
 void FpsApp::render(double /*alpha*/)
 {
     const double t = now();
@@ -1014,6 +1041,14 @@ void FpsApp::render(double /*alpha*/)
     }
     if ((m_options.frames > 0 && static_cast<long long>(m_frameCount) >= m_options.frames) ||
         (m_options.timeout > 0.0 && t > m_options.timeout)) {
+        // A dropped session can still look connected here (the transport has
+        // not timed out yet), so it must also still be receiving snapshots.
+        if (m_options.suspendFor > 0.0 &&
+            (m_suspendUntil < 0.0 || !m_client || m_client->disconnected() ||
+             !m_client->failure().empty() || t - m_lastSnapshotTime > 1.0)) {
+            GE_LOG_ERROR("gefps: the connection did not survive the hidden period");
+            m_exitCode = 3;
+        }
         quit();
     }
     if (m_client && m_client->disconnected() && m_options.benchmarkSeconds > 0.0) {
@@ -1072,8 +1107,7 @@ void FpsApp::finishBenchmark()
          << m_sections.hud / static_cast<double>(std::max<std::uint64_t>(m_sections.frames, 1))
          << ", \"swap_and_loop\": "
          << m_sections.outside / static_cast<double>(std::max<std::uint64_t>(m_sections.frames, 1))
-         << "}"
-         << ",\n  \"passes_last_frame\": {";
+         << "}" << ",\n  \"passes_last_frame\": {";
     bool firstPass = true;
     for (const auto& pass : m_view->renderer().lastFrameStats().passTimings) {
         json << (firstPass ? "" : ", ") << "\"" << pass.name << "\": " << pass.gpuMilliseconds;

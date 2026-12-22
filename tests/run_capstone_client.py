@@ -112,6 +112,27 @@ def main():
         print(replay.stdout[-1500:])
         if replay.returncode != 0 or not (temp/'demo.png').exists():
             raise RuntimeError(f'gefps demo run failed ({replay.returncode})')
+        # A hidden client stays connected: act minimized for longer than the
+        # server's 15 s idle timeout, then check that the session survived.
+        port = free_port()
+        server = subprocess.Popen(
+            [str(bin_dir/'geserver'), '--accounts', str(accounts), '--port', str(port), '--bots',
+             '--rounds', '1', '--round-seconds', '60', '--buy-seconds', '1'],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            time.sleep(1)
+            hidden = subprocess.run(
+                [str(bin_dir/'gefps'), '--connect', f'127.0.0.1:{port}', '--accounts', str(accounts),
+                 '--account', '2', '--autoplay', '--size', '640x360', '--suspend-for', '17',
+                 '--timeout', '21'],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
+            print(hidden.stdout[-1500:])
+            if hidden.returncode != 0:
+                raise RuntimeError(f'gefps lost its connection while hidden ({hidden.returncode})')
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait()
         for shot in ('play.png', 'demo.png'):
             w, h, colours = png_colours(temp/shot)
             print(f'{shot}: {w}x{h}, {colours} sampled colours')
