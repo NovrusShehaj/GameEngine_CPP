@@ -861,8 +861,7 @@ void FpsApp::finishBenchmark()
          << m_sections.hud / static_cast<double>(std::max<std::uint64_t>(m_sections.frames, 1))
          << ", \"swap_and_loop\": "
          << m_sections.outside / static_cast<double>(std::max<std::uint64_t>(m_sections.frames, 1))
-         << "}"
-         << ",\n  \"passes_last_frame\": {";
+         << "}" << ",\n  \"passes_last_frame\": {";
     bool firstPass = true;
     for (const auto& pass : m_view->renderer().lastFrameStats().passTimings) {
         json << (firstPass ? "" : ", ") << "\"" << pass.name << "\": " << pass.gpuMilliseconds;
