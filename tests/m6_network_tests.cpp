@@ -1120,8 +1120,14 @@ TEST_CASE("M6-07: a recorded bot match replays bit-for-bit and seeks both ways")
     // Any single corrupted byte in the body fails playback.
     std::string bytes;
     {
-        std::ifstream in(path, std::ios::binary);
-        bytes.assign(std::istreambuf_iterator<char>(in), {});
+        // An explicit size and read(): GCC's Release -Wnull-dereference flags
+        // the istreambuf_iterator copy as a potential null dereference.
+        std::ifstream in(path, std::ios::binary | std::ios::ate);
+        REQUIRE(in);
+        bytes.resize(static_cast<std::size_t>(in.tellg()));
+        in.seekg(0);
+        in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        REQUIRE(in);
     }
     std::string corrupt = bytes;
     corrupt[corrupt.size() / 2] =
