@@ -75,11 +75,11 @@ struct MuzzleFlash {
 // A full-screen effect. Each kind is a post-process the renderer applies.
 enum class ScreenEffectKind : std::uint8_t {
     None = 0,
-    DamageFlash,  // red vignette pulse
-    HitMarker,    // brief crosshair flash
-    PickupFlash,  // brief white/green pulse
-    LowHealth,    // persistent edge desaturation
-    SpeedBlur,    // radial blur scaled by speed
+    DamageFlash, // red vignette pulse
+    HitMarker,   // brief crosshair flash
+    PickupFlash, // brief white/green pulse
+    LowHealth,   // persistent edge desaturation
+    SpeedBlur,   // radial blur scaled by speed
     Count,
 };
 
@@ -172,8 +172,8 @@ public:
     float muzzleFlashLightIntensity() const noexcept;
 
     // --- Screen effects ---------------------------------------------------
-    void triggerScreenEffect(ScreenEffectKind kind, float intensity = 1.0f,
-                             float duration = 0.25f, const glm::vec4& color = glm::vec4(0.0f));
+    void triggerScreenEffect(ScreenEffectKind kind, float intensity = 1.0f, float duration = 0.25f,
+                             const glm::vec4& color = glm::vec4(0.0f));
     // Sets a persistent effect's intensity directly (low health, speed blur).
     void setPersistentScreenEffect(ScreenEffectKind kind, float intensity);
     ScreenEffectState screenEffects() const;

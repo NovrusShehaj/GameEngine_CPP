@@ -55,9 +55,9 @@ Bus busFromName(std::string_view name) noexcept;
 
 // How a voice attenuates with distance.
 enum class AttenuationModel : std::uint8_t {
-    None = 0,     // no distance falloff (UI, music)
-    Inverse = 1,  // 1/(1 + rolloff*(d - min))
-    Linear = 2,   // linear from min to max
+    None = 0,    // no distance falloff (UI, music)
+    Inverse = 1, // 1/(1 + rolloff*(d - min))
+    Linear = 2,  // linear from min to max
     Exponential = 3,
 };
 
@@ -256,8 +256,8 @@ public:
     // slot is held by something more important.
     VoiceId play(const VoiceDesc& desc);
     // Starts a one-shot at a world position (footstep, impact).
-    VoiceId playAt(const assets::AssetGuid& clip, const glm::dvec3& position,
-                   float volume = 1.0f, Bus bus = Bus::Sfx);
+    VoiceId playAt(const assets::AssetGuid& clip, const glm::dvec3& position, float volume = 1.0f,
+                   Bus bus = Bus::Sfx);
     // Starts a non-positional one-shot (UI click).
     VoiceId play2D(const assets::AssetGuid& clip, float volume = 1.0f, Bus bus = Bus::Ui);
     void stop(VoiceId voice);

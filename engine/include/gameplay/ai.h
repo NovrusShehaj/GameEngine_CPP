@@ -20,6 +20,7 @@
 #include "physics/physics_world.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -40,11 +41,17 @@ struct AiFireEvent {
     bool playerFired = false;
 };
 
+// Applies one hit's damage. A game mode passes its own damage routing so that
+// kills by AI count and a player killed by an AI dies like any other death.
+using AiDamageFn = std::function<DamageResult(Entity target, const DamageInfo& info)>;
+
 // One AI agent's step. `playerEntity` is the target to hunt; `fireEvents` is
-// appended to when the agent shoots.
-void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics, Entity playerEntity,
-                   const ShotResolver& resolver, float deltaSeconds, std::uint32_t& rngState,
-                   std::uint32_t& outShotsFired, std::vector<AiFireEvent>& fireEvents);
+// appended to when the agent shoots. Hits go through `applyDamage`, or straight
+// to damageEntity() with no death handling when it is empty.
+void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
+                   Entity playerEntity, const ShotResolver& resolver, float deltaSeconds,
+                   std::uint32_t& rngState, std::uint32_t& outShotsFired,
+                   std::vector<AiFireEvent>& fireEvents, const AiDamageFn& applyDamage = {});
 
 // True when `agent` can see `target` (a ray from the agent's eye to the target's
 // chest is unobstructed).

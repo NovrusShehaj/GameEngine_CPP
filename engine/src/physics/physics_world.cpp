@@ -31,7 +31,9 @@
 #include <Jolt/Physics/Body/BodyInterface.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollidePointResult.h>
+#include <Jolt/Physics/Collision/CollisionGroup.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/GroupFilter.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
@@ -164,6 +166,26 @@ public:
         const auto a = static_cast<ObjectLayer>(inLayer1);
         const auto b = static_cast<ObjectLayer>(inLayer2);
         return layersCollide(a, defaultCollisionMask(a), b, defaultCollisionMask(b));
+    }
+};
+
+// The per-body half of collision filtering. The pair filter above applies each
+// layer's default mask; this applies each body's own mask, which every body
+// carries in its collision group (group id = mask, sub-group id = layer). A
+// body's mask therefore narrows its layer's default; it cannot widen it.
+class LayerMaskGroupFilter final : public JPH::GroupFilter
+{
+public:
+    bool CanCollide(const JPH::CollisionGroup& inGroup1,
+                    const JPH::CollisionGroup& inGroup2) const override
+    {
+        // A body created outside createBody() has no mask to apply.
+        if (inGroup1.GetGroupFilter() != this || inGroup2.GetGroupFilter() != this) {
+            return true;
+        }
+        return layersCollide(
+            static_cast<ObjectLayer>(inGroup1.GetSubGroupID()), inGroup1.GetGroupID(),
+            static_cast<ObjectLayer>(inGroup2.GetSubGroupID()), inGroup2.GetGroupID());
     }
 };
 
@@ -335,7 +357,8 @@ private:
 class QueryBodyFilter final : public JPH::BodyFilter
 {
 public:
-    QueryBodyFilter(const QueryFilter& filter, const std::unordered_map<std::uint32_t, bool>* sensorTable)
+    QueryBodyFilter(const QueryFilter& filter,
+                    const std::unordered_map<std::uint32_t, bool>* sensorTable)
         : m_filter(filter), m_sensorTable(sensorTable)
     {
     }
@@ -464,8 +487,7 @@ private:
 // ---------------------------------------------------------------------------
 // Implementation state
 // ---------------------------------------------------------------------------
-struct PhysicsWorldImpl
-{
+struct PhysicsWorldImpl {
     explicit PhysicsWorldImpl(const PhysicsWorldConfig& config)
         : tempAllocator(config.tempAllocatorBytes),
           jobSystem(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers,
@@ -478,7 +500,13 @@ struct PhysicsWorldImpl
     BroadPhaseLayerImpl broadPhaseLayer;
     ObjectVsBroadPhaseLayerFilterImpl objectVsBroadPhase;
     ObjectLayerPairFilterImpl objectLayerPair;
+    JPH::Ref<LayerMaskGroupFilter> groupFilter = new LayerMaskGroupFilter();
     JPH::PhysicsSystem system;
+
+    JPH::CollisionGroup collisionGroup(ObjectLayer layer, LayerMask mask) const
+    {
+        return JPH::CollisionGroup(groupFilter, mask, static_cast<JPH::uint32>(layer));
+    }
 
     // Per-body engine state, keyed by Jolt body id (index+sequence).
     struct BodyRecord {
@@ -486,6 +514,9 @@ struct PhysicsWorldImpl
         ObjectLayer layer = ObjectLayer::Static;
         LayerMask collisionMask = kAllLayers;
         bool sensor = false;
+        // The collider's centre in the entity's local frame: the body sits at
+        // entity position + rotation * offset, so writeback removes it.
+        glm::vec3 entityOffset{0.0f};
         // Previous fixed-step transform, for render interpolation.
         glm::dvec3 prevPosition{0.0};
         glm::quat prevRotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -566,8 +597,7 @@ PhysicsWorld::PhysicsWorld(const PhysicsWorldConfig& config) : m_config(config)
     }
     m_config.maxBodies = std::max<std::uint32_t>(m_config.maxBodies, 1u);
     m_config.maxBodyPairs = std::max<std::uint32_t>(m_config.maxBodyPairs, 1u);
-    m_config.maxContactConstraints =
-        std::max<std::uint32_t>(m_config.maxContactConstraints, 1u);
+    m_config.maxContactConstraints = std::max<std::uint32_t>(m_config.maxContactConstraints, 1u);
     m_config.collisionSteps = std::max(m_config.collisionSteps, 1);
 
     m_impl = std::make_unique<PhysicsWorldImpl>(m_config);
@@ -639,6 +669,7 @@ std::uint32_t PhysicsWorld::createBody(const BodyDesc& desc)
     settings.mAngularDamping = std::max(desc.angularDamping, 0.0f);
     settings.mGravityFactor = desc.gravityFactor;
     settings.mIsSensor = desc.isSensor;
+    settings.mCollisionGroup = m_impl->collisionGroup(desc.layer, desc.collisionMask);
     settings.mAllowSleeping = desc.allowSleeping;
     settings.mLinearVelocity = toJolt(desc.linearVelocity);
     settings.mAngularVelocity = toJolt(desc.angularVelocity);
@@ -653,7 +684,8 @@ std::uint32_t PhysicsWorld::createBody(const BodyDesc& desc)
         const JPH::AABox bounds = shape->GetLocalBounds();
         const JPH::Vec3 extent = bounds.GetExtent();
         // 1000 kg/m^3 (water) is a sane default for level geometry.
-        const float volume = std::max(extent.GetX() * extent.GetY() * extent.GetZ() * 8.0f, 1.0e-4f);
+        const float volume =
+            std::max(extent.GetX() * extent.GetY() * extent.GetZ() * 8.0f, 1.0e-4f);
         const float mass = std::max(volume * 1000.0f, 1.0f);
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
         settings.mMassPropertiesOverride.mMass = mass;
@@ -752,7 +784,7 @@ void PhysicsWorld::setBodyEntity(std::uint32_t bodyId, Entity entity)
     if (entity.isValid()) {
         m_impl->entityToBody[entity.index()] = bodyId;
         m_impl->system.GetBodyInterface().SetUserData(JPH::BodyID(bodyId),
-                                                     static_cast<JPH::uint64>(entity.index()));
+                                                      static_cast<JPH::uint64>(entity.index()));
     }
 }
 
@@ -807,6 +839,8 @@ void PhysicsWorld::setObjectLayer(std::uint32_t bodyId, ObjectLayer layer, Layer
     }
     m_impl->system.GetBodyInterface().SetObjectLayer(JPH::BodyID(bodyId),
                                                      static_cast<JPH::ObjectLayer>(layer));
+    m_impl->system.GetBodyInterface().SetCollisionGroup(JPH::BodyID(bodyId),
+                                                        m_impl->collisionGroup(layer, mask));
     m_impl->bodies[bodyId].layer = layer;
     m_impl->bodies[bodyId].collisionMask = mask;
 }
@@ -926,8 +960,8 @@ bool PhysicsWorld::interpolatedTransform(std::uint32_t bodyId, float alpha,
         outTransform.rotation = record.currRotation;
         return true;
     }
-    outTransform.position = glm::mix(record.prevPosition, record.currPosition,
-                                     static_cast<double>(t));
+    outTransform.position =
+        glm::mix(record.prevPosition, record.currPosition, static_cast<double>(t));
     outTransform.rotation = glm::slerp(record.prevRotation, record.currRotation, t);
     return true;
 }
@@ -949,9 +983,9 @@ bool PhysicsWorld::step()
         (void)id;
     }
 
-    const JPH::EPhysicsUpdateError error = m_impl->system.Update(
-        static_cast<float>(m_config.fixedStep), m_config.collisionSteps, &m_impl->tempAllocator,
-        &m_impl->jobSystem);
+    const JPH::EPhysicsUpdateError error =
+        m_impl->system.Update(static_cast<float>(m_config.fixedStep), m_config.collisionSteps,
+                              &m_impl->tempAllocator, &m_impl->jobSystem);
 
     if (error != JPH::EPhysicsUpdateError::None) {
         m_lastError = "Jolt reported a physics update error";
@@ -1093,8 +1127,7 @@ RayHit PhysicsWorld::rayCast(const glm::dvec3& origin, const glm::vec3& directio
     hit = makeRayHit(*m_impl, result.mBodyID, result.mFraction, origin, dir, distance);
 
     // Resolve the real surface normal now that the sub-shape is known.
-    const JPH::BodyLockInterfaceNoLock& lockInterface =
-        m_impl->system.GetBodyLockInterfaceNoLock();
+    const JPH::BodyLockInterfaceNoLock& lockInterface = m_impl->system.GetBodyLockInterfaceNoLock();
     JPH::BodyLockRead lock(lockInterface, result.mBodyID);
     if (lock.Succeeded()) {
         const JPH::Body& body = lock.GetBody();
@@ -1134,9 +1167,8 @@ std::vector<RayHit> PhysicsWorld::rayCastAll(const glm::dvec3& origin, const glm
         hits.push_back(
             makeRayHit(*m_impl, result.mBodyID, result.mFraction, origin, dir, distance));
     }
-    std::sort(hits.begin(), hits.end(), [](const RayHit& a, const RayHit& b) {
-        return a.fraction < b.fraction;
-    });
+    std::sort(hits.begin(), hits.end(),
+              [](const RayHit& a, const RayHit& b) { return a.fraction < b.fraction; });
     return hits;
 }
 
@@ -1161,8 +1193,8 @@ std::vector<OverlapHit> PhysicsWorld::overlapShape(const ShapeDesc& shape,
     const QueryObjectLayerFilter layerFilter(filter.layers);
     const QueryBodyFilter bodyFilter(filter, &m_impl->sensorTable);
 
-    const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(
-        toJolt(rotation), toJolt(position));
+    const JPH::RMat44 transform =
+        JPH::RMat44::sRotationTranslation(toJolt(rotation), toJolt(position));
     m_impl->system.GetNarrowPhaseQuery().CollideShape(joltShape, JPH::Vec3::sReplicate(1.0f),
                                                       transform, settings, toJolt(position),
                                                       collector, {}, layerFilter, bodyFilter);
@@ -1255,8 +1287,8 @@ bool PhysicsWorld::overlapsAny(const ShapeDesc& shape, const glm::dvec3& positio
     OverlapCollector collector(1);
     const QueryObjectLayerFilter layerFilter(filter.layers);
     const QueryBodyFilter bodyFilter(filter, &m_impl->sensorTable);
-    const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(toJolt(rotation),
-                                                                   toJolt(position));
+    const JPH::RMat44 transform =
+        JPH::RMat44::sRotationTranslation(toJolt(rotation), toJolt(position));
     m_impl->system.GetNarrowPhaseQuery().CollideShape(joltShape, JPH::Vec3::sReplicate(1.0f),
                                                       transform, settings, toJolt(position),
                                                       collector, {}, layerFilter, bodyFilter);
@@ -1272,7 +1304,7 @@ bool PhysicsWorld::pointInside(const glm::dvec3& point, const QueryFilter& filte
     const QueryObjectLayerFilter layerFilter(filter.layers);
     const QueryBodyFilter bodyFilter(filter, &m_impl->sensorTable);
     m_impl->system.GetNarrowPhaseQuery().CollidePoint(toJolt(point), collector, {}, layerFilter,
-                                                     bodyFilter);
+                                                      bodyFilter);
     return !collector.hits().empty();
 }
 
@@ -1320,9 +1352,8 @@ ObjectLayer layerFromCollider(const ColliderComponent& collider)
     if (collider.layer == 0) {
         return ObjectLayer::Dynamic;
     }
-    return collider.layer < kNamedObjectLayers
-               ? static_cast<ObjectLayer>(collider.layer)
-               : ObjectLayer::Dynamic;
+    return collider.layer < kNamedObjectLayers ? static_cast<ObjectLayer>(collider.layer)
+                                               : ObjectLayer::Dynamic;
 }
 } // namespace
 
@@ -1369,7 +1400,9 @@ std::size_t PhysicsWorld::buildFromScene(Scene& scene)
         desc.isSensor = collider->isTrigger;
         desc.entity = entity;
 
-        if (createBody(desc) != 0) {
+        const std::uint32_t bodyId = createBody(desc);
+        if (bodyId != 0) {
+            m_impl->bodies[bodyId].entityOffset = collider->center;
             ++created;
         }
     }
@@ -1401,7 +1434,9 @@ std::size_t PhysicsWorld::syncToScene(Scene& scene, float alpha)
         if (!interpolatedTransform(bodyId, alpha, interpolated)) {
             continue;
         }
-        transform->setPosition(interpolated.position);
+        // The body sits at the collider's centre; the entity is offset from it.
+        transform->setPosition(interpolated.position -
+                               glm::dvec3(interpolated.rotation * record.entityOffset));
         transform->setRotation(interpolated.rotation);
         ++updated;
     }
@@ -1414,15 +1449,14 @@ std::size_t PhysicsWorld::syncToScene(Scene& scene, float alpha)
 namespace
 {
 void appendBoxLines(std::vector<PhysicsWorld::DebugLine>& out, const glm::dvec3& center,
-                    const glm::quat& rotation, const glm::vec3& halfExtents,
-                    const glm::vec4& color)
+                    const glm::quat& rotation, const glm::vec3& halfExtents, const glm::vec4& color)
 {
     // 8 corners in local space, then 12 edges.
     const glm::vec3 he = glm::abs(halfExtents);
     glm::vec3 corners[8];
     for (int i = 0; i < 8; ++i) {
-        corners[i] = glm::vec3((i & 1) ? he.x : -he.x, (i & 2) ? he.y : -he.y,
-                               (i & 4) ? he.z : -he.z);
+        corners[i] =
+            glm::vec3((i & 1) ? he.x : -he.x, (i & 2) ? he.y : -he.y, (i & 4) ? he.z : -he.z);
     }
     static constexpr int kEdges[12][2] = {{0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7},
                                           {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};

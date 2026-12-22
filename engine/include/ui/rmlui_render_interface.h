@@ -13,7 +13,7 @@ namespace ge::render
 {
 class ShaderSystem;
 class ShaderVariant;
-}
+} // namespace ge::render
 
 namespace ge::ui
 {
@@ -51,14 +51,14 @@ public:
 
     // --- Rml::RenderInterface ------------------------------------------
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
-                                                  Rml::Span<const int> indices) override;
+                                                Rml::Span<const int> indices) override;
     void RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation,
                         Rml::TextureHandle texture) override;
     void ReleaseGeometry(Rml::CompiledGeometryHandle geometry) override;
     Rml::TextureHandle LoadTexture(Rml::Vector2i& textureDimensions,
-                                     const Rml::String& source) override;
+                                   const Rml::String& source) override;
     Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> source,
-                                         Rml::Vector2i sourceDimensions) override;
+                                       Rml::Vector2i sourceDimensions) override;
     void ReleaseTexture(Rml::TextureHandle texture) override;
     void EnableScissorRegion(bool enable) override;
     void SetScissorRegion(Rml::Rectanglei region) override;
@@ -71,6 +71,8 @@ private:
     render::ShaderSystem* m_shaders = nullptr;
     std::shared_ptr<render::ShaderVariant> m_shader;
     std::shared_ptr<rhi::IPipeline> m_pipeline;
+    std::int32_t m_locViewportSize = -1;
+    std::int32_t m_locTranslation = -1;
     std::shared_ptr<rhi::ITexture> m_whiteTexture;
     std::shared_ptr<rhi::ISampler> m_whiteSampler;
 

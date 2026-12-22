@@ -28,7 +28,6 @@ assets::AssetGuid guid(std::uint64_t value)
     return g;
 }
 
-
 // A decoded clip of a constant DC value, which makes gain assertions exact.
 AudioBackend::DecodedClip makeConstant(std::uint32_t frames, float value = 0.5f,
                                        std::uint32_t channels = 1)
@@ -689,8 +688,7 @@ TEST_CASE("m5-05 a spatialized voice pans toward its side")
     AudioConfig config;
     config.blockFrames = 64;
     AudioSystem system(std::move(backend), config);
-    system.setListener(glm::dvec3(0.0), glm::vec3(0.0f, 0.0f, -1.0f),
-                       glm::vec3(0.0f, 1.0f, 0.0f));
+    system.setListener(glm::dvec3(0.0), glm::vec3(0.0f, 0.0f, -1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 
     VoiceDesc desc;
     desc.clip = guid(1);
@@ -723,8 +721,8 @@ TEST_CASE("m5-05 pitch changes the playback rate")
     REQUIRE(states.size() == 1);
     // One block of 256 frames at 48 kHz is ~5.3 ms; at 2x pitch the playhead
     // advanced twice as far.
-    const float expected = 2.0f * static_cast<float>(fixture.system->config().blockFrames) /
-                           48000.0f;
+    const float expected =
+        2.0f * static_cast<float>(fixture.system->config().blockFrames) / 48000.0f;
     CHECK(std::abs(states[0].playheadSeconds - expected) < 0.002f);
 }
 

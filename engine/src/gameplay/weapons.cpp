@@ -73,14 +73,14 @@ float rayCapsule(const glm::dvec3& origin, const glm::vec3& direction, const glm
     if (segmentLengthSq > 1.0e-8f) {
         const float denominator = segmentLengthSq - dirDotSegment * dirDotSegment;
         if (std::abs(denominator) > 1.0e-8f) {
-            const float t =
-                (segmentDotToOrigin - dirDotToOrigin * dirDotSegment) / denominator;
+            const float t = (segmentDotToOrigin - dirDotToOrigin * dirDotSegment) / denominator;
             const float s = glm::clamp(t, 0.0f, 1.0f);
             const glm::vec3 closestOnSegment = p0 + segment * s;
             const glm::vec3 closestOnRay =
-                glm::vec3(origin) + direction * glm::dot(closestOnSegment - glm::vec3(origin), direction);
-            const float distanceSq = glm::dot(closestOnSegment - closestOnRay,
-                                              closestOnSegment - closestOnRay);
+                glm::vec3(origin) +
+                direction * glm::dot(closestOnSegment - glm::vec3(origin), direction);
+            const float distanceSq =
+                glm::dot(closestOnSegment - closestOnRay, closestOnSegment - closestOnRay);
             if (distanceSq <= radius * radius) {
                 // Inside the cylinder: find the entry point.
                 const float alongRay = glm::dot(closestOnSegment - glm::vec3(origin), direction);
@@ -121,9 +121,9 @@ ShotResult raycastHitboxes(const ECSManager& ecs, Entity entity, const glm::dvec
     const Hitbox* bestBox = nullptr;
     for (const Hitbox& box : kHumanoid) {
         const glm::vec3 centre = glm::vec3(entityPosition) + box.offset;
-        const float distance = box.capsule
-                                   ? rayCapsule(origin, direction, centre, box.radius, box.halfHeight)
-                                   : rayCapsule(origin, direction, centre, box.radius, 0.0f);
+        const float distance =
+            box.capsule ? rayCapsule(origin, direction, centre, box.radius, box.halfHeight)
+                        : rayCapsule(origin, direction, centre, box.radius, 0.0f);
         if (distance >= 0.0f && distance <= maxDistance && (best < 0.0f || distance < best)) {
             best = distance;
             bestBox = &box;
@@ -170,8 +170,8 @@ ShotResolver makePhysicsShotResolver(physics::PhysicsWorld& world, Scene& scene)
             if (transform == nullptr) {
                 continue;
             }
-            const ShotResult hitbox = raycastHitboxes(scene.ecs(), entity, transform->worldPosition(),
-                                                      origin, direction, range);
+            const ShotResult hitbox = raycastHitboxes(
+                scene.ecs(), entity, transform->worldPosition(), origin, direction, range);
             if (hitbox.hit && (bestHitboxDistance < 0.0f || hitbox.distance < bestHitboxDistance)) {
                 bestHitboxDistance = hitbox.distance;
                 bestHitbox = hitbox;
@@ -424,8 +424,8 @@ ProjectileStep stepProjectile(Projectile& projectile, physics::PhysicsWorld& wor
     const float distance = glm::length(travel);
     if (distance > 1.0e-6f) {
         const glm::vec3 direction = travel / distance;
-        const physics::RayHit hit = world.rayCast(glm::dvec3(projectile.position), direction, distance,
-                                                  filter);
+        const physics::RayHit hit =
+            world.rayCast(glm::dvec3(projectile.position), direction, distance, filter);
         if (hit.hit) {
             step.hit = true;
             step.position = glm::vec3(hit.position);

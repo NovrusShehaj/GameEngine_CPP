@@ -404,8 +404,8 @@ TEST_CASE("m5-01 ray cast misses when nothing is in the way")
     // A degenerate direction is rejected rather than producing NaN.
     CHECK(!world.rayCast(glm::dvec3(0.0), glm::vec3(0.0f), 100.0f).hit);
     // A non-finite origin is rejected.
-    CHECK(!world.rayCast(glm::dvec3(std::nan(""), 0.0, 0.0), glm::vec3(0.0f, 0.0f, -1.0f), 1.0f)
-               .hit);
+    CHECK(
+        !world.rayCast(glm::dvec3(std::nan(""), 0.0, 0.0), glm::vec3(0.0f, 0.0f, -1.0f), 1.0f).hit);
 }
 
 TEST_CASE("m5-01 ray cast respects the layer mask and the ignore list")
@@ -507,17 +507,17 @@ TEST_CASE("m5-01 shape cast reports the first blocking surface")
     REQUIRE(world.createBody(desc) != 0);
 
     // Sweep a small sphere from the origin toward the box.
-    const ShapeCastHit hit = world.shapeCast(
-        ShapeDesc::sphere(0.25f), glm::dvec3(0.0), glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
-        glm::vec3(0.0f, 0.0f, -1.0f), 100.0f);
+    const ShapeCastHit hit =
+        world.shapeCast(ShapeDesc::sphere(0.25f), glm::dvec3(0.0),
+                        glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f), 100.0f);
     REQUIRE(hit.hit);
     // The sphere's surface stops 0.25 m short of the box's near face at z = -9.
     CHECK(std::abs(hit.position.z + 8.75) < 0.05);
 
     // Sweeping away from the box hits nothing.
-    const ShapeCastHit miss = world.shapeCast(
-        ShapeDesc::sphere(0.25f), glm::dvec3(0.0), glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
-        glm::vec3(0.0f, 0.0f, 1.0f), 100.0f);
+    const ShapeCastHit miss =
+        world.shapeCast(ShapeDesc::sphere(0.25f), glm::dvec3(0.0),
+                        glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f), 100.0f);
     CHECK(!miss.hit);
 }
 
@@ -599,8 +599,7 @@ TEST_CASE("m5-01 trigger colliders become sensors that do not push")
     CHECK(world.objectLayer(body) == ObjectLayer::Trigger);
 
     // A dynamic box dropped into the trigger falls straight through it.
-    const std::uint32_t falling =
-        world.createBody(makeDynamicBox(glm::dvec3(0.0, 5.0, 0.0)));
+    const std::uint32_t falling = world.createBody(makeDynamicBox(glm::dvec3(0.0, 5.0, 0.0)));
     REQUIRE(falling != 0);
     for (int i = 0; i < 90; ++i) {
         REQUIRE(world.step());
@@ -684,4 +683,3 @@ TEST_CASE("m5-01 an invalid fixed step falls back to 60 Hz")
     PhysicsWorld other(config);
     CHECK(std::abs(other.fixedStep() - 1.0 / 60.0) < 1e-12);
 }
-
