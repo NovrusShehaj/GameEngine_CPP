@@ -13,9 +13,25 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 namespace ge::render
 {
+
+// ParticleState must match the shaders' std430 `Particle` layout byte for
+// byte: the compute shader reads and writes the same buffer the CPU fills.
+static_assert(sizeof(ParticleState) == 144, "ParticleState size must match std430");
+static_assert(offsetof(ParticleState, velocity) == 16);
+static_assert(offsetof(ParticleState, age) == 28);
+static_assert(offsetof(ParticleState, lifetime) == 32);
+static_assert(offsetof(ParticleState, startColor) == 48);
+static_assert(offsetof(ParticleState, endColor) == 64);
+static_assert(offsetof(ParticleState, acceleration) == 80);
+static_assert(offsetof(ParticleState, drag) == 92);
+static_assert(offsetof(ParticleState, rotation) == 96);
+static_assert(offsetof(ParticleState, atlasRect) == 112);
+static_assert(offsetof(ParticleState, alive) == 128);
+
 namespace
 {
 
@@ -45,11 +61,12 @@ struct Particle {
 layout(std430, binding = 0) buffer Particles { Particle particles[]; };
 
 uniform float uDeltaTime;
-uniform uint uCount;
+// Signed: the RHI sets integer uniforms with glUniform1i.
+uniform int uCount;
 
 void main() {
     uint index = gl_GlobalInvocationID.x;
-    if (index >= uCount) {
+    if (int(index) >= uCount) {
         return;
     }
     Particle p = particles[index];
@@ -77,7 +94,9 @@ void main() {
 
 // The draw shader expands each live particle into a camera-facing quad.
 const char* kParticleVertGlsl = R"(#version 460 core
-layout(location = 0) in vec2 aCorner;
+// The quad's corners come from gl_VertexID, so the draw needs no vertex buffer.
+const vec2 kCorners[6] = vec2[6](vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0),
+                                 vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0));
 
 struct Particle {
     vec3 position;
@@ -101,12 +120,14 @@ layout(std430, binding = 0) buffer Particles { Particle particles[]; };
 uniform mat4 uViewProj;
 uniform vec3 uCameraRight;
 uniform vec3 uCameraUp;
+uniform vec3 uCameraPosition;
 
 out vec2 vUv;
 out vec4 vColor;
 
 void main() {
     Particle p = particles[gl_InstanceID];
+    vec2 aCorner = kCorners[gl_VertexID];
     if (p.alive == 0u) {
         // Push dead particles off-screen rather than branching in the fragment
         // shader; a degenerate triangle costs nothing to rasterize.
@@ -126,9 +147,10 @@ void main() {
     vec2 rotated = vec2(aCorner.x * c - aCorner.y * s, aCorner.x * s + aCorner.y * c);
 
     vec3 worldOffset = (uCameraRight * rotated.x + uCameraUp * rotated.y) * size;
-    vec3 worldPos = p.position + worldOffset;
+    // Camera-relative (D-13): uViewProj has no translation.
+    vec3 relativePos = p.position - uCameraPosition + worldOffset;
 
-    gl_Position = uViewProj * vec4(worldPos, 1.0);
+    gl_Position = uViewProj * vec4(relativePos, 1.0);
     vUv = p.atlasRect.xy + (aCorner * 0.5 + 0.5) * p.atlasRect.zw;
     vColor = color;
 }
@@ -346,8 +368,12 @@ bool ParticleSystem::emit(const ParticleSpawn& spawn)
         ++m_droppedTotal;
         return false;
     }
-    for (std::size_t i = 0; i < m_config.maxParticles; ++i) {
-        if (mapped[i].alive == 0) {
+    for (std::size_t i = 0; i < m_gpuSlots.size(); ++i) {
+        GpuSlot& slot = m_gpuSlots[i];
+        if (!slot.alive && slot.reuseDelay == 0) {
+            slot.alive = true;
+            slot.age = 0.0f;
+            slot.lifetime = std::max(spawn.lifetime, 1.0e-4f);
             mapped[i].position = spawn.position;
             mapped[i].velocity = spawn.velocity;
             mapped[i].age = 0.0f;
@@ -445,15 +471,36 @@ void ParticleSystem::update(float deltaSeconds)
     if (!ensureGpuResources() || !m_simulatePipeline) {
         return;
     }
-    // The GPU path dispatches the simulation; the CPU does not touch particle
-    // state at all beyond the spawn writes.
-    m_device->immediateCommandList().bindPipeline(m_simulatePipeline.get());
-    m_device->immediateCommandList().bindStorageBuffer(0, m_particleBuffer.get());
+    // Age the slot bookkeeping with the same float operations the shader uses
+    // (age += dt, dead once age >= lifetime), so both sides agree on which
+    // slots this dispatch frees.
+    std::size_t alive = 0;
+    for (GpuSlot& slot : m_gpuSlots) {
+        if (slot.alive) {
+            slot.age += dt;
+            if (slot.age >= slot.lifetime) {
+                slot.alive = false;
+                slot.reuseDelay = kSlotReuseDelay;
+            } else {
+                ++alive;
+            }
+        } else if (slot.reuseDelay > 0) {
+            --slot.reuseDelay;
+        }
+    }
+    m_aliveCount = alive;
+
+    // The GPU path dispatches the simulation; the CPU only writes spawns.
+    rhi::ICommandList& cmd = m_device->immediateCommandList();
+    cmd.bindPipeline(m_simulatePipeline.get());
+    cmd.setUniformInt(m_locCount, static_cast<std::int32_t>(m_config.maxParticles));
+    cmd.setUniformFloat(m_locDeltaTime, dt);
+    cmd.bindStorageBuffer(0, m_particleBuffer.get());
     const std::uint32_t groups =
         (static_cast<std::uint32_t>(m_config.maxParticles) + m_config.workgroupSize - 1) /
         m_config.workgroupSize;
-    m_device->immediateCommandList().dispatchCompute(groups, 1, 1);
-    m_device->immediateCommandList().memoryBarrier(rhi::MemoryBarrierFlags::ShaderStorage);
+    cmd.dispatchCompute(groups, 1, 1);
+    cmd.memoryBarrier(rhi::MemoryBarrierFlags::ShaderStorage);
 }
 
 void ParticleSystem::clear()
@@ -468,25 +515,22 @@ void ParticleSystem::clear()
                 mapped[i].alive = 0;
             }
         }
+        for (GpuSlot& slot : m_gpuSlots) {
+            // A dispatch in flight may still write these slots, so they wait
+            // like any other freed slot.
+            if (slot.alive) {
+                slot.alive = false;
+                slot.reuseDelay = kSlotReuseDelay;
+            }
+        }
     }
 }
 
 std::size_t ParticleSystem::aliveCount() const noexcept
 {
-    if (m_config.cpuSimulation) {
-        return m_aliveCount;
-    }
-    std::size_t alive = 0;
-    if (m_particleBuffer) {
-        if (const auto* mapped = static_cast<const ParticleState*>(m_particleBuffer->mappedPtr())) {
-            for (std::size_t i = 0; i < m_config.maxParticles; ++i) {
-                if (mapped[i].alive != 0) {
-                    ++alive;
-                }
-            }
-        }
-    }
-    return alive;
+    // Both paths keep the count on the CPU: the GPU buffer is mapped
+    // write-only, so reading it back is not allowed.
+    return m_aliveCount;
 }
 
 // ---------------------------------------------------------------------------
@@ -510,9 +554,23 @@ bool ParticleSystem::ensureGpuResources()
     }
     if (auto* mapped = static_cast<ParticleState*>(m_particleBuffer->mappedPtr())) {
         for (std::size_t i = 0; i < m_config.maxParticles; ++i) {
-            mapped[i].alive = 0;
+            mapped[i] = ParticleState{};
         }
     }
+    m_gpuSlots.assign(m_config.maxParticles, GpuSlot{});
+    m_aliveCount = 0;
+
+    const std::uint8_t white[4] = {255, 255, 255, 255};
+    rhi::TextureDesc whiteDesc;
+    whiteDesc.width = 1;
+    whiteDesc.height = 1;
+    whiteDesc.format = rhi::TextureFormat::RGBA8_UNORM;
+    whiteDesc.debugName = "Particles:White";
+    m_whiteTexture = m_device->createTexture(whiteDesc, white, sizeof(white));
+    rhi::SamplerDesc whiteSampler;
+    whiteSampler.minFilter = rhi::FilterMode::Nearest;
+    whiteSampler.magFilter = rhi::FilterMode::Nearest;
+    m_whiteSampler = m_device->createSampler(whiteSampler);
 
     // The simulation shader.
     std::shared_ptr<ShaderVariant> simShader =
@@ -522,6 +580,8 @@ bool ParticleSystem::ensureGpuResources()
         desc.shader = simShader->sharedProgram();
         desc.debugName = "Particles:Simulate";
         m_simulatePipeline = m_device->createComputePipeline(desc);
+        m_locCount = simShader->uniformLocation("uCount");
+        m_locDeltaTime = simShader->uniformLocation("uDeltaTime");
     }
 
     // The draw shader: a unit quad expanded per instance.
@@ -541,6 +601,10 @@ bool ParticleSystem::ensureGpuResources()
         desc.blend.srcAlphaFactor = rhi::BlendFactor::One;
         desc.blend.dstAlphaFactor = rhi::BlendFactor::OneMinusSrcAlpha;
         m_drawPipeline = m_device->createGraphicsPipeline(desc);
+        m_locViewProj = drawShader->uniformLocation("uViewProj");
+        m_locCameraRight = drawShader->uniformLocation("uCameraRight");
+        m_locCameraUp = drawShader->uniformLocation("uCameraUp");
+        m_locCameraPosition = drawShader->uniformLocation("uCameraPosition");
     }
 
     m_gpuReady = m_simulatePipeline != nullptr && m_drawPipeline != nullptr;
@@ -567,18 +631,20 @@ void ParticleSystem::draw(rhi::ICommandList& cmd, const glm::mat4& viewProj,
     if (m_config.cpuSimulation || !ensureGpuResources() || !m_drawPipeline) {
         return;
     }
-    (void)cameraPosition;
     cmd.bindPipeline(m_drawPipeline.get());
+    cmd.setUniformMat4(m_locViewProj, viewProj);
+    cmd.setUniformVec3(m_locCameraRight, cameraRight);
+    cmd.setUniformVec3(m_locCameraUp, cameraUp);
+    cmd.setUniformVec3(m_locCameraPosition, cameraPosition);
     cmd.bindStorageBuffer(0, m_particleBuffer.get());
     if (m_atlas && m_atlasSampler) {
         cmd.bindTexture(0, m_atlas.get(), m_atlasSampler.get());
+    } else if (m_whiteTexture && m_whiteSampler) {
+        cmd.bindTexture(0, m_whiteTexture.get(), m_whiteSampler.get());
     }
     // One instanced draw of a unit quad: the vertex shader reads the particle
     // from the storage buffer by gl_InstanceID.
     cmd.draw(6, static_cast<std::uint32_t>(m_config.maxParticles));
-    (void)viewProj;
-    (void)cameraRight;
-    (void)cameraUp;
 }
 
 } // namespace ge::render

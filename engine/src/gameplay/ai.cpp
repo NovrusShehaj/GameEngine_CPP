@@ -61,7 +61,7 @@ glm::vec3 aiAimDirection(const AiAgent& agent, Scene& scene, Entity target)
 void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
                    Entity playerEntity, const ShotResolver& resolver, float deltaSeconds,
                    std::uint32_t& rngState, std::uint32_t& outShotsFired,
-                   std::vector<AiFireEvent>& fireEvents)
+                   std::vector<AiFireEvent>& fireEvents, const AiDamageFn& applyDamage)
 {
     (void)rngState;
     const float dt = std::max(deltaSeconds, 0.0f);
@@ -216,7 +216,11 @@ void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
                     info.direction = aim;
                     info.hitPoint = result.hitPoint;
                     info.hitNormal = result.hitNormal;
-                    damageEntity(scene.ecs(), result.hitEntity, info);
+                    if (applyDamage) {
+                        applyDamage(result.hitEntity, info);
+                    } else {
+                        damageEntity(scene.ecs(), result.hitEntity, info);
+                    }
                 }
             }
         }

@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.25)
+# 3.30: ozz-animation 0.17.0 (cmake/Dependencies.cmake) requires it.
+cmake_minimum_required(VERSION 3.30)
 project(GameEngine VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)

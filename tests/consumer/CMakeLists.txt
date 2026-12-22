@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.25)
+# 3.30: this consumer builds the engine and its dependencies from source.
+cmake_minimum_required(VERSION 3.30)
 project(GEConsumer CXX)
 
 # Out-of-tree consumption through add_subdirectory (M1-16).
