@@ -92,9 +92,17 @@ void RenderWorldExtractor::extract(Scene& scene, RenderWorld& outWorld)
         if (const auto* light = ecs.tryGetComponent<LightComponent>(ent); light != nullptr) {
             glm::vec3 dir = light->direction;
             if (tr != nullptr) {
-                const glm::vec3 rotated = tr->rotation() * glm::vec3(0.0f, 0.0f, -1.0f);
-                // Preserve explicit `light->direction` when transform rotation is identity
-                const glm::quat q = tr->rotation();
+                // The world rotation, so a light parented under a rotated entity
+                // turns with it. The local rotation alone moved the light with
+                // its parent but left the beam pointing the same way.
+                glm::quat q = tr->rotation();
+                for (const EntityIndex ancestor : scene.ancestors(ent)) {
+                    if (const Transform* at = scene.transform(ecs.findEntity(ancestor))) {
+                        q = at->rotation() * q;
+                    }
+                }
+                const glm::vec3 rotated = q * glm::vec3(0.0f, 0.0f, -1.0f);
+                // Preserve explicit `light->direction` when the world rotation is identity
                 const bool nonIdentityRot = (std::abs(q.w) < 0.9999f);
                 if (nonIdentityRot) {
                     dir = rotated;

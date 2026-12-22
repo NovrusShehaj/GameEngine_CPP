@@ -2145,22 +2145,26 @@ bool cookGltfSceneRecord(const assets::AssetDatabase& db, const assets::AssetRec
                 needTangents = true;
             }
 
-            std::vector<std::uint32_t> primIndices;
+            // Skip primitives without indices before allocating. Sizing the
+            // vector only when the count is known to be non-zero also avoids a
+            // GCC Release -Wnull-dereference false positive in vector::resize.
+            const std::size_t indexCount = prim.indicesAccessor.has_value()
+                                               ? gltf.accessors[*prim.indicesAccessor].count
+                                               : posAcc.count;
+            if (indexCount == 0) {
+                continue;
+            }
+            std::vector<std::uint32_t> primIndices(indexCount);
             if (prim.indicesAccessor.has_value()) {
-                const auto& idxAcc = gltf.accessors[*prim.indicesAccessor];
-                primIndices.resize(idxAcc.count);
                 fastgltf::iterateAccessorWithIndex<std::uint32_t>(
-                    gltf, idxAcc, [&](std::uint32_t vIdx, std::size_t i) {
+                    gltf, gltf.accessors[*prim.indicesAccessor],
+                    [&](std::uint32_t vIdx, std::size_t i) {
                         primIndices[i] = static_cast<std::uint32_t>(baseVert) + vIdx;
                     });
             } else {
-                primIndices.resize(posAcc.count);
-                for (std::size_t i = 0; i < posAcc.count; ++i) {
+                for (std::size_t i = 0; i < indexCount; ++i) {
                     primIndices[i] = static_cast<std::uint32_t>(baseVert + i);
                 }
-            }
-            if (primIndices.empty()) {
-                continue;
             }
 
             const std::uint32_t matIdx =
