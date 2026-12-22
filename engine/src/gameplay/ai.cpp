@@ -61,6 +61,15 @@ glm::vec3 aiAimDirection(const AiAgent& agent, Scene& scene, Entity target)
 void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
                    Entity playerEntity, const ShotResolver& resolver, float deltaSeconds,
                    std::uint32_t& rngState, std::uint32_t& outShotsFired,
+                   std::vector<AiFireEvent>& fireEvents)
+{
+    updateAiAgent(agent, scene, physics, playerEntity, resolver, deltaSeconds, rngState,
+                  outShotsFired, fireEvents, AiDamageFn{});
+}
+
+void updateAiAgent(AiAgent& agent, Scene& scene, physics::PhysicsWorld& physics,
+                   Entity playerEntity, const ShotResolver& resolver, float deltaSeconds,
+                   std::uint32_t& rngState, std::uint32_t& outShotsFired,
                    std::vector<AiFireEvent>& fireEvents, const AiDamageFn& applyDamage)
 {
     (void)rngState;
