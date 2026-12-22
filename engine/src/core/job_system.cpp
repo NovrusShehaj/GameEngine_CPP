@@ -50,36 +50,45 @@ void JobSystem::parallelFor(std::size_t itemCount, std::size_t minGrainSize,
     // Serialize top-level parallelFor dispatches so multiple callers stay safe.
     std::lock_guard<std::mutex> dispatchLock(m_dispatchMutex);
 
-    const std::size_t totalChunks = (itemCount + grain - 1u) / grain;
+    auto batch = std::make_shared<Batch>();
+    batch->body = &body;
+    batch->itemCount = itemCount;
+    batch->grainSize = grain;
+    batch->remainingChunks.store((itemCount + grain - 1u) / grain, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(m_stateMutex);
-        m_itemCount = itemCount;
-        m_grainSize = grain;
-        m_nextIndex.store(0, std::memory_order_relaxed);
-        m_activeChunks.store(totalChunks, std::memory_order_release);
-        m_currentBody = &body;
+        m_currentBatch = batch;
         ++m_batchGeneration;
     }
     m_wakeWorkers.notify_all();
 
     // Calling thread helps steal chunks so progress never stalls.
-    for (;;) {
-        const std::size_t start = m_nextIndex.fetch_add(grain, std::memory_order_relaxed);
-        if (start >= itemCount) {
-            break;
-        }
-        const std::size_t end = std::min(itemCount, start + grain);
-        body(start, end);
-        if (m_activeChunks.fetch_sub(1, std::memory_order_acq_rel) == 1u) {
-            std::lock_guard<std::mutex> lock(m_stateMutex);
-            m_doneCv.notify_all();
-            break;
-        }
-    }
+    runBatch(*batch);
 
     std::unique_lock<std::mutex> lock(m_stateMutex);
-    m_doneCv.wait(lock, [this] { return m_activeChunks.load(std::memory_order_acquire) == 0u; });
-    m_currentBody = nullptr;
+    m_doneCv.wait(
+        lock, [&batch] { return batch->remainingChunks.load(std::memory_order_acquire) == 0u; });
+    m_currentBatch.reset();
+}
+
+void JobSystem::runBatch(Batch& batch)
+{
+    for (;;) {
+        const std::size_t start =
+            batch.nextIndex.fetch_add(batch.grainSize, std::memory_order_relaxed);
+        if (start >= batch.itemCount) {
+            // Every chunk is claimed. A worker arriving late leaves here without
+            // touching the body, which may already be gone.
+            return;
+        }
+        const std::size_t end = std::min(batch.itemCount, start + batch.grainSize);
+        (*batch.body)(start, end);
+        if (batch.remainingChunks.fetch_sub(1, std::memory_order_acq_rel) == 1u) {
+            std::lock_guard<std::mutex> lock(m_stateMutex);
+            m_doneCv.notify_all();
+            return;
+        }
+    }
 }
 
 void JobSystem::enqueue(std::function<void()> task)
@@ -111,45 +120,29 @@ void JobSystem::workerLoop()
 {
     std::uint64_t seenGen = 0;
     for (;;) {
-        const std::function<void(std::size_t, std::size_t)>* batchFn = nullptr;
-        std::size_t count = 0;
-        std::size_t grain = 1;
+        std::shared_ptr<Batch> batch;
         std::function<void()> asyncTask;
 
         {
             std::unique_lock<std::mutex> lock(m_stateMutex);
             m_wakeWorkers.wait(lock, [this, &seenGen] {
-                return m_shutdown || (m_batchGeneration != seenGen && m_currentBody != nullptr) ||
+                return m_shutdown || (m_batchGeneration != seenGen && m_currentBatch) ||
                        !m_taskQueue.empty();
             });
             if (m_shutdown && m_taskQueue.empty()) {
                 return;
             }
-            if (m_batchGeneration != seenGen && m_currentBody != nullptr) {
+            if (m_batchGeneration != seenGen && m_currentBatch) {
                 seenGen = m_batchGeneration;
-                batchFn = m_currentBody;
-                count = m_itemCount;
-                grain = m_grainSize;
+                batch = m_currentBatch;
             } else if (!m_taskQueue.empty()) {
                 asyncTask = std::move(m_taskQueue.front());
                 m_taskQueue.pop_front();
             }
         }
 
-        if (batchFn != nullptr) {
-            for (;;) {
-                const std::size_t start = m_nextIndex.fetch_add(grain, std::memory_order_relaxed);
-                if (start >= count) {
-                    break;
-                }
-                const std::size_t end = std::min(count, start + grain);
-                (*batchFn)(start, end);
-                if (m_activeChunks.fetch_sub(1, std::memory_order_acq_rel) == 1u) {
-                    std::lock_guard<std::mutex> lock(m_stateMutex);
-                    m_doneCv.notify_all();
-                    break;
-                }
-            }
+        if (batch) {
+            runBatch(*batch);
         } else if (asyncTask) {
             asyncTask();
             if (m_inFlightTasks.fetch_sub(1, std::memory_order_acq_rel) == 1u) {

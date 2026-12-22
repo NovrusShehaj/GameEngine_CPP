@@ -684,10 +684,13 @@ public:
             record("setUniformInt");
         }
     }
-    void setUniformFloat(std::int32_t loc, float /*value*/) override
+    void setUniformFloat(std::int32_t loc, float value) override
     {
         if (loc >= 0) {
             record("setUniformFloat");
+            if (m_state != nullptr) {
+                m_state->uniformFloats.push_back(value);
+            }
         }
     }
     void setUniformVec2(std::int32_t loc, const glm::vec2& /*value*/) override
@@ -708,10 +711,13 @@ public:
             record("setUniformVec4");
         }
     }
-    void setUniformMat4(std::int32_t loc, const glm::mat4& /*value*/) override
+    void setUniformMat4(std::int32_t loc, const glm::mat4& value) override
     {
         if (loc >= 0) {
             record("setUniformMat4");
+            if (m_state != nullptr) {
+                m_state->uniformMat4s.push_back(value);
+            }
         }
     }
 

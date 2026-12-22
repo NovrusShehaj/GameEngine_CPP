@@ -458,14 +458,18 @@ TEST_CASE("M4-03: a texture reached only through a live material hot-reloads int
     {
         auto matH = sys.loadMaterial("materials/wall.mat"); // the only handle held
         REQUIRE(matH.isReady());
-        const auto initialTex = matH.get()->baseColorTexture;
+        const auto initialMat = matH.get();
+        REQUIRE(initialMat != nullptr);
+        const auto initialTex = initialMat->baseColorTexture;
         REQUIRE(initialTex != nullptr);
         CHECK(initialTex->width() == 8u);
 
         writeTgaSolid(srcDir / "textures/albedo.tga", 16, 16, 25, 60, 240);
         REQUIRE(cook::AssetCooker::execute(opts).success);
         CHECK(sys.pollHotReload() >= 1u);
-        const auto reloadedTex = matH.get()->baseColorTexture;
+        const auto reloadedMat = matH.get();
+        REQUIRE(reloadedMat != nullptr);
+        const auto reloadedTex = reloadedMat->baseColorTexture;
         REQUIRE(reloadedTex != nullptr);
         CHECK(reloadedTex != initialTex);
         CHECK(reloadedTex->width() == 16u);
