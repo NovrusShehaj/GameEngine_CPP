@@ -75,6 +75,7 @@ public:
     CountingClock clock;
     int updates = 0;
     int renders = 0;
+    int suspendedFrames = 0;
     int updatesBeforeFirstRender = -1;
 
 protected:
@@ -90,6 +91,11 @@ protected:
         }
         ++renders;
         quit();
+    }
+
+    void suspendedFrame() override
+    {
+        ++suspendedFrames;
     }
 
 private:
@@ -124,6 +130,23 @@ TEST_CASE("a suspended loop waits for events instead of spinning")
     CHECK(app.clock.samples < 50);
     CHECK(app.renders == 0);
     CHECK(app.updates == 0);
+}
+
+TEST_CASE("a suspended loop keeps calling suspendedFrame, so a game can stay connected")
+{
+    // A minimized game client must keep servicing its connection: the server
+    // drops a client that goes quiet for 15 s. update() and render() stop, so
+    // the loop needs a hook that keeps running, at least every 0.1 s.
+    LoopApp app(0.0, true);
+    app.clock.onSample = [&app](double elapsed) {
+        if (elapsed > 0.5) {
+            app.quit();
+        }
+    };
+    app.run();
+    CHECK(app.renders == 0);
+    CHECK(app.updates == 0);
+    CHECK(app.suspendedFrames >= 4);
 }
 
 int main()

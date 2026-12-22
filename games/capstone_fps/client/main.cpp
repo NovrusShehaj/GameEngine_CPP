@@ -33,7 +33,9 @@ void usage()
         "  --warmup SECONDS        ignored lead-in before measuring (default 5)\n"
         "  --json FILE             write the benchmark result\n"
         "  --screenshot FILE [--screenshot-at S]\n"
-        "  --frames N | --timeout S\n\n"
+        "  --frames N | --timeout S\n"
+        "  --suspend-for S         once in game, act minimized for S seconds; exit 3 if\n"
+        "                          the connection does not survive (a test)\n\n"
         "Play: WASD move, mouse look, LMB fire, R reload, 1/2 weapons, E plant/defuse,\n"
         "      Space jump, Ctrl crouch, Shift walk, B buy, Tab scores, F3 net graph, Esc pause\n");
 }
@@ -125,6 +127,8 @@ int main(int argc, char** argv)
                 o.frames = std::stoll(value());
             } else if (arg == "--timeout") {
                 o.timeout = std::stod(value());
+            } else if (arg == "--suspend-for") {
+                o.suspendFor = std::stod(value());
             } else {
                 throw std::invalid_argument("unknown option " + arg + " (see --help)");
             }

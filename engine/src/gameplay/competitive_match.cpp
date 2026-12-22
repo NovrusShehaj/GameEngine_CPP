@@ -431,12 +431,21 @@ void CompetitiveMatch::objective(FpsPlayer& p, const net::InputCommand& command)
         release();
         return;
     }
-    const auto engage = [&] {
+    const auto engage = [&]() -> std::uint32_t {
+        // Whoever is already planting or defusing keeps the objective while
+        // they hold use: a teammate holding use too waits instead of
+        // restarting their progress, which left neither able to finish. An
+        // actor that made no progress last tick (released, or no command
+        // arrived) gives it up.
+        if (bomb.actor != 0 && bomb.actor != p.id && bomb.actorTick + 1 >= m_state.tick) {
+            return 0;
+        }
         if (bomb.actor != p.id || glm::distance(feet, bomb.actorStart) > 0.35f) {
             bomb.actor = p.id;
             bomb.progress = 0;
             bomb.actorStart = feet;
         }
+        bomb.actorTick = m_state.tick;
         return ++bomb.progress;
     };
     if (m_state.phase == MatchPhase::Live && p.team == kAttackers && m_map->inSite(feet)) {

@@ -53,6 +53,10 @@ struct ClientOptions {
     double screenshotAt = 10;
     long long frames = 0; // > 0: quit after this many frames
     double timeout = 0;   // > 0: quit after this many seconds
+    // > 0: once in game, act as if the window were minimized for this many
+    // seconds, then exit 3 unless the session survived: still connected and
+    // still receiving snapshots at the end (a test).
+    double suspendFor = 0;
     float sensitivity = 0.0022f;
 };
 
@@ -74,6 +78,8 @@ public:
 protected:
     void update(double stepDelta) override;
     void render(double alpha) override;
+    void suspendedFrame() override;
+    bool isSuspended() const override;
     void onEvent(ge::Event& event) override;
 
 private:
@@ -112,7 +118,10 @@ private:
     double m_eyeTime = 0.0;
     std::uint32_t m_lastSequence = 0;
     bool m_joined = false;
-    bool m_menu = false; // cursor free: buy menu or pause
+    double m_suspendUntil = -1.0; // --suspend-for: suspended until this time
+    std::uint32_t m_lastWorldSequence = 0;
+    double m_lastSnapshotTime = -1.0; // when the latest snapshot arrived
+    bool m_menu = false;              // cursor free: buy menu or pause
     bool m_buyMenu = false;
     bool m_scoreboard = false;
     bool m_netGraph = false;

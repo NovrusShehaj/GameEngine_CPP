@@ -20,6 +20,20 @@ namespace ge::net
 namespace
 {
 
+// Commands more than this far ahead of the last applied one mean a loss burst
+// outlasted every redundant copy (see handleInput).
+constexpr std::uint32_t kInputWindow = 128;
+
+// Human player ids are 1..kMaxHumanPlayerId. Server bots take 101-199
+// (balanceBots), and replication derives scoreboard entity ids from player
+// ids, so every id must keep its scoreboard entity below the match entity.
+constexpr std::uint32_t kMaxHumanPlayerId = 100;
+constexpr std::uint32_t kFirstServerBotId = 101;
+constexpr std::uint32_t kLastServerBotId = 199;
+static_assert(kMaxHumanPlayerId < kFirstServerBotId);
+static_assert(kScoreEntityBase > kLastServerBotId);
+static_assert(kScoreEntityBase + kLastServerBotId < kMatchEntityId);
+
 bool validItem(std::string_view item)
 {
     return item == "armor" || gameplay::weaponFromName(item) != gameplay::WeaponId::None;
@@ -111,6 +125,9 @@ struct DedicatedServer::Connection {
     std::uint32_t lastSentSequence = 0;
     std::uint64_t lastSentHash = 0;
     unsigned gapTicks = 0;
+    // Set when handleInput() skipped a gap wider than the input window; the
+    // next tick announces it as an override.
+    bool resynchronized = false;
     double lastReceive = 0.0;
     bool spectator = false;
     bool welcomed = false;
@@ -188,7 +205,8 @@ void DedicatedServer::balanceBots()
         }
         bots.erase(std::find(bots.begin(), bots.end(), victim));
     }
-    for (std::uint32_t id = 101; bots.size() < wanted && id < 200; ++id) {
+    for (std::uint32_t id = kFirstServerBotId; bots.size() < wanted && id <= kLastServerBotId;
+         ++id) {
         if (m_match->player(id) != nullptr) {
             continue;
         }
@@ -283,7 +301,11 @@ void DedicatedServer::joinPlayer(Connection& c)
         }
         m_detached.erase(parked);
     }
-    const std::uint32_t id = ++m_nextPlayer;
+    const std::uint32_t id = allocatePlayerId();
+    if (id == 0) {
+        send(c, Channel::Reliable, encodeRpc({0, "server full"}));
+        return;
+    }
     if (m_config.fillBots && m_match->state().players.size() >= gameplay::kMaxPlayers) {
         // Make room: balanceBots removes a bot once the human counts.
         std::uint32_t bot = 0;
@@ -311,6 +333,42 @@ void DedicatedServer::joinPlayer(Connection& c)
     balanceBots();
     welcome(c);
     beginMatch();
+}
+
+std::uint32_t DedicatedServer::allocatePlayerId()
+{
+    // Human player ids stay in [1, kMaxHumanPlayerId]. Server bots use 101-199,
+    // and replication derives the scoreboard entities (kScoreEntityBase + id)
+    // and the match entity (kMatchEntityId) from ids, so an unbounded counter
+    // collided with all three on a long-running server. A free id is reused,
+    // starting after the last one handed out so a departed player's id is not
+    // reused straight away.
+    const auto inUse = [this](std::uint32_t id) {
+        if (m_match->player(id) != nullptr) {
+            return true;
+        }
+        for (const auto& [account, parked] : m_detached) {
+            (void)account;
+            if (parked.player == id) {
+                return true;
+            }
+        }
+        for (const auto& [peer, c] : m_connections) {
+            (void)peer;
+            if (c->player == id) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (std::uint32_t i = 0; i < kMaxHumanPlayerId; ++i) {
+        const std::uint32_t id = (m_nextPlayer + i) % kMaxHumanPlayerId + 1;
+        if (!inUse(id)) {
+            m_nextPlayer = id;
+            return id;
+        }
+    }
+    return 0;
 }
 
 void DedicatedServer::dropPlayer(std::uint32_t player)
@@ -415,7 +473,18 @@ void DedicatedServer::handleInput(Connection& c, const InputBundle& bundle)
             ++m_stats.duplicateInputs; // the redundant copies, expected
             continue;
         }
-        if (command.sequence > c.processed + 128 || c.pending.size() >= 32) {
+        if (command.sequence > c.processed + kInputWindow) {
+            // A loss burst longer than the window: everything between was
+            // lost, and the client only ever resends its newest few commands,
+            // so waiting cannot close the gap. Rejecting these froze the
+            // player for good. Skip to this command instead, as tick() skips
+            // a short gap, and announce it as an override.
+            c.pending.clear();
+            c.processed = command.sequence - 1;
+            c.gapTicks = 0;
+            c.resynchronized = true;
+        }
+        if (c.pending.size() >= 32) {
             ++m_stats.rejected;
             continue;
         }
@@ -562,10 +631,13 @@ void DedicatedServer::publishEvents(double now)
             }
         }
     };
+    // Spectator delays run on the server's own tick count: the match clock
+    // stops during warmup and after the match ends, which let the queue grow
+    // without bound in a lobby and held the final events forever.
     const auto everyone = [&](const std::string& text) {
         broadcast(text, delayTicks == 0);
         if (delayTicks != 0) {
-            m_spectatorEvents.emplace_back(m_match->tick(), text);
+            m_spectatorEvents.emplace_back(m_serverTick, text);
         }
     };
     using Kind = gameplay::MatchEvent::Kind;
@@ -611,7 +683,7 @@ void DedicatedServer::publishEvents(double now)
         }
     }
     while (!m_spectatorEvents.empty() &&
-           m_spectatorEvents.front().first + delayTicks <= m_match->tick()) {
+           m_spectatorEvents.front().first + delayTicks <= m_serverTick) {
         for (auto& [peer, c] : m_connections) {
             (void)peer;
             if (c->welcomed && c->spectator) {
@@ -634,9 +706,10 @@ void DedicatedServer::sendSnapshots(double now)
     const bool anySpectator = std::any_of(m_connections.begin(), m_connections.end(),
                                           [](const auto& e) { return e.second->spectator; });
     if (anySpectator && delayTicks > 0) {
-        m_spectatorWorlds.emplace_back(m_match->tick(), world);
+        // On the server's own tick count, as publishEvents() explains.
+        m_spectatorWorlds.emplace_back(m_serverTick, world);
         while (m_spectatorWorlds.size() > 1 &&
-               m_spectatorWorlds[1].first + delayTicks <= m_match->tick()) {
+               m_spectatorWorlds[1].first + delayTicks <= m_serverTick) {
             m_spectatorWorlds.pop_front();
         }
     } else {
@@ -669,7 +742,7 @@ void DedicatedServer::sendSnapshots(double now)
             const WorldSnapshot* source = &world;
             if (delayTicks > 0) {
                 if (m_spectatorWorlds.empty() ||
-                    m_spectatorWorlds.front().first + delayTicks > m_match->tick()) {
+                    m_spectatorWorlds.front().first + delayTicks > m_serverTick) {
                     continue; // the delay has not elapsed yet
                 }
                 source = &m_spectatorWorlds.front().second;
@@ -740,6 +813,11 @@ void DedicatedServer::tick(double now)
         Connection& c = *cptr;
         if (c.player == 0 || m_match->player(c.player) == nullptr) {
             continue;
+        }
+        if (c.resynchronized) {
+            c.resynchronized = false;
+            ++m_stats.inputGaps;
+            inputs.overrides.push_back(c.player);
         }
         unsigned applied = 0;
         while (applied < 2) {

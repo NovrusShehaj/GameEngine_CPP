@@ -170,6 +170,7 @@ private:
     void sendSnapshots(double now);
     void publishEvents(double now);
     std::uint32_t humans() const;
+    std::uint32_t allocatePlayerId();
     void balanceBots();
 
     std::unique_ptr<INetTransport> m_transport;

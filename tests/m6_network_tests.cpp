@@ -1493,6 +1493,171 @@ TEST_CASE("M6-02: late join, reconnect with the same account, RCON and console c
     CHECK(run.clients[1]->disconnected());
 }
 
+TEST_CASE("M6-04: a loss burst longer than the input window resynchronizes, not freezes")
+{
+    ServerConfig config;
+    config.match = quick();
+    config.fillBots = true;
+    NetRun run(config, 1, {}, 0.02);
+    run.run(10.0, [&] {
+        const auto m = run.clients[0]->match();
+        return m && static_cast<MatchPhase>(m->phase) == MatchPhase::Live;
+    });
+    REQUIRE(run.clients[0]->inGame());
+    run.run(1.0);
+    // 3 s with no upstream at 64 Hz: about 192 commands, past the server's
+    // 128-command window. The client only ever resends its newest few.
+    REQUIRE(run.hub.ports.rbegin()->first != 7777);
+    run.hub.blackoutPort = run.hub.ports.rbegin()->first;
+    run.run(3.0);
+    run.hub.blackoutPort = 0;
+    const std::uint64_t appliedBefore = run.server->stats().commandsApplied;
+    run.run(2.0);
+    // The server applies the player's commands again (about 128 in 2 s), and
+    // the skipped range was announced, so the client saw no unexplained error.
+    CHECK(run.server->stats().commandsApplied - appliedBefore > 64);
+    CHECK(run.server->stats().inputGaps >= 1);
+    CHECK(run.clients[0]->stats().predictionErrors == 0);
+}
+
+TEST_CASE("M6-02: player ids stay clear of bot and replication ids across many joins")
+{
+    ServerConfig config;
+    config.match = quick();
+    config.reconnectGraceSeconds = 0.0; // every leave frees the player at once
+    NetRun run(config, 0, {}, 0.0);
+    const auto step = [&](int ms, NetworkClient* client, bool* asked) {
+        for (int i = 0; i < ms; ++i) {
+            run.server->poll(run.hub.now);
+            if (i % 16 == 0) {
+                run.server->tick(run.hub.now);
+            }
+            if (client != nullptr) {
+                client->poll(run.hub.now);
+                if (client->ready() && !*asked) {
+                    *asked = client->requestJoin();
+                }
+                if (client->inGame()) {
+                    return;
+                }
+            }
+            run.hub.now += 0.001;
+        }
+    };
+    std::uint32_t highest = 0;
+    for (int cycle = 0; cycle < 130; ++cycle) {
+        ClientConfig cc;
+        cc.credentials.account = static_cast<std::uint32_t>(cycle % 10) + 1;
+        cc.credentials.key = run.keys[static_cast<std::size_t>(cycle % 10)];
+        cc.credentials.serverKey = run.server->identity().publicKey;
+        cc.loadMap = loader();
+        {
+            NetworkClient client(std::make_unique<LoopTransport>(run.hub, 0), cc);
+            REQUIRE(client.connect("loop", 7777));
+            bool asked = false;
+            step(3000, &client, &asked);
+            REQUIRE(client.inGame());
+            highest = std::max(highest, client.welcome().playerId);
+        }
+        step(5, nullptr, nullptr); // the server sees the disconnect and frees the id
+    }
+    // 130 joins: an unbounded counter reached 130, into the bots' 101-199 and
+    // on towards the scoreboard (1000 + id) and match (4000) entities.
+    CHECK(highest >= 1);
+    CHECK(highest <= 100);
+}
+
+TEST_CASE("M6-07: a spectator in a warmup lobby gets the delayed world")
+{
+    ServerConfig config;
+    config.match = quick();
+    config.allowSpectators = true;
+    config.spectatorDelaySeconds = 1.0;
+    // No players and no bots: the match stays in warmup and its clock stands
+    // still, which held every delayed snapshot forever.
+    NetRun run(config, 0, {}, 0.0);
+    ClientConfig cc;
+    cc.credentials.account = 5;
+    cc.credentials.key = run.keys[4];
+    cc.credentials.serverKey = run.server->identity().publicKey;
+    cc.loadMap = loader();
+    NetworkClient spectator(std::make_unique<LoopTransport>(run.hub, 0), cc);
+    REQUIRE(spectator.connect("loop", 7777));
+    bool asked = false;
+    for (int i = 0; i < 4000 && spectator.world().sequence == 0; ++i) {
+        run.server->poll(run.hub.now);
+        if (i % 16 == 0) {
+            run.server->tick(run.hub.now);
+        }
+        spectator.poll(run.hub.now);
+        if (spectator.ready() && !asked) {
+            asked = spectator.requestSpectate();
+        }
+        run.hub.now += 0.001;
+    }
+    REQUIRE(spectator.spectator());
+    CHECK(run.server->match().phase() == MatchPhase::Warmup);
+    CHECK(spectator.world().sequence != 0);
+}
+
+TEST_CASE("M6-08: a teammate holding use does not restart the planter's progress")
+{
+    auto map = switchyard();
+    MatchConfig config = quick();
+    config.plantTicks = 8;
+    config.roundTicks = 64 * 120;
+    CompetitiveMatch match(map, config);
+    REQUIRE(match.join(1, false, gameplay::kAttackers));
+    REQUIRE(match.join(2, false, gameplay::kAttackers));
+    REQUIRE(match.join(3, false, gameplay::kDefenders));
+    match.start();
+    std::uint32_t seq[4] = {0, 0, 0, 0};
+    const auto idle = [&](std::uint32_t id) {
+        InputCommand c;
+        c.sequence = ++seq[id];
+        c.yaw = yawUnits(match.player(id)->pawn.yaw);
+        return c;
+    };
+    while (match.phase() == MatchPhase::Buy) {
+        match.applyTick({{}, {{1, idle(1)}, {2, idle(2)}, {3, idle(3)}}, {}});
+    }
+    REQUIRE(match.phase() == MatchPhase::Live);
+    // Walk both attackers into the site.
+    gameplay::BotBrain brain1(5);
+    gameplay::BotBrain brain2(6);
+    const auto inSite = [&](std::uint32_t id) {
+        return map->inSite(gameplay::pawnFeet(match.player(id)->pawn));
+    };
+    for (int i = 0; i < 64 * 60 && !(inSite(1) && inSite(2)); ++i) {
+        const auto walk = [&](std::uint32_t id, gameplay::BotBrain& brain) {
+            if (inSite(id)) {
+                return idle(id);
+            }
+            gameplay::BotPerception p = match.perceive(id);
+            p.enemies.clear();
+            InputCommand c = brain.think(p, *map, match.world(), ++seq[id]);
+            c.buttons &= static_cast<std::uint16_t>(~button::use);
+            return c;
+        };
+        match.applyTick({{}, {{1, walk(1, brain1)}, {2, walk(2, brain2)}, {3, idle(3)}}, {}});
+    }
+    REQUIRE(inSite(1));
+    REQUIRE(inSite(2));
+    // Both hold use. One of them plants after plantTicks; before the fix each
+    // reset the other's progress every tick and neither ever finished.
+    unsigned held = 0;
+    while (!match.state().bomb.planted && held < 40) {
+        InputCommand a = idle(1);
+        a.buttons = button::use;
+        InputCommand b = idle(2);
+        b.buttons = button::use;
+        match.applyTick({{}, {{1, a}, {2, b}, {3, idle(3)}}, {}});
+        ++held;
+    }
+    CHECK(match.state().bomb.planted);
+    CHECK(held <= config.plantTicks + 2);
+}
+
 TEST_CASE("M6-07: spectators see the whole world, delayed, and cannot play")
 {
     ServerConfig config;

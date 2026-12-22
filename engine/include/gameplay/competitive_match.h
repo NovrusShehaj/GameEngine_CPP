@@ -93,6 +93,7 @@ struct BombState {
     std::uint32_t actor = 0;    // the player planting or defusing
     std::uint32_t progress = 0; // commands held so far
     glm::vec3 actorStart{0.0f};
+    std::uint32_t actorTick = 0; // the last tick the actor made progress
 };
 
 struct MatchEvent {
