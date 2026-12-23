@@ -137,7 +137,7 @@ void setStanceKeepingFeet(JPH::CharacterVirtual& character, const JPH::Shape* sh
 } // namespace
 
 struct CharacterController::Impl {
-    JPH::TempAllocatorImpl tempAllocator{4u * 1024u * 1024u};
+    JPH::TempAllocatorImpl tempAllocator{std::size_t{4} * 1024 * 1024};
     JPH::PhysicsSystem* system = nullptr;
     JPH::Ref<JPH::CharacterVirtual> character;
     JPH::RefConst<JPH::Shape> standingShape;
@@ -161,8 +161,11 @@ CharacterController::CharacterController(PhysicsWorld& world, const CharacterCon
     m_config.crouchedHeight = glm::clamp(m_config.crouchedHeight, m_config.radius * 2.0f + 0.05f,
                                          m_config.standingHeight);
 
+    // Jolt shapes and characters are reference counted; the Refs own them.
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
     m_impl->standingShape = new JPH::CapsuleShape(
         capsuleHalfHeightOf(m_config.standingHeight, m_config.radius), m_config.radius);
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
     m_impl->crouchedShape = new JPH::CapsuleShape(
         capsuleHalfHeightOf(m_config.crouchedHeight, m_config.radius), m_config.radius);
 
@@ -193,6 +196,7 @@ bool CharacterController::spawn(const glm::dvec3& feetPosition, float yawRadians
     const glm::dvec3 centre =
         feetPosition + glm::dvec3(0.0, static_cast<double>(m_config.standingHeight) * 0.5, 0.0);
 
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
     m_impl->character = new JPH::CharacterVirtual(&settings, toJoltR(centre), yawToQuat(yawRadians),
                                                   m_impl->system);
     m_spawned = true;
