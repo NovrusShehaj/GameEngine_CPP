@@ -44,6 +44,11 @@ gameengine_configure_standard()
 # ---------------------------------------------------------------------------
 # Subdirectories
 # ---------------------------------------------------------------------------
+# Before the subdirectories: engine/CMakeLists.txt exports its headers as
+# $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>, which is empty until this
+# runs, so the installed package exported no include directory at all.
+include(GNUInstallDirs)
+
 add_subdirectory(engine)
 if(GAMEENGINE_BUILD_DEMO)
     add_subdirectory(games)
@@ -59,7 +64,6 @@ endif()
 # ---------------------------------------------------------------------------
 # Install rules (M1-16)
 # ---------------------------------------------------------------------------
-include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 install(TARGETS engine
