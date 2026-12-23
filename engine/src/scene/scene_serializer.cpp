@@ -298,7 +298,7 @@ bool SceneSerializer::applyInstanceEdits(const EntityRecord& record, Scene& scen
         }
         std::string err;
         if (!applyComponentData(m_registry, scene, e, ca.component, &err)) {
-            ctx.error = where + ": " + err;
+            ctx.error = std::string(where).append(": ").append(err);
             return false;
         }
     }

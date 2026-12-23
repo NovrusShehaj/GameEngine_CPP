@@ -419,7 +419,9 @@ bool readComponentData(const std::string& type, const json::Value& obj, Componen
             continue;
         }
         if (!key.empty() && key.front() == '$') {
-            setError(outError, "component '" + type + "': unknown metadata key '" + key + "'");
+            std::string message = "component '";
+            message.append(type).append("': unknown metadata key '").append(key).append("'");
+            setError(outError, message);
             return false;
         }
         out.properties.set(key, value);
@@ -703,14 +705,18 @@ bool upgradeDocumentComponents(SceneDocument& doc, const DocumentReadOptions& op
         for (const auto& [key, value] : cd.properties.members()) {
             const PropertyInfo* p = info->findProperty(key);
             if (p == nullptr) {
-                setError(outError,
-                         where + ": component '" + cd.type + "' has no property '" + key + "'");
+                std::string message = where;
+                message.append(": component '").append(cd.type).append("' has no property '");
+                message.append(key).append("'");
+                setError(outError, message);
                 return false;
             }
             PropertyValue v;
             std::string err;
             if (!propertyFromJson(*p, value, v, &err)) {
-                setError(outError, where + ": component '" + cd.type + "': " + err);
+                std::string message = where;
+                message.append(": component '").append(cd.type).append("': ").append(err);
+                setError(outError, message);
                 return false;
             }
         }
@@ -755,7 +761,7 @@ bool upgradeDocumentComponents(SceneDocument& doc, const DocumentReadOptions& op
                 wrapper.set(po.property, po.value);
                 std::string err;
                 if (!upgradeComponentJson(*info, po.componentVersion, wrapper, &err)) {
-                    setError(outError, where + ": override " + err);
+                    setError(outError, std::string(where).append(": override ").append(err));
                     return false;
                 }
                 if (wrapper.size() != 1u) {
