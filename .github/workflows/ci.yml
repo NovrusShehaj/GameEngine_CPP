@@ -37,7 +37,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libssl-dev g++ clang \
+            cmake ninja-build libssl-dev libfreetype-dev g++ clang \
             libglfw3-dev libglm-dev libgl1-mesa-dev libglu1-mesa-dev \
             mesa-utils xvfb
 
@@ -79,7 +79,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libssl-dev clang \
+            cmake ninja-build libssl-dev libfreetype-dev clang \
             libglfw3-dev libglm-dev libgl1-mesa-dev \
             xvfb
 
@@ -119,7 +119,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libssl-dev g++ libglm-dev
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglm-dev
 
       - name: Configure
         run: |
@@ -156,7 +156,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libssl-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Build and install
         run: |
@@ -251,7 +251,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libssl-dev clang clang-tidy \
+            cmake ninja-build libssl-dev libfreetype-dev clang clang-tidy \
             libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Configure with compile commands
@@ -286,7 +286,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libssl-dev clang libglm-dev
+            cmake ninja-build libssl-dev libfreetype-dev clang libglm-dev
 
       - name: Build fuzzers
         env:
@@ -300,6 +300,7 @@ jobs:
             -DGAMEENGINE_BUILD_TOOLS=ON \
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-fuzz --parallel
 
       # M4-07: every cooked-format loader is fuzzed, not only the two M1 readers.
       # The campaign runner runs each fuzzer for a fixed wall time, fails on a
@@ -334,7 +335,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libssl-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Build engine and tools (including geeditor)
         run: |
@@ -407,7 +408,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libssl-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev \
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev \
             libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6
 
       - name: Install bpy (pinned, D-08)

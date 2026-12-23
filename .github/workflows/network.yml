@@ -144,6 +144,6 @@ jobs:
       - run: >-
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DGAMEENGINE_HEADLESS=ON
-          -DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake
+          "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
       - run: cmake --build build --parallel 4 --target geserver geclients gedemo m6_network_tests capstone_content
       - run: ctest --test-dir build -L network --output-on-failure
