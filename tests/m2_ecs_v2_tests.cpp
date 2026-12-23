@@ -26,7 +26,18 @@ struct Velocity {
 struct Health {
     int value = 0;
 };
-struct Tag {};
+struct Tag {
+};
+// The component, or a test failure: never a null dereference (which GCC's
+// -Wnull-dereference rejects in Release, where tryGetComponent inlines).
+template <typename T>
+T& component(ECSManager& ecs, Entity e)
+{
+    T* found = ecs.tryGetComponent<T>(e);
+    REQUIRE(found != nullptr);
+    return *found;
+}
+
 // 80 distinct component types: more than the 64 the v1 bitset allowed.
 template <int N>
 struct Numbered {
@@ -38,7 +49,7 @@ int addNumbered(ECSManager& ecs, Entity e, std::integer_sequence<int, Ns...>)
 {
     (ecs.addComponent<Numbered<Ns>>(e), ...);
     int sum = 0;
-    ((sum += ecs.tryGetComponent<Numbered<Ns>>(e)->value), ...);
+    ((sum += component<Numbered<Ns>>(ecs, e).value), ...);
     return sum;
 }
 } // namespace
@@ -68,13 +79,13 @@ TEST_CASE("M2-05 paged pools: sparse entity ranges, removal and slot reuse")
     ecs.addComponent<Health>(all[9000]).value = 9000;
     ecs.addComponent<Health>(all[19999]).value = 19999;
     CHECK(ecs.componentCount<Health>() == 3);
-    CHECK(ecs.tryGetComponent<Health>(all[9000])->value == 9000);
+    CHECK(component<Health>(ecs, all[9000]).value == 9000);
     CHECK(ecs.tryGetComponent<Health>(all[4]) == nullptr);
 
     ecs.removeComponent<Health>(all[3]); // swap-and-pop moves the last one
     CHECK(ecs.tryGetComponent<Health>(all[3]) == nullptr);
-    CHECK(ecs.tryGetComponent<Health>(all[19999])->value == 19999);
-    CHECK(ecs.tryGetComponent<Health>(all[9000])->value == 9000);
+    CHECK(component<Health>(ecs, all[19999]).value == 19999);
+    CHECK(component<Health>(ecs, all[9000]).value == 9000);
 
     // A destroyed entity's slot is reused; the stale handle sees nothing.
     ecs.destroyEntity(all[9000]);
@@ -170,7 +181,7 @@ TEST_CASE("M2-05 command buffer applies structural changes in order at playback"
     CHECK(!ecs.hasComponent<Health>(b));
     REQUIRE(created.size() == 1);
     CHECK(ecs.isAlive(created[0]));
-    CHECK(ecs.tryGetComponent<Velocity>(created[0])->x == 7.0f);
+    CHECK(component<Velocity>(ecs, created[0]).x == 7.0f);
     CHECK(ecs.componentCount<Position>() == 1);
 }
 
@@ -304,16 +315,20 @@ TEST_CASE("M2-05 scheduler can run inside a one-worker pool task")
     SystemScheduler scheduler;
     scheduler.add("move", SystemAccess().write<Position>(),
                   [e](ECSManager& world, CommandBuffer&, float) {
-                      world.tryGetComponent<Position>(e)->x = 3.0f;
+                      if (auto* position = world.tryGetComponent<Position>(e)) {
+                          position->x = 3.0f;
+                      }
                   });
     scheduler.add("heal", SystemAccess().write<Health>(),
                   [e](ECSManager& world, CommandBuffer&, float) {
-                      world.tryGetComponent<Health>(e)->value = 9;
+                      if (auto* health = world.tryGetComponent<Health>(e)) {
+                          health->value = 9;
+                      }
                   });
     JobSystem jobs(1);
     jobs.enqueue([&] { scheduler.run(ecs, &jobs, 0.1f); });
     jobs.waitIdle();
-    CHECK(ecs.tryGetComponent<Position>(e)->x == 3.0f);
-    CHECK(ecs.tryGetComponent<Health>(e)->value == 9);
+    CHECK(component<Position>(ecs, e).x == 3.0f);
+    CHECK(component<Health>(ecs, e).value == 9);
     CHECK(!ecs.structureLocked());
 }
