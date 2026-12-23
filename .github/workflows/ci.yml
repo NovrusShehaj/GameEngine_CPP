@@ -195,7 +195,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libssl-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Configure
         run: |
