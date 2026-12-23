@@ -97,7 +97,7 @@ TEST_CASE("m5-01 query filter ignores listed user data")
     CHECK(!filter.shouldIgnore(8));
     // The ignore list is bounded; overflowing it must not write out of bounds.
     for (int i = 0; i < 20; ++i) {
-        filter.ignore(static_cast<std::uint64_t>(100 + i));
+        filter.ignore(std::uint64_t{100} + static_cast<std::uint64_t>(i));
     }
     CHECK(filter.ignoreUserDataCount == 4);
 }

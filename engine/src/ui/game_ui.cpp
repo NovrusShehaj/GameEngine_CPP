@@ -239,7 +239,8 @@ GameUI::GameUI(rhi::IDevice& device, const GameUiConfig& config)
     // ShaderSystem is created here because the UI owns its own pipeline.
     static render::ShaderSystem* sharedShaders = nullptr;
     if (sharedShaders == nullptr) {
-        sharedShaders = new render::ShaderSystem(device);
+        // Intentionally immortal, like the device it compiles for.
+        sharedShaders = new render::ShaderSystem(device); // NOLINT(cppcoreguidelines-owning-memory)
     }
     m_impl->renderInterface = std::make_unique<RmlRenderInterface>(device, *sharedShaders);
     m_impl->renderInterface->setViewport(m_config.width, m_config.height);
