@@ -6,7 +6,9 @@
 #include <cstdio>
 #include <random>
 #ifdef _WIN32
+#ifndef NOMINMAX // the build defines it for MSVC
 #define NOMINMAX
+#endif
 #include <windows.h>
 #else
 #include <fcntl.h>
