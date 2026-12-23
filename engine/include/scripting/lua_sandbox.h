@@ -9,8 +9,9 @@
 //     gsub; string.find is plain-text only), since the pattern matcher runs in
 //     C outside the instruction budget and some patterns are super-linear;
 //     no __gc metamethods, which Lua runs with debug hooks disabled; and no
-//     __len, string.rep of empty strings or table.move over more than 2^20
-//     elements, which would loop in C outside the budget;
+//     __len metamethods, string.rep of empty strings, or table.move,
+//     table.insert or table.remove over more than 2^20 elements, which would
+//     loop in C outside the budget;
 //   - call the host functions registered in the global table `game`, with
 //     nil, boolean, number and string arguments only.
 // Every load and every call has an instruction budget, a wall-clock deadline
@@ -20,7 +21,10 @@
 // instruction can do (comparing, searching or copying a string is O(length)),
 // so a call overruns its deadline by milliseconds at most. `pcall` cannot
 // swallow any of these. Text chunks only: bytecode is refused. A script that
-// fails `maxFailures` times is disabled.
+// fails `maxFailures` times is disabled. The host reads the script's globals
+// raw and inside a protected call, so nothing a script does to _G (an
+// erroring __index, say) can raise an error outside protection, which would
+// abort the process.
 #pragma once
 
 #include <cstdint>
@@ -60,12 +64,14 @@ public:
     LuaSandbox(LuaSandbox&&) = delete;
     LuaSandbox& operator=(LuaSandbox&&) = delete;
 
-    // Adds game.<name>. Call before load().
+    // Adds game.<name>. Call before load(). Throws std::runtime_error if the
+    // state is out of memory.
     void registerFunction(const std::string& name, HostFunction function);
     // Compiles and runs one text chunk, within the budget.
     bool load(std::string_view chunkName, std::string_view source, std::string* error = nullptr);
-    // Calls the global function `name` if the script defined one; a missing
-    // function is not an error. False on a script error, an exhausted budget
+    // Calls the global function `name` if the script defined one (a raw
+    // global: _G's metatable is not consulted); a missing function is not an
+    // error. False on a script error, an exhausted budget
     // or memory, or a disabled script.
     bool call(std::string_view name, const std::vector<ScriptValue>& args,
               std::vector<ScriptValue>* results = nullptr, std::string* error = nullptr);

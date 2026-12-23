@@ -1,5 +1,6 @@
 // games/capstone_fps/client/fps_client.cpp
 #include "fps_client.h"
+#include "common/saved_bindings.h"
 
 #include "core/atomic_file.h"
 #include "core/log.h"
@@ -226,27 +227,10 @@ void FpsApp::loadBindings()
     std::ifstream in(path, std::ios::binary);
     std::ostringstream text;
     text << in.rdbuf();
-    ge::InputMapping loaded;
     std::string error;
-    if (!loaded.deserialize(text.str(), &error)) {
+    if (!capstone::applySavedBindings(m_defaultInput, text.str(), m_input, &error)) {
         std::fprintf(stderr, "gefps: ignoring bindings (%s)\n", error.c_str());
-        return;
     }
-    // Controls added after the file was written keep their defaults.
-    const auto hasAction = [&](const std::string& name) {
-        for (const auto& b : loaded.actionBindings()) {
-            if (b.action == name) {
-                return true;
-            }
-        }
-        return false;
-    };
-    for (const auto& b : m_defaultInput.actionBindings()) {
-        if (!hasAction(b.action)) {
-            loaded.bindAction(b.action, b.sources, b.context);
-        }
-    }
-    m_input = std::move(loaded);
 }
 
 void FpsApp::saveBindings()

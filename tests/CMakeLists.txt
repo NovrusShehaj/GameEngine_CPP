@@ -8,6 +8,7 @@ set(GE_CPU_TEST_SOURCES
     test_main.cpp
     m8_shipping_tests.cpp
     m8_lua_tests.cpp
+    m8_review_tests.cpp
     frame_clock_tests.cpp
     ecs_tests.cpp
     ecs_storage_tests.cpp
@@ -101,7 +102,11 @@ if(TARGET gecook)
         GECOOK_EXECUTABLE_PATH="$<TARGET_FILE:gecook>"
     )
 endif()
-target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+    # m8_review_tests: the Capstone client's saved-bindings helper and the
+    # engine's internal connect limiter.
+    "${CMAKE_CURRENT_SOURCE_DIR}/../games/capstone_fps"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../engine/src")
 target_compile_definitions(engine_tests PRIVATE
     GE_SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
 )
@@ -226,6 +231,11 @@ endif()
 # M4-05: the real geeditor binary builds, saves and re-saves a level from a script.
 # The windowed run renders every frame (needs a display, like the gl label);
 # --headless runs the same script without a window.
+#
+# Programs that open a window print this when there is no display or no
+# OpenGL 4.6 core context. Their tests then report as skipped, as
+# gl_context_tests does with exit code 77, rather than as failures.
+set(GE_NO_WINDOW_SKIP_REGEX "glfwCreateWindow failed")
 if(TARGET geeditor)
     set(_ge_editor_fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/editor_project)
     foreach(_ge_mode windowed headless)
@@ -244,6 +254,10 @@ if(TARGET geeditor)
                          -DHEADLESS=${_ge_headless}
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/run_geeditor_script.cmake)
         set_tests_properties(geeditor_script_${_ge_mode} PROPERTIES LABELS "${_ge_label}" TIMEOUT 300)
+        if(NOT _ge_headless)
+            set_tests_properties(geeditor_script_${_ge_mode} PROPERTIES
+                SKIP_REGULAR_EXPRESSION "${GE_NO_WINDOW_SKIP_REGEX}")
+        endif()
     endforeach()
 endif()
 
@@ -326,7 +340,8 @@ if(TARGET gefps AND TARGET capstone_content)
     add_test(NAME capstone_client_smoke
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_capstone_client.py
                      --bin $<TARGET_FILE_DIR:gefps>)
-    set_tests_properties(capstone_client_smoke PROPERTIES LABELS "gl;network" TIMEOUT 300)
+    set_tests_properties(capstone_client_smoke PROPERTIES LABELS "gl;network" TIMEOUT 300
+        SKIP_REGULAR_EXPRESSION "${GE_NO_WINDOW_SKIP_REGEX}")
 endif()
 
 # M8-02: the in-process crash pipeline, end to end on the real (stripped)
@@ -356,7 +371,8 @@ if(NOT GAMEENGINE_HEADLESS)
                      "${CMAKE_BINARY_DIR}/examples/first_game")
     gameengine_set_warnings(first_game)
     add_test(NAME m8_first_game_tutorial COMMAND first_game --autoplay --frames 3000)
-    set_tests_properties(m8_first_game_tutorial PROPERTIES LABELS "gl" TIMEOUT 120)
+    set_tests_properties(m8_first_game_tutorial PROPERTIES LABELS "gl" TIMEOUT 120
+        SKIP_REGULAR_EXPRESSION "${GE_NO_WINDOW_SKIP_REGEX}")
 endif()
 
 # M8-04: every string the Capstone A client translates has a Spanish entry.

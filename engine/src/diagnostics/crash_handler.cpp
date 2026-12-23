@@ -6,6 +6,7 @@
 // (libgcc finds FDEs through _dl_find_object on glibc 2.35+) and
 // dl_iterate_phdr. No allocation, locale, stdio or C++ streams.
 #include "diagnostics/crash_handler.h"
+#include "core/job_system.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -89,6 +90,32 @@ void copyInto(char* destination, std::size_t size, const char* source)
         destination[i] = source[i];
     }
     destination[i] = '\0';
+}
+
+// copyInto for a report field: the report is one field per line, so a line
+// break in an exception message would start a bogus field and the whole
+// report would fail to parse. Backslash, newline and carriage return are
+// escaped (scripts/gecrash.py undoes it), other control characters become
+// '?', and an escape is never cut in half at the end of the buffer.
+void copyEscaped(char* destination, std::size_t size, const char* source)
+{
+    std::size_t used = 0;
+    for (; source != nullptr && *source != '\0'; ++source) {
+        const char c = *source;
+        const char escaped = c == '\\' ? '\\' : c == '\n' ? 'n' : c == '\r' ? 'r' : '\0';
+        const std::size_t width = escaped != '\0' ? 2 : 1;
+        if (used + width + 1 > size) {
+            break;
+        }
+        if (escaped != '\0') {
+            destination[used++] = '\\';
+            destination[used++] = escaped;
+        } else {
+            const auto byte = static_cast<unsigned char>(c);
+            destination[used++] = byte < 0x20 || byte == 0x7f ? '?' : c;
+        }
+    }
+    destination[used] = '\0';
 }
 
 #if defined(GE_CRASH_POSIX)
@@ -193,8 +220,55 @@ const char* signalName(int sig)
 constexpr int kSignals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
 struct sigaction g_previous[sizeof kSignals / sizeof kSignals[0]] = {};
 std::atomic_flag g_handling = ATOMIC_FLAG_INIT;
-alignas(16) unsigned char g_altStack[128 * 1024];
+constexpr std::size_t kSignalStackBytes = 128 * 1024;
+alignas(16) unsigned char g_altStack[kSignalStackBytes];
 stack_t g_previousStack = {};
+
+// A signal stack for one thread other than the one that installed the
+// handler (see prepareThreadForCrashReports). Freed when the thread exits.
+class ThreadSignalStack
+{
+public:
+    ThreadSignalStack() = default;
+    ThreadSignalStack(const ThreadSignalStack&) = delete;
+    ThreadSignalStack& operator=(const ThreadSignalStack&) = delete;
+    ThreadSignalStack(ThreadSignalStack&&) = delete;
+    ThreadSignalStack& operator=(ThreadSignalStack&&) = delete;
+    ~ThreadSignalStack()
+    {
+        if (m_memory != nullptr) {
+            stack_t disable = {};
+            disable.ss_flags = SS_DISABLE;
+            sigaltstack(&disable, nullptr);
+            std::free(m_memory); // NOLINT(cppcoreguidelines-owning-memory)
+        }
+    }
+
+    void install() noexcept
+    {
+        stack_t current = {};
+        if (m_memory != nullptr ||
+            (sigaltstack(nullptr, &current) == 0 && (current.ss_flags & SS_DISABLE) == 0)) {
+            return; // this thread already has one (ours, or a sanitizer's)
+        }
+        void* memory = std::malloc(kSignalStackBytes); // NOLINT(cppcoreguidelines-owning-memory)
+        if (memory == nullptr) {
+            return;
+        }
+        stack_t stack = {};
+        stack.ss_sp = memory;
+        stack.ss_size = kSignalStackBytes;
+        if (sigaltstack(&stack, nullptr) != 0) {
+            std::free(memory); // NOLINT(cppcoreguidelines-owning-memory)
+            return;
+        }
+        m_memory = memory;
+    }
+
+private:
+    void* m_memory = nullptr;
+};
+thread_local ThreadSignalStack t_signalStack;
 
 struct BacktraceState {
     Writer* out;
@@ -228,7 +302,7 @@ int moduleCallback(dl_phdr_info* info, std::size_t /*size*/, void* argument)
     const unsigned char* buildId = nullptr;
     std::size_t buildIdSize = 0;
     for (int i = 0; i < info->dlpi_phnum; ++i) {
-        const ElfW(Phdr) & ph = info->dlpi_phdr[i];
+        const ElfW(Phdr)& ph = info->dlpi_phdr[i];
         if (ph.p_type == PT_LOAD) {
             const std::uint64_t start = info->dlpi_addr + ph.p_vaddr;
             low = start < low ? start : low;
@@ -467,7 +541,7 @@ void onTerminate()
             what = "uncaught exception of a non-std::exception type";
         }
     }
-    copyInto(g_reason, sizeof g_reason, what);
+    copyEscaped(g_reason, sizeof g_reason, what);
     std::abort(); // reported by the SIGABRT handler (or the SEH filter)
 }
 
@@ -568,6 +642,13 @@ bool crashHandlerInstalled() noexcept
     return g_installed;
 }
 
+void prepareThreadForCrashReports() noexcept
+{
+#if defined(GE_CRASH_POSIX)
+    t_signalStack.install();
+#endif
+}
+
 std::filesystem::path defaultCrashDirectory()
 {
 #if defined(_WIN32)
@@ -606,8 +687,35 @@ GE_CRASH_NOINLINE void geCrashTestAbort()
 GE_CRASH_NOINLINE void geCrashTestUncaught()
 {
     // An exception escaping a thread function always reaches std::terminate,
-    // whatever the caller catches.
-    std::thread([] { throw std::runtime_error("crash test: uncaught exception"); }).join();
+    // whatever the caller catches. Two lines, so the test covers the
+    // report's escaping of line breaks.
+    std::thread([] {
+        throw std::runtime_error("crash test: uncaught exception\nthat spans two lines");
+    }).join();
+}
+
+volatile bool g_keepRecursing = true;
+
+// Recurses until the stack runs out. The volatile store after the call keeps
+// each frame alive, so the compiler cannot turn the recursion into a loop.
+GE_CRASH_NOINLINE int geCrashTestRecurse(int depth)
+{
+    volatile char frame[512];
+    frame[0] = static_cast<char>(depth);
+    if (!g_keepRecursing) {
+        return frame[0];
+    }
+    frame[1] = static_cast<char>(geCrashTestRecurse(depth + 1));
+    return frame[1];
+}
+
+GE_CRASH_NOINLINE void geCrashTestWorkerStackOverflow()
+{
+    // On a job-system worker, which has no signal stack unless it prepared
+    // one: the main thread's is installCrashHandler()'s own.
+    JobSystem jobs(1);
+    jobs.enqueue([] { (void)geCrashTestRecurse(0); });
+    jobs.waitIdle();
 }
 } // namespace
 
@@ -622,6 +730,9 @@ void crashForTesting(CrashKind kind)
         break;
     case CrashKind::UncaughtException:
         geCrashTestUncaught();
+        break;
+    case CrashKind::WorkerStackOverflow:
+        geCrashTestWorkerStackOverflow();
         break;
     }
     std::abort();

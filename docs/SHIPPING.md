@@ -101,8 +101,10 @@ still happens.
   (`~/.local/state/...`), or `%LOCALAPPDATA%\GameEngine\crashes`.
 - `--no-crash-handler` leaves crashes to the OS. Sanitizer builds never install
   the handler.
-- `--crash-test segv|abort|uncaught` crashes on purpose, to check a deployment
-  end to end.
+- `--crash-test segv|abort|uncaught|worker-stack` crashes on purpose, to check
+  a deployment end to end. `worker-stack` overflows a job-system worker's
+  stack: a signal stack is per thread, so each thread the engine starts calls
+  `prepareThreadForCrashReports()`, and a game's own threads should too.
 
 The report contains module paths and times but no memory, arguments or user
 data. A Windows minidump does contain stack memory. Nothing is uploaded

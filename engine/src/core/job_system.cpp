@@ -1,6 +1,7 @@
 // engine/src/core/job_system.cpp
 // M3-08 & M4-03 Parallel-for and async task job system implementation.
 #include "core/job_system.h"
+#include "diagnostics/crash_handler.h"
 
 #include <algorithm>
 #include <exception>
@@ -257,6 +258,8 @@ void TaskGraph::run(JobSystem* jobs)
 
 void JobSystem::workerLoop()
 {
+    // A stack overflow in a job is reported like any other crash.
+    diagnostics::prepareThreadForCrashReports();
     for (;;) {
         std::function<void()> task;
         {

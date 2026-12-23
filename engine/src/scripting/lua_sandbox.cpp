@@ -9,8 +9,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
-#include <map>
 #include <stdexcept>
+#include <vector>
 
 #include <lauxlib.h>
 #include <lua.h>
@@ -30,7 +30,9 @@ struct LuaSandbox::Impl {
     bool metering = false;        // inside a load or call
     std::chrono::steady_clock::time_point deadline;
     unsigned failures = 0;
-    std::map<std::string, std::unique_ptr<HostFunction>> functions;
+    // Append-only: a closure a mod kept still points at its function after
+    // the host registers the same name again.
+    std::vector<std::unique_ptr<HostFunction>> functions;
 
     void beginRun()
     {
@@ -54,6 +56,13 @@ namespace
 
 constexpr int kHookInterval = 100; // instructions between budget and clock checks
 constexpr int kMaxArguments = 16;
+// The most elements one table.move, table.insert or table.remove may touch:
+// each loops in C, where neither the instruction hook nor (moving nils) the
+// memory ceiling sees the work.
+constexpr lua_Integer kMaxShifted = 1048576;
+// The registry key of the `game` table, so the host reaches it without
+// looking `game` up in _G, which a mod may have replaced.
+const char kGameTableKey = 0;
 
 LuaSandbox::Impl* implOf(lua_State* L)
 {
@@ -148,8 +157,9 @@ int plainFind(lua_State* L)
 int safeSetmetatable(lua_State* L)
 {
     if (lua_type(L, 2) == LUA_TTABLE) {
-        // __len too: table.insert/remove shift elements in a C loop sized by
-        // #t, so an inflated length would spin outside the budget.
+        // __len is refused too, though it is not what bounds table.insert and
+        // table.remove: a metatable stays mutable after this call, so a mod
+        // can add __len later. boundedInsert and boundedRemove cap the loop.
         for (const char* field : {"__gc", "__len"}) {
             lua_pushstring(L, field);
             if (lua_rawget(L, 2) != LUA_TNIL) {
@@ -197,13 +207,77 @@ int boundedMove(lua_State* L)
 {
     const lua_Integer first = luaL_checkinteger(L, 2);
     const lua_Integer last = luaL_checkinteger(L, 3);
-    constexpr lua_Integer kMaxMoved = 1048576;
-    if (last >= first && (first <= 0 ? last >= first + kMaxMoved : last - first >= kMaxMoved)) {
+    if (last >= first && (first <= 0 ? last >= first + kMaxShifted : last - first >= kMaxShifted)) {
         return luaL_error(L, "table.move range exceeds 1048576 elements in mods");
     }
     lua_pushvalue(L, lua_upvalueindex(1)); // the original table.move
     lua_insert(L, 1);
     lua_call(L, lua_gettop(L) - 1, 1);
+    return 1;
+}
+
+// True when shifting the elements between `low` and `high` is more work than
+// one call may do in C.
+bool tooManyShifted(lua_Integer low, lua_Integer high)
+{
+    return high > low && static_cast<lua_Unsigned>(high) - static_cast<lua_Unsigned>(low) >
+                             static_cast<lua_Unsigned>(kMaxShifted);
+}
+
+// table.insert and table.remove, as Lua 5.4 implements them but with the
+// shift loop bounded. Lua's own loop runs in C over #t, and a __len metamethod
+// can make #t 1e15: setmetatable refuses __len, but a mod can add it to the
+// metatable afterwards. The length is read once (a __len that changes its
+// answer between two reads cannot get past the check), and a shift over more
+// than kMaxShifted elements is refused.
+int boundedInsert(lua_State* L)
+{
+    luaL_checktype(L, 1, LUA_TTABLE);
+    // The first empty slot, wrapping like Lua's luaL_intop.
+    const auto end = static_cast<lua_Integer>(static_cast<lua_Unsigned>(luaL_len(L, 1)) + 1u);
+    lua_Integer position = end;
+    switch (lua_gettop(L)) {
+    case 2:
+        break;
+    case 3:
+        position = luaL_checkinteger(L, 2);
+        luaL_argcheck(L, static_cast<lua_Unsigned>(position) - 1u < static_cast<lua_Unsigned>(end),
+                      2, "position out of bounds");
+        if (tooManyShifted(position, end)) {
+            return luaL_error(L, "table.insert would shift more than 1048576 elements in mods");
+        }
+        for (lua_Integer i = end; i > position; --i) {
+            lua_geti(L, 1, i - 1);
+            lua_seti(L, 1, i);
+        }
+        break;
+    default:
+        return luaL_error(L, "wrong number of arguments to 'insert'");
+    }
+    lua_seti(L, 1, position); // the value, on top
+    return 0;
+}
+
+int boundedRemove(lua_State* L)
+{
+    luaL_checktype(L, 1, LUA_TTABLE);
+    const lua_Integer size = luaL_len(L, 1);
+    lua_Integer position = luaL_optinteger(L, 2, size);
+    if (position != size) {
+        luaL_argcheck(L,
+                      static_cast<lua_Unsigned>(position) - 1u <= static_cast<lua_Unsigned>(size),
+                      2, "position out of bounds");
+    }
+    if (tooManyShifted(position, size)) {
+        return luaL_error(L, "table.remove would shift more than 1048576 elements in mods");
+    }
+    lua_geti(L, 1, position); // the result
+    for (; position < size; ++position) {
+        lua_geti(L, 1, position + 1);
+        lua_seti(L, 1, position);
+    }
+    lua_pushnil(L);
+    lua_seti(L, 1, position);
     return 1;
 }
 
@@ -300,6 +374,72 @@ std::string errorText(lua_State* L, int index)
     return std::string("(error object is a ") + luaL_typename(L, index) + ")";
 }
 
+// The host's own work on the state runs under lua_pcall, through the
+// functions below, and reads globals raw. A mod can give _G (or `game`) a
+// metatable, and lua_getglobal would run its __index (and lua_setfield its
+// __newindex) outside any protected call: an error there reaches Lua's panic
+// handler, which aborts the dedicated server. Pushing a name or an argument
+// can also raise a memory error once the state is at its ceiling.
+
+// Pushes the global `name` without running any metamethod.
+void pushRawGlobal(lua_State* L, const std::string& name)
+{
+    lua_pushglobaltable(L);
+    lua_pushlstring(L, name.data(), name.size());
+    lua_rawget(L, -2);
+    lua_remove(L, -2);
+}
+
+struct CallFrame {
+    const std::string* name = nullptr;
+    const std::vector<ScriptValue>* args = nullptr;
+    bool found = false;
+};
+
+// The callback lookup, its arguments and the call itself.
+int protectedCall(lua_State* L)
+{
+    auto* frame = static_cast<CallFrame*>(lua_touserdata(L, 1));
+    lua_settop(L, 0);
+    pushRawGlobal(L, *frame->name);
+    if (!lua_isfunction(L, 1)) {
+        return 0;
+    }
+    frame->found = true;
+    const int count = static_cast<int>(frame->args->size());
+    luaL_checkstack(L, count, "callback arguments");
+    for (const ScriptValue& v : *frame->args) {
+        pushValue(L, v);
+    }
+    lua_call(L, count, LUA_MULTRET);
+    return lua_gettop(L);
+}
+
+int protectedHasFunction(lua_State* L)
+{
+    const auto* name = static_cast<const std::string*>(lua_touserdata(L, 1));
+    pushRawGlobal(L, *name);
+    lua_pushboolean(L, lua_isfunction(L, -1));
+    return 1;
+}
+
+struct Registration {
+    const std::string* name = nullptr;
+    LuaSandbox::HostFunction* function = nullptr;
+};
+
+int protectedRegister(lua_State* L)
+{
+    const auto* registration = static_cast<const Registration*>(lua_touserdata(L, 1));
+    lua_rawgetp(L, LUA_REGISTRYINDEX, &kGameTableKey);
+    lua_pushlstring(L, registration->name->data(), registration->name->size());
+    lua_pushlightuserdata(L, registration->function);
+    lua_pushvalue(L, -2);
+    lua_pushcclosure(L, callHost, 2);
+    lua_rawset(L, -3);
+    return 0;
+}
+
 } // namespace
 
 LuaSandbox::LuaSandbox(SandboxLimits limits) : m_impl(std::make_unique<Impl>())
@@ -347,9 +487,15 @@ LuaSandbox::LuaSandbox(SandboxLimits limits) : m_impl(std::make_unique<Impl>())
     lua_getfield(L, -1, "move");
     lua_pushcclosure(L, boundedMove, 1);
     lua_setfield(L, -2, "move");
+    lua_pushcfunction(L, boundedInsert);
+    lua_setfield(L, -2, "insert");
+    lua_pushcfunction(L, boundedRemove);
+    lua_setfield(L, -2, "remove");
     lua_pop(L, 1);
 
     lua_newtable(L);
+    lua_pushvalue(L, -1);
+    lua_rawsetp(L, LUA_REGISTRYINDEX, &kGameTableKey);
     lua_setglobal(L, "game");
     lua_sethook(L, countHook, LUA_MASKCOUNT, kHookInterval);
 }
@@ -366,14 +512,15 @@ LuaSandbox::~LuaSandbox()
 void LuaSandbox::registerFunction(const std::string& name, HostFunction function)
 {
     lua_State* L = m_impl->state;
-    auto& slot = m_impl->functions[name];
-    slot = std::make_unique<HostFunction>(std::move(function));
-    lua_getglobal(L, "game");
-    lua_pushlightuserdata(L, slot.get());
-    lua_pushlstring(L, name.data(), name.size());
-    lua_pushcclosure(L, callHost, 2);
-    lua_setfield(L, -2, name.c_str());
-    lua_pop(L, 1);
+    m_impl->functions.push_back(std::make_unique<HostFunction>(std::move(function)));
+    Registration registration{&name, m_impl->functions.back().get()};
+    lua_pushcfunction(L, protectedRegister);
+    lua_pushlightuserdata(L, &registration);
+    if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
+        std::string why = errorText(L, -1);
+        lua_pop(L, 1);
+        throw std::runtime_error("cannot register game." + name + ": " + why);
+    }
 }
 
 bool LuaSandbox::load(std::string_view chunkName, std::string_view source, std::string* error)
@@ -415,8 +562,10 @@ bool LuaSandbox::load(std::string_view chunkName, std::string_view source, std::
 bool LuaSandbox::hasFunction(std::string_view name) const
 {
     lua_State* L = m_impl->state;
-    lua_getglobal(L, std::string(name).c_str());
-    const bool found = lua_isfunction(L, -1);
+    std::string callback(name);
+    lua_pushcfunction(L, protectedHasFunction);
+    lua_pushlightuserdata(L, &callback);
+    const bool found = lua_pcall(L, 1, 1, 0) == LUA_OK && lua_toboolean(L, -1) != 0;
     lua_pop(L, 1);
     return found;
 }
@@ -435,24 +584,20 @@ bool LuaSandbox::call(std::string_view name, const std::vector<ScriptValue>& arg
     }
     lua_State* L = m_impl->state;
     const int base = lua_gettop(L);
-    lua_getglobal(L, std::string(name).c_str());
-    if (!lua_isfunction(L, -1)) {
-        lua_settop(L, base);
-        return true;
-    }
-    if (args.size() > static_cast<std::size_t>(kMaxArguments) ||
-        !lua_checkstack(L, static_cast<int>(args.size()))) {
-        lua_settop(L, base);
+    if (args.size() > static_cast<std::size_t>(kMaxArguments)) {
         if (error != nullptr) {
             *error = "too many arguments";
         }
         return false;
     }
-    for (const ScriptValue& v : args) {
-        pushValue(L, v);
-    }
+    const std::string callback(name);
+    CallFrame frame;
+    frame.name = &callback;
+    frame.args = &args;
+    lua_pushcfunction(L, protectedCall);
+    lua_pushlightuserdata(L, &frame);
     m_impl->beginRun();
-    if (lua_pcall(L, static_cast<int>(args.size()), LUA_MULTRET, 0) != LUA_OK) {
+    if (lua_pcall(L, 1, LUA_MULTRET, 0) != LUA_OK) {
         ++m_impl->failures;
         if (error != nullptr) {
             *error = runError(*m_impl, errorText(L, -1));
@@ -463,6 +608,10 @@ bool LuaSandbox::call(std::string_view name, const std::vector<ScriptValue>& arg
         return false;
     }
     m_impl->endRun();
+    if (!frame.found) {
+        lua_settop(L, base);
+        return true; // a mod need not define every callback
+    }
     if (results != nullptr) {
         for (int i = base + 1; i <= lua_gettop(L) && results->size() < 16; ++i) {
             switch (lua_type(L, i)) {

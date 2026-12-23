@@ -110,9 +110,21 @@ class CrashPipeline(unittest.TestCase):
         self.assertFrame(result, "main", "server_main.cpp")
 
     def test_uncaught_exception_records_the_reason(self):
+        # The message spans two lines. The report is one field per line, so
+        # an unescaped line break made it unparseable ("unknown report
+        # field: that"), and submit refused it.
         result = self.crash("uncaught", signal.SIGABRT)
-        self.assertEqual(result["reason"], "uncaught exception: crash test: uncaught exception")
+        self.assertEqual(result["reason"],
+                         "uncaught exception: crash test: uncaught exception\n"
+                         "that spans two lines")
         self.assertFrame(result, "geCrashTestUncaught", "crash_handler.cpp")
+
+    def test_worker_thread_stack_overflow_is_reported(self):
+        # A stack overflow leaves no stack for the handler, and a signal stack
+        # is per thread: a job-system worker without its own died unreported.
+        result = self.crash("worker-stack", signal.SIGSEGV)
+        self.assertEqual(result["signal"], "11 SIGSEGV")
+        self.assertFrame(result, "geCrashTestRecurse", "crash_handler.cpp")
 
     def test_abort(self):
         result = self.crash("abort", signal.SIGABRT)

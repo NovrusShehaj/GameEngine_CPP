@@ -31,6 +31,20 @@ class ReportError(ValueError):
     pass
 
 
+def unescape(text):
+    """Undoes the writer's escaping of a free-text field (backslash, newline, CR)."""
+    out = []
+    i = 0
+    while i < len(text):
+        if text[i] == "\\" and i + 1 < len(text) and text[i + 1] in "\\nr":
+            out.append({"\\": "\\", "n": "\n", "r": "\r"}[text[i + 1]])
+            i += 2
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def parse(text):
     """Strictly parses report text into a dict; raises ReportError."""
     if len(text.encode("utf-8", "replace")) > MAX_REPORT_BYTES:
@@ -60,7 +74,8 @@ def parse(text):
                                       "path": parts[4]})
         elif key in ("application", "version", "pid", "time", "signal", "code", "address",
                      "pc", "sp", "reason", "exception", "minidump"):
-            report["fields"][key] = rest
+            # The reason is an exception message: the writer escapes its line breaks.
+            report["fields"][key] = unescape(rest) if key == "reason" else rest
         else:
             raise ReportError(f"unknown report field: {key[:40]}")
     if len(report["frames"]) > 256 or len(report["modules"]) > 4096:

@@ -50,6 +50,7 @@ public:
     {
 #ifndef _WIN32
         m_thread = std::thread([this] {
+            ge::diagnostics::prepareThreadForCrashReports();
             std::string partial;
             char buffer[256];
             while (!m_stop.load()) {
@@ -75,6 +76,7 @@ public:
         });
 #else
         std::thread([this] {
+            ge::diagnostics::prepareThreadForCrashReports();
             std::string line;
             while (std::getline(std::cin, line)) {
                 push(line);

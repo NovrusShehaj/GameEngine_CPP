@@ -39,11 +39,20 @@ bool installCrashHandler(const CrashHandlerConfig& config, std::string* error = 
 void uninstallCrashHandler() noexcept;
 bool crashHandlerInstalled() noexcept;
 
+// Gives the calling thread its own signal stack, so a stack overflow on it is
+// reported too. A stack overflow leaves no room on the thread's own stack for
+// the handler, and a signal stack is per thread: installCrashHandler() sets
+// one up for the thread that calls it only. Every other thread the engine
+// starts calls this first (job-system workers); a game's own threads should
+// too. Cheap, harmless without a handler installed, and the stack is freed
+// when the thread exits. A no-op on Windows.
+void prepareThreadForCrashReports() noexcept;
+
 // The default report directory: $XDG_STATE_HOME/GameEngine/crashes (or
 // ~/.local/state/...) on Linux, %LOCALAPPDATA%\GameEngine\crashes on Windows.
 std::filesystem::path defaultCrashDirectory();
 
-enum class CrashKind { Segfault, Abort, UncaughtException };
+enum class CrashKind { Segfault, Abort, UncaughtException, WorkerStackOverflow };
 // Deliberately crashes through engine code, for the pipeline test and for
 // operators verifying a deployment (`--crash-test`). Never returns.
 [[noreturn]] void crashForTesting(CrashKind kind);
