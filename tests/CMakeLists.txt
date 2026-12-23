@@ -36,6 +36,7 @@ set(GE_CPU_TEST_SOURCES
     m7_open_world_tests.cpp
     m7_telemetry_tests.cpp
     m5_review_tests.cpp
+    m7_review_tests.cpp
 )
 
 set(GE_RENDER_CPU_TEST_SOURCES
@@ -47,6 +48,7 @@ set(GE_RENDER_CPU_TEST_SOURCES
     m5_effects_tests.cpp
     m5_ui_tests.cpp
     m7_gpu_driven_tests.cpp
+    m7_review_render_tests.cpp
 )
 
 if(NOT GAMEENGINE_HEADLESS)
@@ -130,6 +132,7 @@ if(NOT GAMEENGINE_HEADLESS)
         demo_render_tests.cpp
         m3_golden_renderer_tests.cpp
         m5_review_gl_tests.cpp
+        m7_review_gl_tests.cpp
     )
     # m5_review_gl_tests.cpp drives the engine's RmlUi renderer, whose header
     # includes RmlUi. The engine adds RmlUi's include path privately (see

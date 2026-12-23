@@ -339,8 +339,14 @@ bool restoreOpenWorld(const OpenWorldSave& save, const OpenWorldRestoreInput& in
         }
         return false;
     }
-    if (!restoreSave(save.scene, *input.scene, *input.registry, input.loadReport, outError)) {
+    LoadReport report;
+    if (!restoreSave(save.scene, *input.scene, *input.registry, &report, outError)) {
         return false;
+    }
+    // The vehicles below resolve their drivers through the load's mapping.
+    const std::map<std::uint32_t, Entity> loadedEntities = report.entitiesBySourceIndex;
+    if (input.loadReport != nullptr) {
+        *input.loadReport = std::move(report);
     }
     if (input.environment != nullptr && save.hasEnvironment) {
         input.environment->restoreState(save.environment);
@@ -359,9 +365,13 @@ bool restoreOpenWorld(const OpenWorldSave& save, const OpenWorldRestoreInput& in
     for (std::size_t i = 0; i < save.vehicles.size() && i < input.vehicles.size(); ++i) {
         physics::Vehicle::SavedState state = save.vehicles[i];
         if (state.driverIndex != kInvalidEntityIndex) {
-            ECSManager& ecs = input.scene->ecs();
-            const Entity driver = ecs.findEntity(state.driverIndex);
-            if (driver.isValid() && driver.generation() == state.driverGeneration) {
+            // The saved driver index is the driver's source index in the scene
+            // save. The load destroyed and recreated every entity, so the old
+            // runtime handle (index and generation) no longer names it; the
+            // load's mapping does.
+            const auto found = loadedEntities.find(state.driverIndex);
+            const Entity driver = found != loadedEntities.end() ? found->second : Entity{};
+            if (driver.isValid() && input.scene->isAlive(driver)) {
                 state.driver = driver;
             } else {
                 state.driver = Entity{};

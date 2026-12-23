@@ -378,21 +378,93 @@ void WorldPartition::refreshDesired()
     m_lastDesiredRefresh = steadyNowSeconds();
 }
 
+std::size_t WorldPartition::activeCellCount() const
+{
+    std::size_t active = 0;
+    for (const auto& [coord, cell] : m_cells) {
+        (void)coord;
+        active += cell.state != CellState::Unloaded ? 1u : 0u;
+    }
+    return active;
+}
+
+bool WorldPartition::evictForAdmission(std::size_t incomingRank,
+                                       const std::map<CellCoord, std::size_t>& desiredRank,
+                                       double now, std::size_t& evicted)
+{
+    if (evicted >= m_config.maxUnloadsPerFrame) {
+        return false;
+    }
+    // The victim is the lowest-priority resident: one no longer desired (the
+    // farthest of those), else the desired one ranked last. Only cells that
+    // rank below the incoming one qualify, so the set settles instead of
+    // trading places. Cells still loading or unloading are left alone.
+    constexpr std::size_t kNotDesired = std::numeric_limits<std::size_t>::max();
+    auto victim = m_cells.end();
+    std::size_t victimRank = 0;
+    double victimDistance = -1.0;
+    for (auto it = m_cells.begin(); it != m_cells.end(); ++it) {
+        const WorldCell& cell = it->second;
+        if (cell.state != CellState::Loaded && cell.state != CellState::Failed) {
+            continue;
+        }
+        const auto rankIt = desiredRank.find(it->first);
+        const std::size_t rank = rankIt != desiredRank.end() ? rankIt->second : kNotDesired;
+        if (rank <= incomingRank) {
+            continue;
+        }
+        const double distance =
+            distanceSquared(cellCenter(it->first, m_config.cellSize), m_focus.position);
+        if (rank > victimRank || (rank == victimRank && distance > victimDistance)) {
+            victim = it;
+            victimRank = rank;
+            victimDistance = distance;
+        }
+    }
+    if (victim == m_cells.end()) {
+        return false;
+    }
+    WorldCell& cell = victim->second;
+    cell.state = CellState::Unloading;
+    cell.stateSinceSeconds = now;
+    if (m_onCellUnloading) {
+        m_onCellUnloading(cell);
+    }
+    releaseCell(cell);
+    m_cells.erase(victim);
+    ++m_stats.cellsUnloaded;
+    ++evicted;
+    return true;
+}
+
 void WorldPartition::queueLoads(double now, double, std::size_t& issued)
 {
     if (!m_source || !m_hasFocus) {
         return;
     }
 
-    for (const CellCoord& coord : m_desired) {
+    // Once the resident cap is reached, a desired cell is admitted by evicting
+    // a lower-priority resident. Skipping it instead left closer cells
+    // unloaded for as long as the older cells stayed inside unloadRadius:
+    // unloadExcess() only evicts for capacity once the cap is exceeded, which
+    // this admission check prevented.
+    std::map<CellCoord, std::size_t> desiredRank;
+    for (std::size_t i = 0; i < m_desired.size(); ++i) {
+        desiredRank.emplace(m_desired[i], i);
+    }
+    std::size_t evicted = 0;
+    for (std::size_t rank = 0; rank < m_desired.size(); ++rank) {
+        const CellCoord& coord = m_desired[rank];
         if (m_inFlight >= m_config.maxInFlightLoads) {
             break;
         }
         auto it = m_cells.find(coord);
+        const bool needsSlot = it == m_cells.end() || it->second.state == CellState::Unloaded;
+        if (needsSlot && activeCellCount() >= m_config.maxResidentCells &&
+            !evictForAdmission(rank, desiredRank, now, evicted)) {
+            continue;
+        }
         if (it == m_cells.end()) {
-            if (m_cells.size() >= m_config.maxResidentCells) {
-                continue;
-            }
             WorldCell cell;
             cell.coord = coord;
             cell.state = CellState::Queued;
@@ -802,10 +874,14 @@ bool WorldCellSceneBinder::onCellLoaded(const WorldCell& cell, std::string* outE
         return false;
     }
 
-    Entity root = m_parent;
-    if (!root.isValid() || !m_scene.isAlive(root)) {
-        root = m_scene.createEntity("stream-cell-" + std::to_string(cell.coord.x) + "-" +
-                                    std::to_string(cell.coord.z));
+    // Every cell gets its own root, attached under the caller's parent when
+    // one is given. Using the parent itself as the root made unloading any one
+    // cell destroy the parent, every other cell under it and anything else the
+    // caller had attached there.
+    const Entity root = m_scene.createEntity("stream-cell-" + std::to_string(cell.coord.x) + "-" +
+                                             std::to_string(cell.coord.z));
+    if (m_parent.isValid() && m_scene.isAlive(m_parent)) {
+        m_scene.setParent(root, m_parent);
     }
 
     scene::CookedInstantiateOptions options;
@@ -814,6 +890,7 @@ bool WorldCellSceneBinder::onCellLoaded(const WorldCell& cell, std::string* outE
     const scene::CookedInstantiateResult result =
         scene::instantiateCookedEntities(level.entities, m_scene, m_registry, options);
     if (!result.ok) {
+        scene::destroyEntityTree(m_scene, root);
         if (outError != nullptr) {
             *outError = result.error;
         }

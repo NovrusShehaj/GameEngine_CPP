@@ -113,6 +113,10 @@ struct LoadReport {
     std::size_t componentsSkipped = 0;
     std::size_t componentUpgrades = 0;
     std::vector<std::string> warnings;
+    // Each saved entity's source index (SavedEntity::sourceIndex) and the
+    // entity the load created for it. Runtime handles do not survive a load,
+    // so anything saved by entity index is resolved through this.
+    std::map<std::uint32_t, Entity> entitiesBySourceIndex;
 };
 
 // Captures a live scene into a save. `gameplay` supplies the state a level

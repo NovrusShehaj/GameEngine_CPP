@@ -104,6 +104,21 @@ void StreamingTelemetry::record(const FrameTelemetry& frame)
     m_nextFrame = (m_nextFrame + 1) % capacity;
 }
 
+std::vector<FrameTelemetry> StreamingTelemetry::frames() const
+{
+    if (m_frames.size() < std::max<std::size_t>(m_budget.maxStoredFrames, 1)) {
+        return m_frames; // the ring has not wrapped yet
+    }
+    // Full: the oldest frame is the next one to be overwritten.
+    std::vector<FrameTelemetry> ordered;
+    ordered.reserve(m_frames.size());
+    ordered.insert(ordered.end(), m_frames.begin() + static_cast<std::ptrdiff_t>(m_nextFrame),
+                   m_frames.end());
+    ordered.insert(ordered.end(), m_frames.begin(),
+                   m_frames.begin() + static_cast<std::ptrdiff_t>(m_nextFrame));
+    return ordered;
+}
+
 TelemetrySummary StreamingTelemetry::summarize() const
 {
     TelemetrySummary summary;
@@ -143,7 +158,10 @@ TelemetrySummary StreamingTelemetry::summarize() const
     summary.medianFrameMs = percentile(frameTimes, 0.5);
     summary.p95FrameMs = percentile(frameTimes, 0.95);
     summary.p99FrameMs = percentile(frameTimes, 0.99);
-    summary.memorySlopeBytesPerFrame = memorySlope(m_frames);
+    // The fit needs chronological order: once the ring wraps, storage order
+    // puts the newest frames first, and a steady leak fitted out of order can
+    // even come out as a negative slope.
+    summary.memorySlopeBytesPerFrame = memorySlope(frames());
 
     const auto minMax = [&](const auto& field) {
         auto bounds = std::minmax_element(
@@ -190,7 +208,7 @@ std::string StreamingTelemetry::toCsv() const
     out << "frame,frame_ms,main_ms,gpu_ms,resident_cells,loading_cells,resident_cell_bytes,"
            "ram_bytes,vram_bytes,visible_objects,missing_geometry,pedestrians,vehicles,"
            "full_agents,camera_x,camera_y,camera_z\n";
-    for (const FrameTelemetry& f : m_frames) {
+    for (const FrameTelemetry& f : frames()) {
         out << f.frameIndex << ',' << f.frameTimeMs << ',' << f.cpuMainThreadMs << ',' << f.gpuMs
             << ',' << f.residentCells << ',' << f.loadingCells << ',' << f.residentCellBytes << ','
             << f.residentRamBytes << ',' << f.residentVramBytes << ',' << f.visibleObjects << ','

@@ -25,6 +25,9 @@ struct TerrainRenderStats {
     std::uint64_t triangles = 0;
     std::uint64_t verticesUploaded = 0;
     std::uint32_t cacheHits = 0;
+    // Times the terrain content was hashed: once per render(), whatever the
+    // patch count.
+    std::uint32_t contentHashes = 0;
 };
 
 class TerrainRenderer

@@ -46,8 +46,12 @@ struct Accum {
 template <typename T>
 void writePod(std::vector<std::uint8_t>& out, const T& value)
 {
-    const auto* bytes = reinterpret_cast<const std::uint8_t*>(&value);
-    out.insert(out.end(), bytes, bytes + sizeof(T));
+    // resize + memcpy rather than a range insert: GCC's Release build reports
+    // -Wstringop-overflow (an error with warnings-as-errors) for the first
+    // insert into an empty vector. The bytes written are the same.
+    const std::size_t at = out.size();
+    out.resize(at + sizeof(T));
+    std::memcpy(out.data() + at, &value, sizeof(T));
 }
 
 class Reader

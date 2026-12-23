@@ -95,10 +95,10 @@ public:
 
     void reset();
     void record(const FrameTelemetry& frame);
-    const std::vector<FrameTelemetry>& frames() const noexcept
-    {
-        return m_frames;
-    }
+    // The stored frames, oldest first. Once more than maxStoredFrames have been
+    // recorded the storage is a ring, so its physical order is not
+    // chronological.
+    std::vector<FrameTelemetry> frames() const;
     TelemetrySummary summarize() const;
 
     std::string toCsv() const;

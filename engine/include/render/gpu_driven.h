@@ -85,6 +85,9 @@ public:
     HiZCuller(rhi::IDevice& device, ShaderSystem& shaders);
 
     // Binds the pyramid as a storage image and the camera matrices as a UBO.
+    // `instanceBounds` holds two vec4s per instance, the world-space AABB
+    // minimum then maximum (xyz; w unused). `visibility` receives one uint32
+    // per instance: 1 visible, 0 occluded.
     void dispatch(rhi::ICommandList& cmd, rhi::ITexture* hiZTexture,
                   const rhi::IBuffer* instanceBounds, rhi::IBuffer* visibility, std::uint32_t count,
                   const glm::mat4& viewProj);
