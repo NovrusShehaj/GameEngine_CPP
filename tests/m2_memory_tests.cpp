@@ -196,7 +196,7 @@ TEST_CASE("M2-03 pool chunk sizes cannot overflow their allocation")
     PoolAllocator<std::uint64_t> pool(static_cast<std::size_t>(-1));
     bool rejected = false;
     try {
-        (void)pool.create(42);
+        (void)pool.create(std::uint64_t{42});
     } catch (const std::bad_array_new_length&) {
         rejected = true;
     }

@@ -8,6 +8,11 @@ leak:libX11
 leak:wayland-client
 leak:_glfwCreateWindowWayland
 leak:Gl46CommandList::drawIndexed
+# Mesa llvmpipe's own allocations under glGenerateTextureMipmap (IBL sky
+# generation at SceneRenderer construction). The driver is unloaded before
+# LeakSanitizer reports, so its frames are <unknown module> and the libgallium
+# line above cannot match; generateMipmaps itself allocates nothing.
+leak:Gl46Texture::generateMipmaps
 # GLFW on a Wayland desktop draws window decorations through libdecor's GTK
 # plugin, whose pango/fontconfig font cache is never freed (geeditor windowed,
 # M4-05; every one of the 191 reported stacks was fontconfig, none in engine
