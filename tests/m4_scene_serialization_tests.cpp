@@ -14,6 +14,7 @@
 
 #include <glm/gtc/quaternion.hpp>
 
+#include <array>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -110,6 +111,16 @@ SceneDocument makeCratePrefab()
 // ===========================================================================
 // JSON
 // ===========================================================================
+
+namespace
+{
+// Bit-for-bit, so -0.0 and 0.0 differ: the tests check exact storage.
+bool sameBits(const glm::quat& a, const glm::quat& b)
+{
+    using Bytes = std::array<unsigned char, sizeof(glm::quat)>;
+    return std::bit_cast<Bytes>(a) == std::bit_cast<Bytes>(b);
+}
+} // namespace
 
 TEST_CASE("m4-04 json: canonical write round-trips and preserves member order")
 {
@@ -276,7 +287,7 @@ TEST_CASE("m4-04 reflection: properties round-trip through JSON and the binary s
     Transform back;
     REQUIRE(componentFromJson(*tr, componentToJson(*tr, &t), &back, true, &err));
     CHECK(back.position() == t.position());
-    CHECK(std::memcmp(&back.rotation(), &q0, sizeof(glm::quat)) == 0);
+    CHECK(sameBits(back.rotation(), q0));
 
     // Enum out of range and wrong types are errors.
     PropertyValue v;
@@ -293,7 +304,7 @@ TEST_CASE("m4-04 reflection: Transform stores unit quaternions bit-for-bit")
         const glm::quat q = glm::normalize(glm::quat(d(rng), d(rng), d(rng), d(rng)));
         Transform t;
         t.setRotation(q);
-        if (std::memcmp(&t.rotation(), &q, sizeof(q)) != 0) {
+        if (!sameBits(t.rotation(), q)) {
             ++changed;
         }
     }

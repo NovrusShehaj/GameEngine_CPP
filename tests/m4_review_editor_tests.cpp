@@ -40,6 +40,8 @@ struct EmptyProject {
     }
     EmptyProject(const EmptyProject&) = delete;
     EmptyProject& operator=(const EmptyProject&) = delete;
+    EmptyProject(EmptyProject&&) = delete;
+    EmptyProject& operator=(EmptyProject&&) = delete;
 };
 
 std::unique_ptr<EditorContext> openProject(const EmptyProject& project)

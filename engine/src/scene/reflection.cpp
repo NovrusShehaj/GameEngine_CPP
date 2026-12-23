@@ -5,6 +5,7 @@
 #include "scene/components.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -54,15 +55,22 @@ std::string_view propertyTypeName(PropertyType type) noexcept
 namespace
 {
 
+// Bit-for-bit, deliberately: -0.0 and 0.0 differ, and a NaN equals itself,
+// so an edit to either is seen as a change. Compared as byte arrays rather
+// than with memcmp, which would also compare padding (these types have none).
 template <typename T>
 bool bitsEqual(const T& a, const T& b) noexcept
 {
     static_assert(std::is_trivially_copyable_v<T>);
-    return std::memcmp(&a, &b, sizeof(T)) == 0;
+    using Bytes = std::array<unsigned char, sizeof(T)>;
+    return std::bit_cast<Bytes>(a) == std::bit_cast<Bytes>(b);
 }
 
 } // namespace
 
+// std::visit throws only for a valueless variant, which a PropertyValue becomes
+// only if a throwing assignment is interrupted; the engine never keeps one.
+// NOLINTNEXTLINE(bugprone-exception-escape)
 bool valuesEqual(const PropertyValue& a, const PropertyValue& b) noexcept
 {
     if (a.index() != b.index()) {
@@ -71,7 +79,7 @@ bool valuesEqual(const PropertyValue& a, const PropertyValue& b) noexcept
     return std::visit(
         [&b](const auto& lhs) -> bool {
             using T = std::decay_t<decltype(lhs)>;
-            const T& rhs = std::get<T>(b);
+            const T& rhs = *std::get_if<T>(&b); // same index as a, checked above
             if constexpr (std::is_same_v<T, std::monostate>) {
                 return true;
             } else if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double> ||
@@ -356,7 +364,8 @@ void registerBuiltinComponents(ComponentRegistry& registry)
 ComponentRegistry& defaultComponentRegistry()
 {
     static ComponentRegistry* s_registry = []() {
-        auto* registry = new ComponentRegistry(); // intentionally immortal
+        // Intentionally immortal: never destroyed, so no static destruction order.
+        auto* registry = new ComponentRegistry(); // NOLINT(cppcoreguidelines-owning-memory)
         registerBuiltinComponents(*registry);
         return registry;
     }();
