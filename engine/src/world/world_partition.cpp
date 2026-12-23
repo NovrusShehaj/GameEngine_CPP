@@ -64,8 +64,7 @@ CellCoord cellFromWorld(const glm::dvec3& position, double cellSize) noexcept
 
 glm::dvec3 cellCenter(const CellCoord& coord, double cellSize) noexcept
 {
-    return {static_cast<double>(coord.x) * cellSize + cellSize * 0.5,
-            0.0,
+    return {static_cast<double>(coord.x) * cellSize + cellSize * 0.5, 0.0,
             static_cast<double>(coord.z) * cellSize + cellSize * 0.5};
 }
 
@@ -117,8 +116,8 @@ CellLoadResult InMemoryWorldCellSource::load(const CellCoord& coord)
     std::lock_guard<std::mutex> lock(m_mutex);
     const auto it = m_cells.find(coord);
     if (it == m_cells.end()) {
-        result.error = "cell " + std::to_string(coord.x) + "," + std::to_string(coord.z) +
-                       " is not present";
+        result.error =
+            "cell " + std::to_string(coord.x) + "," + std::to_string(coord.z) + " is not present";
         return result;
     }
     result.ok = true;
@@ -199,10 +198,8 @@ WorldPartition::WorldPartition(JobSystem& jobs, WorldPartitionConfig config)
     }
     m_config.maxResidentCells = std::max<std::size_t>(m_config.maxResidentCells, 1);
     m_config.maxInFlightLoads = std::max<std::size_t>(m_config.maxInFlightLoads, 1);
-    m_config.maxLoadsIssuedPerFrame =
-        std::max<std::size_t>(m_config.maxLoadsIssuedPerFrame, 1);
-    m_config.maxCompletionsPerFrame =
-        std::max<std::size_t>(m_config.maxCompletionsPerFrame, 1);
+    m_config.maxLoadsIssuedPerFrame = std::max<std::size_t>(m_config.maxLoadsIssuedPerFrame, 1);
+    m_config.maxCompletionsPerFrame = std::max<std::size_t>(m_config.maxCompletionsPerFrame, 1);
     m_config.maxUnloadsPerFrame = std::max<std::size_t>(m_config.maxUnloadsPerFrame, 1);
 }
 
@@ -306,8 +303,10 @@ void WorldPartition::refreshDesired()
         return;
     }
 
-    const int radiusCells = static_cast<int>(
-        std::ceil(std::max(m_config.loadRadius, m_config.unloadRadius) / m_config.cellSize)) + 1;
+    const int radiusCells =
+        static_cast<int>(
+            std::ceil(std::max(m_config.loadRadius, m_config.unloadRadius) / m_config.cellSize)) +
+        1;
     const CellCoord current = cellFromWorld(m_focus.position, m_config.cellSize);
     const glm::dvec3 predicted =
         m_focus.position + m_focus.velocity * m_config.velocityLookAheadSeconds;
@@ -359,9 +358,8 @@ void WorldPartition::refreshDesired()
         candidates.push_back({c, -100000.0f});
     }
 
-    std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
-        return a.priority < b.priority;
-    });
+    std::sort(candidates.begin(), candidates.end(),
+              [](const Candidate& a, const Candidate& b) { return a.priority < b.priority; });
     std::set<CellCoord> seen;
     for (const Candidate& candidate : candidates) {
         if (seen.insert(candidate.coord).second) {
@@ -554,8 +552,8 @@ void WorldPartition::unloadExcess(double now, double deadlineSeconds)
             // player either reaches it or turns away from it.
             const bool outside = outsideCurrent && outsidePredicted;
             if (outside) {
-                evictions.push_back(
-                    {coord, distanceSquared(cellCenter(coord, m_config.cellSize), m_focus.position)});
+                evictions.push_back({coord, distanceSquared(cellCenter(coord, m_config.cellSize),
+                                                            m_focus.position)});
             }
         } else if (cell.state == CellState::Queued) {
             const auto desiredIt = std::find(m_desired.begin(), m_desired.end(), coord);
@@ -573,7 +571,7 @@ void WorldPartition::unloadExcess(double now, double deadlineSeconds)
         for (const auto& [coord, cell] : m_cells) {
             if (cell.state == CellState::Loaded) {
                 candidates.push_back({coord, distanceSquared(cellCenter(coord, m_config.cellSize),
-                                                               m_focus.position)});
+                                                             m_focus.position)});
             }
         }
         std::sort(candidates.begin(), candidates.end(),
@@ -781,8 +779,7 @@ std::uint64_t cellInstanceKey(const CellCoord& coord) noexcept
            static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.z));
 }
 
-WorldCellSceneBinder::WorldCellSceneBinder(Scene& scene,
-                                           const scene::ComponentRegistry& registry,
+WorldCellSceneBinder::WorldCellSceneBinder(Scene& scene, const scene::ComponentRegistry& registry,
                                            Entity parent)
     : m_scene(scene), m_registry(registry), m_parent(parent)
 {
@@ -814,8 +811,8 @@ bool WorldCellSceneBinder::onCellLoaded(const WorldCell& cell, std::string* outE
     scene::CookedInstantiateOptions options;
     options.parent = root;
     options.pathPrefix = {cellInstanceKey(cell.coord)};
-    const scene::CookedInstantiateResult result = scene::instantiateCookedEntities(
-        level.entities, m_scene, m_registry, options);
+    const scene::CookedInstantiateResult result =
+        scene::instantiateCookedEntities(level.entities, m_scene, m_registry, options);
     if (!result.ok) {
         if (outError != nullptr) {
             *outError = result.error;

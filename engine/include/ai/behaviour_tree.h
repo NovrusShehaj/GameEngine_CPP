@@ -36,9 +36,7 @@ public:
     virtual ~BehaviourNode() = default;
 
     virtual NodeStatus tick(Blackboard& blackboard, float deltaSeconds) = 0;
-    virtual void reset()
-    {
-    }
+    virtual void reset() {}
     virtual void children(std::vector<std::shared_ptr<BehaviourNode>>& out) const
     {
         (void)out;
@@ -82,8 +80,7 @@ private:
 class ParallelNode final : public BehaviourNode
 {
 public:
-    explicit ParallelNode(std::vector<NodePtr> children,
-                          std::size_t successThreshold = 0,
+    explicit ParallelNode(std::vector<NodePtr> children, std::size_t successThreshold = 0,
                           std::size_t failureThreshold = 0)
         : m_children(std::move(children)), m_successThreshold(successThreshold),
           m_failureThreshold(failureThreshold == 0 ? m_children.size() : failureThreshold)

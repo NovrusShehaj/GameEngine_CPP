@@ -50,7 +50,6 @@ void writePod(std::vector<std::uint8_t>& out, const T& value)
     out.insert(out.end(), bytes, bytes + sizeof(T));
 }
 
-
 class Reader
 {
 public:
@@ -144,10 +143,9 @@ void writeCluster(std::vector<std::uint8_t>& out, const HlodCluster& cluster)
         }
         writePod(out, static_cast<std::uint32_t>(level.indices.size()));
         if (!level.indices.empty()) {
-            out.insert(out.end(),
-                       reinterpret_cast<const std::uint8_t*>(level.indices.data()),
-                       reinterpret_cast<const std::uint8_t*>(level.indices.data() +
-                                                             level.indices.size()));
+            out.insert(
+                out.end(), reinterpret_cast<const std::uint8_t*>(level.indices.data()),
+                reinterpret_cast<const std::uint8_t*>(level.indices.data() + level.indices.size()));
         }
     }
 
@@ -203,8 +201,7 @@ bool readCluster(Reader& reader, HlodCluster& cluster)
             return false;
         }
         level.indices.resize(indexCount);
-        if (indexCount > 0 &&
-            !reader.readVector(level.indices)) {
+        if (indexCount > 0 && !reader.readVector(level.indices)) {
             return false;
         }
     }
@@ -219,8 +216,7 @@ bool readCluster(Reader& reader, HlodCluster& cluster)
         if (!reader.read(impostor.directionIndex) || !reader.read(impostor.widthMeters) ||
             !reader.read(impostor.heightMeters) || !reader.read(impostor.centerY) ||
             !reader.read(impostor.right) || !reader.read(impostor.up) ||
-            !reader.read(impostor.resolution) || !reader.read(rgbaSize) ||
-            rgbaSize > (1u << 25u)) {
+            !reader.read(impostor.resolution) || !reader.read(rgbaSize) || rgbaSize > (1u << 25u)) {
             return false;
         }
         impostor.rgba.resize(static_cast<std::size_t>(rgbaSize));
@@ -271,7 +267,8 @@ HlodLevel coarsenLevel(const HlodLevel& input, float cellSize)
         const float inv = a.count > 0 ? 1.0f / static_cast<float>(a.count) : 0.0f;
         HlodVertex v;
         v.position = a.position * inv;
-        v.normal = glm::length(a.normal) > 1.0e-6f ? glm::normalize(a.normal) : glm::vec3(0.0f, 1.0f, 0.0f);
+        v.normal = glm::length(a.normal) > 1.0e-6f ? glm::normalize(a.normal)
+                                                   : glm::vec3(0.0f, 1.0f, 0.0f);
         v.uv = a.uv * inv;
         v.color = a.color * inv;
         output.vertices[i] = v;
@@ -306,8 +303,7 @@ void buildImpostors(HlodCluster& cluster, const HlodConfig& config)
         HlodImpostor impostor;
         impostor.directionIndex = d;
         impostor.resolution = resolution;
-        const float angle = 6.28318530718f * static_cast<float>(d) /
-                            static_cast<float>(directions);
+        const float angle = 6.28318530718f * static_cast<float>(d) / static_cast<float>(directions);
         impostor.right = glm::vec3(std::cos(angle), 0.0f, std::sin(angle));
         impostor.up = glm::vec3(0.0f, 1.0f, 0.0f);
         impostor.rgba.assign(static_cast<std::size_t>(resolution) * resolution * 4u, 0u);
@@ -356,32 +352,28 @@ void buildImpostors(HlodCluster& cluster, const HlodConfig& config)
                                        static_cast<int>(std::ceil(std::max({a.y, b.y, c.y}))));
             for (int py = minPy; py <= maxPy; ++py) {
                 for (int px = minPx; px <= maxPx; ++px) {
-                    const glm::vec2 p(static_cast<float>(px) + 0.5f,
-                                      static_cast<float>(py) + 0.5f);
-                    const float w0 =
-                        ((b.x - p.x) * (c.y - p.y) - (b.y - p.y) * (c.x - p.x)) / area;
-                    const float w1 =
-                        ((c.x - p.x) * (a.y - p.y) - (c.y - p.y) * (a.x - p.x)) / area;
+                    const glm::vec2 p(static_cast<float>(px) + 0.5f, static_cast<float>(py) + 0.5f);
+                    const float w0 = ((b.x - p.x) * (c.y - p.y) - (b.y - p.y) * (c.x - p.x)) / area;
+                    const float w1 = ((c.x - p.x) * (a.y - p.y) - (c.y - p.y) * (a.x - p.x)) / area;
                     const float w2 = 1.0f - w0 - w1;
                     if (w0 < 0.0f || w1 < 0.0f || w2 < 0.0f) {
                         continue;
                     }
-                    const glm::vec4 color =
-                        va.color * w0 + vb.color * w1 + vc.color * w2;
-                    const glm::vec3 n = glm::normalize(
-                        va.normal * w0 + vb.normal * w1 + vc.normal * w2 + glm::vec3(1.0e-6f));
+                    const glm::vec4 color = va.color * w0 + vb.color * w1 + vc.color * w2;
+                    const glm::vec3 n = glm::normalize(va.normal * w0 + vb.normal * w1 +
+                                                       vc.normal * w2 + glm::vec3(1.0e-6f));
                     const float light = glm::clamp(0.35f + 0.65f * std::abs(n.y), 0.0f, 1.0f);
                     const std::size_t offset =
                         (static_cast<std::size_t>(py) * resolution + static_cast<std::size_t>(px)) *
                         4u;
-                    impostor.rgba[offset + 0] = static_cast<std::uint8_t>(
-                        glm::clamp(color.r * light, 0.0f, 1.0f) * 255.0f);
-                    impostor.rgba[offset + 1] = static_cast<std::uint8_t>(
-                        glm::clamp(color.g * light, 0.0f, 1.0f) * 255.0f);
-                    impostor.rgba[offset + 2] = static_cast<std::uint8_t>(
-                        glm::clamp(color.b * light, 0.0f, 1.0f) * 255.0f);
-                    impostor.rgba[offset + 3] = static_cast<std::uint8_t>(
-                        glm::clamp(color.a, 0.0f, 1.0f) * 255.0f);
+                    impostor.rgba[offset + 0] =
+                        static_cast<std::uint8_t>(glm::clamp(color.r * light, 0.0f, 1.0f) * 255.0f);
+                    impostor.rgba[offset + 1] =
+                        static_cast<std::uint8_t>(glm::clamp(color.g * light, 0.0f, 1.0f) * 255.0f);
+                    impostor.rgba[offset + 2] =
+                        static_cast<std::uint8_t>(glm::clamp(color.b * light, 0.0f, 1.0f) * 255.0f);
+                    impostor.rgba[offset + 3] =
+                        static_cast<std::uint8_t>(glm::clamp(color.a, 0.0f, 1.0f) * 255.0f);
                 }
             }
         }
@@ -405,8 +397,7 @@ int HlodCluster::selectRepresentation(float distanceMeters) const noexcept
     return 0;
 }
 
-const HlodImpostor* HlodCluster::impostorForDirection(
-    const glm::vec3& viewDirection) const noexcept
+const HlodImpostor* HlodCluster::impostorForDirection(const glm::vec3& viewDirection) const noexcept
 {
     if (impostors.empty()) {
         return nullptr;
@@ -414,8 +405,8 @@ const HlodImpostor* HlodCluster::impostorForDirection(
     const float angle = std::atan2(viewDirection.z, viewDirection.x);
     const float wrapped = angle < 0.0f ? angle + 6.28318530718f : angle;
     const float fraction = wrapped / 6.28318530718f;
-    const auto index = static_cast<std::size_t>(
-        std::floor(fraction * static_cast<float>(impostors.size()))) %
+    const auto index =
+        static_cast<std::size_t>(std::floor(fraction * static_cast<float>(impostors.size()))) %
         impostors.size();
     return &impostors[index];
 }
@@ -474,8 +465,7 @@ HlodCluster HlodBuilder::buildCluster(const CellCoord& origin,
         if (previous.triangleCount() <= config.targetTriangles) {
             break;
         }
-        const float cellSize =
-            config.mergeCellSize * std::pow(2.0f, static_cast<float>(level - 1));
+        const float cellSize = config.mergeCellSize * std::pow(2.0f, static_cast<float>(level - 1));
         HlodLevel next = coarsenLevel(previous, cellSize);
         next.maxDistanceMeters = previous.maxDistanceMeters;
         if (next.indices.empty() || next.vertices.empty()) {
@@ -492,8 +482,8 @@ HlodCluster HlodBuilder::buildCluster(const CellCoord& origin,
 }
 
 std::vector<HlodCluster> HlodBuilder::buildWorld(std::vector<CellMeshes> cells,
-                                                  std::uint32_t cellsPerCluster,
-                                                  const HlodConfig& config)
+                                                 std::uint32_t cellsPerCluster,
+                                                 const HlodConfig& config)
 {
     cellsPerCluster = std::max<std::uint32_t>(cellsPerCluster, 1u);
     std::sort(cells.begin(), cells.end(), [](const CellMeshes& a, const CellMeshes& b) {
@@ -509,12 +499,10 @@ std::vector<HlodCluster> HlodBuilder::buildWorld(std::vector<CellMeshes> cells,
     };
     std::map<std::pair<std::int32_t, std::int32_t>, Group> groups;
     for (CellMeshes& cell : cells) {
-        const std::int32_t gx =
-            static_cast<std::int32_t>(std::floor(static_cast<double>(cell.cell.x) /
-                                                 static_cast<double>(cellsPerCluster)));
-        const std::int32_t gz =
-            static_cast<std::int32_t>(std::floor(static_cast<double>(cell.cell.z) /
-                                                 static_cast<double>(cellsPerCluster)));
+        const std::int32_t gx = static_cast<std::int32_t>(
+            std::floor(static_cast<double>(cell.cell.x) / static_cast<double>(cellsPerCluster)));
+        const std::int32_t gz = static_cast<std::int32_t>(
+            std::floor(static_cast<double>(cell.cell.z) / static_cast<double>(cellsPerCluster)));
         Group& group = groups[{gx, gz}];
         group.origin = CellCoord{gx * static_cast<std::int32_t>(cellsPerCluster),
                                  gz * static_cast<std::int32_t>(cellsPerCluster)};
@@ -551,8 +539,8 @@ bool deserializeHlod(std::span<const std::uint8_t> bytes, std::vector<HlodCluste
     std::uint32_t magic = 0;
     std::uint32_t version = 0;
     std::uint32_t count = 0;
-    if (!reader.read(magic) || !reader.read(version) || !reader.read(count) || magic != kHlodMagic ||
-        version != kHlodVersion || count > (1u << 16u)) {
+    if (!reader.read(magic) || !reader.read(version) || !reader.read(count) ||
+        magic != kHlodMagic || version != kHlodVersion || count > (1u << 16u)) {
         if (outError != nullptr) {
             *outError = "invalid HLOD header";
         }

@@ -248,15 +248,13 @@ struct TerrainMeshData {
 
 // Extracts one patch. Positions are terrain-local floats (subtract the player
 // origin or camera in double precision before calling this for a large world).
-TerrainMeshData buildTerrainPatchMesh(const TerrainData& terrain,
-                                      const TerrainLodConfig& config,
+TerrainMeshData buildTerrainPatchMesh(const TerrainData& terrain, const TerrainLodConfig& config,
                                       const TerrainPatch& patch);
 
 // Physics: creates a static Jolt HeightFieldShape matching the terrain.
 // `terrain.origin` becomes the body position; heights are local. Returns 0 on
 // failure (invalid sample count or an empty terrain).
-std::uint32_t createTerrainPhysics(const physics::PhysicsWorld& physics,
-                                   const TerrainData& terrain,
+std::uint32_t createTerrainPhysics(const physics::PhysicsWorld& physics, const TerrainData& terrain,
                                    physics::ObjectLayer layer = physics::ObjectLayer::Static);
 // Rebuilds the shape after a sculpt. The body keeps its id and entity binding.
 bool updateTerrainPhysics(const physics::PhysicsWorld& physics, std::uint32_t bodyId,

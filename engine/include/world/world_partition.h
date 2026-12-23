@@ -63,10 +63,10 @@ struct CellCoordHash {
     {
         // Two large odd primes; the grid is small enough that this is
         // collision-free in practice and deterministic across platforms.
-        return static_cast<std::size_t>(static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.x)) *
-                                            0x9E3779B1ull) ^
-               (static_cast<std::size_t>(static_cast<std::uint64_t>(
-                    static_cast<std::uint32_t>(c.z))) *
+        return static_cast<std::size_t>(
+                   static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.x)) * 0x9E3779B1ull) ^
+               (static_cast<std::size_t>(
+                    static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.z))) *
                 0x85EBCA77ull);
     }
 };

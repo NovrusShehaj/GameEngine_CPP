@@ -107,8 +107,7 @@ class HlodBuilder
 public:
     // Deterministic for a given input order. Empty input produces an empty
     // cluster rather than throwing.
-    static HlodCluster buildCluster(const CellCoord& origin,
-                                    std::span<const HlodSourceMesh> meshes,
+    static HlodCluster buildCluster(const CellCoord& origin, std::span<const HlodSourceMesh> meshes,
                                     const HlodConfig& config = {});
 
     // Builds one cluster per group of `cellsPerCluster x cellsPerCluster`

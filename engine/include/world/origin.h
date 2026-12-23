@@ -28,7 +28,7 @@ namespace ge
 {
 class Scene;
 class Camera;
-}
+} // namespace ge
 
 namespace ge::physics
 {
