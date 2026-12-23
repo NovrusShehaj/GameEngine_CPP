@@ -68,7 +68,7 @@ TEST_CASE("M7-04 HLOD merges a cluster and simplifies a deterministic LOD chain"
     bool nonEmpty = false;
     for (const HlodImpostor& impostor : cluster.impostors) {
         CHECK(impostor.resolution == 32);
-        CHECK(impostor.rgba.size() == 32u * 32u * 4u);
+        CHECK(impostor.rgba.size() == std::size_t{32} * 32 * 4);
         CHECK(impostor.widthMeters > 0.0f);
         for (std::size_t i = 3; i < impostor.rgba.size(); i += 4) {
             if (impostor.rgba[i] > 0) {
@@ -138,8 +138,9 @@ TEST_CASE("M7-04 foliage culls by frustum and distance and chooses LODs")
     front.coord = CellCoord{0, 0};
     for (int i = 0; i < 60; ++i) {
         FoliageInstance instance;
+        const int row = i / 10; // rows of ten
         instance.position = glm::dvec3(static_cast<double>(i % 10) - 5.0, 0.0,
-                                       -10.0 - static_cast<double>(i / 10) * 8.0);
+                                       -10.0 - static_cast<double>(row) * 8.0);
         instance.scale = 1.0f;
         instance.species = 0;
         front.instances.push_back(instance);
@@ -148,8 +149,9 @@ TEST_CASE("M7-04 foliage culls by frustum and distance and chooses LODs")
     behind.coord = CellCoord{1, 0};
     for (int i = 0; i < 40; ++i) {
         FoliageInstance instance;
+        const int row = i / 10; // rows of ten
         instance.position = glm::dvec3(static_cast<double>(i % 10) - 5.0, 0.0,
-                                       50.0 + static_cast<double>(i / 10) * 8.0);
+                                       50.0 + static_cast<double>(row) * 8.0);
         instance.species = 0;
         behind.instances.push_back(instance);
     }

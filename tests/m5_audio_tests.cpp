@@ -659,7 +659,7 @@ TEST_CASE("m5-05 a stereo clip plays into a stereo output")
     clip.sampleRate = 48000;
     clip.channels = 2;
     clip.frameCount = 4800;
-    clip.samples.resize(4800 * 2);
+    clip.samples.resize(std::size_t{4800} * 2);
     for (std::size_t frame = 0; frame < 4800; ++frame) {
         clip.samples[frame * 2] = 0.5f;
         clip.samples[frame * 2 + 1] = 0.2f;
@@ -732,7 +732,7 @@ TEST_CASE("m5-05 mixBlock is const and does not advance playheads")
     const VoiceId voice = fixture.system->play2D(fixture.clip, 1.0f);
     REQUIRE(voice != 0);
 
-    std::vector<float> block(256 * 2, 0.0f);
+    std::vector<float> block(std::size_t{256} * 2, 0.0f);
     CHECK(fixture.system->mixBlock(block.data(), 256) == 256);
     CHECK(fixture.backend->recorded().empty());
 

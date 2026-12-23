@@ -62,12 +62,13 @@ private:
 
 GE_TEST_MODULE_EXPORT ge::gameplay::GameModule* geCreateGameModule()
 {
-    return new ge_test_module::TestModule();
+    // The module's C ABI: the engine hands it back to geDestroyGameModule.
+    return new ge_test_module::TestModule(); // NOLINT(cppcoreguidelines-owning-memory)
 }
 
 GE_TEST_MODULE_EXPORT void geDestroyGameModule(ge::gameplay::GameModule* module)
 {
-    delete module;
+    delete module; // NOLINT(cppcoreguidelines-owning-memory)
 }
 
 GE_TEST_MODULE_EXPORT std::uint32_t geGameModuleAbiVersion()

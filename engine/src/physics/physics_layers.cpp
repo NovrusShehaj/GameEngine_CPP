@@ -21,10 +21,9 @@ LayerMask defaultCollisionMask(ObjectLayer layer) noexcept
         // Level geometry blocks everything that can move, and nothing else.
         return dynamic | character | debris | projectile | player;
     case ObjectLayer::Dynamic:
+    case ObjectLayer::Character:
         // Movers see triggers so a trigger volume can detect them; the sensor
         // flag is what stops a trigger from pushing.
-        return all & ~sensor;
-    case ObjectLayer::Character:
         return all & ~sensor;
     case ObjectLayer::Trigger:
         // A trigger detects movers. It never pairs with another trigger or a

@@ -20,7 +20,7 @@ TEST_CASE("the Hi-Z compute culler marks a box behind the occluder hidden on the
 
     // A Hi-Z surface whose nearest occluder is at depth 0.3 everywhere.
     constexpr std::uint32_t kSize = 8;
-    const std::vector<float> depth(kSize * kSize, 0.3f);
+    const std::vector<float> depth(std::size_t{kSize} * kSize, 0.3f);
     rhi::TextureDesc depthDesc;
     depthDesc.format = rhi::TextureFormat::R32F;
     depthDesc.width = kSize;

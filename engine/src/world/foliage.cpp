@@ -51,7 +51,7 @@ std::uint64_t hashBytes(std::uint64_t h, const void* data, std::size_t bytes)
 
 } // namespace
 
-FoliageSystem::FoliageSystem(FoliageConfig config) : m_config(std::move(config)) {}
+FoliageSystem::FoliageSystem(FoliageConfig config) : m_config(config) {}
 
 void FoliageSystem::addSpecies(FoliageSpecies species)
 {

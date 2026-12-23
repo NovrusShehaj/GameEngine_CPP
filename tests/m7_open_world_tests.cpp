@@ -121,12 +121,12 @@ TEST_CASE("M7-10 world map reveals terrain, renders markers and round-trips fog"
     const world::MapImage worldImage = map.renderWorldMap();
     CHECK(worldImage.width == 64);
     CHECK(worldImage.height == 64);
-    CHECK(worldImage.rgba.size() == 64u * 64u * 4u);
+    CHECK(worldImage.rgba.size() == std::size_t{64} * 64 * 4);
     const world::MapImage minimap =
         map.renderMinimap(glm::dvec3(0.0), 50.0f, glm::dvec3(2.0, 0.0, 2.0));
     CHECK(minimap.width == 48);
     CHECK(minimap.height == 48);
-    CHECK(minimap.rgba.size() == 48u * 48u * 4u);
+    CHECK(minimap.rgba.size() == std::size_t{48} * 48 * 4);
     bool brightPixel = false;
     for (std::size_t i = 0; i < minimap.rgba.size(); i += 4) {
         if (minimap.rgba[i] > 200 && minimap.rgba[i + 1] > 200) {

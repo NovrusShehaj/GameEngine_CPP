@@ -175,7 +175,8 @@ bool Vehicle::spawn(const glm::dvec3& position, float yawRadians, Entity entity)
     settings.mMaxPitchRollAngle = glm::radians(80.0f);
 
     for (const VehicleWheelConfig& wheel : m_config.wheels) {
-        auto* ws = new JPH::WheelSettingsWV();
+        // Jolt settings are reference counted: mWheels takes ownership.
+        auto* ws = new JPH::WheelSettingsWV(); // NOLINT(cppcoreguidelines-owning-memory)
         ws->mPosition = toJoltVec3(wheel.position);
         ws->mRadius = std::max(wheel.radius, 0.05f);
         ws->mWidth = std::max(wheel.width, 0.02f);
@@ -202,6 +203,8 @@ bool Vehicle::spawn(const glm::dvec3& position, float yawRadians, Entity entity)
     rearBar.mStiffness = m_config.antiRollRear;
     settings.mAntiRollBars.push_back(rearBar);
 
+    // Reference counted: settings.mController takes ownership.
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
     auto* controller = new JPH::WheeledVehicleControllerSettings();
     controller->mEngine.mMaxTorque = m_config.engineMaxTorque;
     controller->mEngine.mMinRPM = m_config.engineMinRpm;
@@ -235,6 +238,8 @@ bool Vehicle::spawn(const glm::dvec3& position, float yawRadians, Entity entity)
     controller->mDifferentials.push_back(frontDifferential);
     settings.mController = controller;
 
+    // Reference counted: m_impl->constraint (a Ref) owns it.
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
     m_impl->constraint = new JPH::VehicleConstraint(*chassisBody, settings);
     m_impl->constraint->SetMaxPitchRollAngle(settings.mMaxPitchRollAngle);
     // The tester's object layer is used by Jolt's default pair filter. A
@@ -242,9 +247,12 @@ bool Vehicle::spawn(const glm::dvec3& position, float yawRadians, Entity entity)
     // deliberately contains only movers), so use a mover layer that collides
     // with level geometry. The vehicle body itself is filtered by Jolt's
     // default body filter.
-    m_impl->collisionTester =
+    // Reference counted: m_impl->collisionTester (a Ref) owns it.
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+    auto* tester =
         new JPH::VehicleCollisionTesterRay(static_cast<JPH::ObjectLayer>(ObjectLayer::Projectile),
                                            JPH::Vec3::sAxisY(), glm::radians(80.0f));
+    m_impl->collisionTester = tester;
     m_impl->constraint->SetVehicleCollisionTester(m_impl->collisionTester.GetPtr());
     m_impl->controller =
         static_cast<JPH::WheeledVehicleController*>(m_impl->constraint->GetController());

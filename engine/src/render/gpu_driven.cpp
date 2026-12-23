@@ -169,7 +169,8 @@ bool HiZPyramid::build(std::uint32_t width, std::uint32_t height,
     Level base;
     base.width = width;
     base.height = height;
-    base.values.assign(depthValues.begin(), depthValues.begin() + width * height);
+    base.values.assign(depthValues.begin(),
+                       depthValues.begin() + static_cast<std::ptrdiff_t>(width) * height);
     m_levels.push_back(std::move(base));
 
     while (m_levels.back().width > 1 || m_levels.back().height > 1) {

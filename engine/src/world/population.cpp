@@ -161,7 +161,7 @@ std::uint64_t LaneGraph::stateHash() const
 // ---------------------------------------------------------------------------
 // PopulationSystem
 // ---------------------------------------------------------------------------
-PopulationSystem::PopulationSystem(PopulationConfig config) : m_config(std::move(config)) {}
+PopulationSystem::PopulationSystem(PopulationConfig config) : m_config(config) {}
 
 void PopulationSystem::setLaneGraph(std::shared_ptr<LaneGraph> graph)
 {
