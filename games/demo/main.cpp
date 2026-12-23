@@ -42,6 +42,10 @@ using demo::SpinSystem;
 class DemoGame final : public Application
 {
 public:
+    DemoGame(const DemoGame&) = delete;
+    DemoGame& operator=(const DemoGame&) = delete;
+    DemoGame(DemoGame&&) = delete;
+    DemoGame& operator=(DemoGame&&) = delete;
     DemoGame() : Application(makeConfig()), m_scene(m_ecs)
     {
         buildScene();

@@ -55,6 +55,10 @@ std::string makeTGA(std::uint16_t width, std::uint16_t height, std::size_t pixel
 
 struct TempRoot {
     std::filesystem::path path;
+    TempRoot(const TempRoot&) = delete;
+    TempRoot& operator=(const TempRoot&) = delete;
+    TempRoot(TempRoot&&) = delete;
+    TempRoot& operator=(TempRoot&&) = delete;
     TempRoot()
     {
         path = std::filesystem::temp_directory_path() /

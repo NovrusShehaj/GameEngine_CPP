@@ -140,6 +140,8 @@ TEST_CASE("renderer facade rejects invalid draw inputs")
     // Invalid (moved-from) shader is rejected without a draw.
     Shader movedFrom = std::move(shader);
     const auto before = mockgl::log().entries.size();
+    // Submitting the moved-from shader is the point of the test.
+    // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
     Renderer::submit(shader, array, glm::mat4(1.0f), glm::mat4(1.0f));
     CHECK(mockgl::log().entries.size() == before); // no new GL calls
     (void)movedFrom;

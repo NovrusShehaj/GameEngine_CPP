@@ -61,6 +61,10 @@ using demo::SpinSystem;
 class Target
 {
 public:
+    Target(const Target&) = delete;
+    Target& operator=(const Target&) = delete;
+    Target(Target&&) = delete;
+    Target& operator=(Target&&) = delete;
     Target()
     {
         gl::GenFramebuffers(1, &m_fbo);

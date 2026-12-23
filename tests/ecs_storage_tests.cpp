@@ -28,6 +28,7 @@ struct MoveOnly {
         other.value = -1;
         return *this;
     }
+    ~MoveOnly() = default;
     int value = 0;
 };
 
@@ -41,6 +42,7 @@ struct Counting {
     {
         ++intConstructions;
     }
+    ~Counting() = default;
     Counting(const Counting& other) : value(other.value)
     {
         ++copies;
@@ -85,6 +87,9 @@ public:
     void update(float, const std::set<Entity>& entities) override
     {
         for (const Entity entity : entities) {
+            // Systems are handed their entities only; the test adds through the
+            // registry that owns them.
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
             ECSManager* registry = const_cast<ECSManager*>(entity.registry());
             if constexpr (std::is_constructible_v<Component, int>) {
                 registry->addComponent<Component>(entity, 7);

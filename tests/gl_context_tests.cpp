@@ -115,6 +115,8 @@ public:
 
     OffscreenTarget(const OffscreenTarget&) = delete;
     OffscreenTarget& operator=(const OffscreenTarget&) = delete;
+    OffscreenTarget(OffscreenTarget&&) = delete;
+    OffscreenTarget& operator=(OffscreenTarget&&) = delete;
 
     bool complete() const
     {

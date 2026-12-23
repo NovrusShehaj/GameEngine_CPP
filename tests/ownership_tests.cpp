@@ -49,6 +49,8 @@ TEST_CASE("moved-from VertexBuffer has zero handle and destroys exactly once")
         const auto handle = buffer.handle();
 
         VertexBuffer moved = std::move(buffer);
+        // The test is about the moved-from state.
+        // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
         CHECK(!buffer.valid()); // moved-from: zero handle
         CHECK(buffer.handle() == 0);
         CHECK(moved.handle() == handle);
@@ -77,6 +79,8 @@ TEST_CASE("shader move transfers ownership and releases the program")
         CHECK(shader.valid());
         const auto handle = shader.handle();
         Shader moved = std::move(shader);
+        // The test is about the moved-from state.
+        // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
         CHECK(!shader.valid());
         CHECK(moved.handle() == handle);
     }

@@ -49,8 +49,11 @@ VertexArray::VertexArray(const float* vertexData, std::size_t floatCount,
     std::size_t offset = 0;
     std::uint32_t attribIndex = 0;
     for (const auto& attr : layout) {
+        // GL takes the attribute's byte offset into the bound buffer as a pointer.
+        const void* pointer =
+            reinterpret_cast<const void*>(offset); // NOLINT(performance-no-int-to-ptr)
         gl::VertexAttribPointer(attribIndex, attr.count, gl::GL_FLOAT, attr.normalized, strideBytes,
-                                reinterpret_cast<const void*>(offset));
+                                pointer);
         gl::EnableVertexAttribArray(attribIndex);
         offset += static_cast<std::size_t>(attr.count) * sizeof(float);
         ++attribIndex;

@@ -55,6 +55,10 @@ bool writeTGA(const std::string& relativePath, std::uint16_t width, std::uint16_
 // Points AssetRoot at a scratch directory for the lifetime of the test.
 struct ScratchRoot {
     std::filesystem::path path;
+    ScratchRoot(const ScratchRoot&) = delete;
+    ScratchRoot& operator=(const ScratchRoot&) = delete;
+    ScratchRoot(ScratchRoot&&) = delete;
+    ScratchRoot& operator=(ScratchRoot&&) = delete;
     ScratchRoot()
     {
         path = std::filesystem::temp_directory_path() / "ge_asset_tests";
