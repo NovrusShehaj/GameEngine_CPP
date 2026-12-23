@@ -79,16 +79,19 @@ bool valuesEqual(const PropertyValue& a, const PropertyValue& b) noexcept
     return std::visit(
         [&b](const auto& lhs) -> bool {
             using T = std::decay_t<decltype(lhs)>;
-            const T& rhs = *std::get_if<T>(&b); // same index as a, checked above
+            const T* rhs = std::get_if<T>(&b);
+            if (rhs == nullptr) {
+                return false; // not reached: a and b hold the same alternative
+            }
             if constexpr (std::is_same_v<T, std::monostate>) {
                 return true;
             } else if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double> ||
                                  std::is_same_v<T, glm::vec2> || std::is_same_v<T, glm::vec3> ||
                                  std::is_same_v<T, glm::vec4> || std::is_same_v<T, glm::dvec3> ||
                                  std::is_same_v<T, glm::quat>) {
-                return bitsEqual(lhs, rhs);
+                return bitsEqual(lhs, *rhs);
             } else {
-                return lhs == rhs;
+                return lhs == *rhs;
             }
         },
         a);
