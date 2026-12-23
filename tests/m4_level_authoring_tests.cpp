@@ -149,6 +149,7 @@ std::string buildGltf(const std::vector<GltfMesh>& meshes, const std::vector<Glt
     for (const GltfMesh& m : meshes) {
         std::vector<glm::vec3> normals(m.positions.size(), glm::vec3(0, 1, 0));
         std::vector<glm::vec2> uvs;
+        uvs.reserve(m.positions.size());
         for (const glm::vec3& p : m.positions) {
             uvs.emplace_back(p.x, p.z);
         }
