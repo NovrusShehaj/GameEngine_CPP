@@ -11,6 +11,17 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # clang-tidy job reads the database right after configuring.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+# Windows packages build every program and DLL into one directory. vcpkg copies
+# each dependency DLL next to every executable that uses it, and Windows
+# resolution prefers that copy, so with a directory per target the same DLL
+# resolves to several paths and the install stops ("Multiple conflicting paths
+# found for glfw3.dll"). With one directory there is one copy, and programs in
+# the build tree still find their DLLs. The preset sets the option as a cache
+# variable before cmake/Packaging.cmake declares it.
+if(WIN32 AND GAMEENGINE_BUNDLE_RUNTIME_DEPS)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
+
 # ---------------------------------------------------------------------------
 # Options
 # ---------------------------------------------------------------------------
