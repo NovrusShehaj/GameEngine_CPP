@@ -17,7 +17,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ libssl-dev libglm-dev libglfw3-dev libfreetype-dev libgl1-mesa-dev xvfb doxygen gdb binutils
+          sudo apt-get install -y cmake ninja-build g++ libssl-dev libglm-dev libglfw3-dev libfreetype-dev libgl1-mesa-dev xvfb doxygen gdb binutils llvm
       - name: Windows compiler
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1

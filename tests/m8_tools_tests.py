@@ -52,6 +52,23 @@ int main() { geShippingCrashProbe(); }
             self.assertNotEqual(rejected.returncode, 0)
             self.assertFalse((work / "wrong.json").exists())
 
+    def test_versioned_llvm_symbolizer_is_found(self):
+        # Ubuntu's llvm-NN packages install only llvm-symbolizer-NN, and the
+        # addr2line fallback cannot read LTO line tables: CI's shipping build
+        # symbolicated to no file or line until gecrash found the versioned one.
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import gecrash
+        with tempfile.TemporaryDirectory(prefix="ge-m8-symbolizer-") as directory:
+            versioned = Path(directory) / "llvm-symbolizer-18"
+            versioned.write_text("#!/bin/sh\n")
+            versioned.chmod(0o755)
+            saved = os.environ["PATH"]
+            os.environ["PATH"] = directory
+            try:
+                self.assertEqual(gecrash.find_llvm_symbolizer(), str(versioned))
+            finally:
+                os.environ["PATH"] = saved
+
     def test_notice_integrity(self):
         run(sys.executable, ROOT / "scripts/audit_dependencies.py")
 

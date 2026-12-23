@@ -18,6 +18,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -134,12 +135,31 @@ class SymbolSource:
         return None, None
 
 
+def find_llvm_symbolizer():
+    """llvm-symbolizer, or the newest versioned one: Ubuntu's llvm-NN packages
+    install only llvm-symbolizer-NN. It matters for shipping builds: binutils
+    addr2line cannot read the line tables GCC writes for LTO, so the fallback
+    names functions but gives no file or line."""
+    tool = shutil.which("llvm-symbolizer")
+    if tool:
+        return tool
+    for version in range(40, 9, -1):
+        tool = shutil.which(f"llvm-symbolizer-{version}")
+        if tool:
+            return tool
+    return None
+
+
+_warned_addr2line = False
+
+
 def _symbolize(debug_file, addresses):
     """[(function, file, line, inline_chain)] per address, via llvm-symbolizer
     (with inlined frames: LTO inlines aggressively) or binutils addr2line."""
+    global _warned_addr2line
     if not addresses:
         return []
-    tool = shutil.which("llvm-symbolizer")
+    tool = find_llvm_symbolizer()
     if tool:
         result = subprocess.run([tool, f"--obj={debug_file}", "--output-style=JSON",
                                  "--demangle", "--inlines", "--functions=linkage"]
@@ -164,6 +184,10 @@ def _symbolize(debug_file, addresses):
                         symbol.get("FileName") or None, symbol.get("Line") or None, chain))
         if len(out) == len(addresses):
             return out
+    if not _warned_addr2line:
+        _warned_addr2line = True
+        print("gecrash: llvm-symbolizer not found; using addr2line, which gives no file "
+              "or line for LTO (shipping) builds", file=sys.stderr)
     result = subprocess.run(["addr2line", "-f", "-C", "-e", str(debug_file)]
                             + [hex(a) for a in addresses],
                             capture_output=True, text=True, timeout=120, check=True)
