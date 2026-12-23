@@ -87,8 +87,10 @@ public:
     void update(float, const std::set<Entity>& entities) override
     {
         for (const Entity entity : entities) {
-            ECSManager* registry = const_cast<ECSManager*>(
-                entity.registry()); // NOLINT(cppcoreguidelines-pro-type-const-cast)
+            // Systems are handed their entities only; the test adds through the
+            // registry that owns them.
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+            ECSManager* registry = const_cast<ECSManager*>(entity.registry());
             if constexpr (std::is_constructible_v<Component, int>) {
                 registry->addComponent<Component>(entity, 7);
             } else {

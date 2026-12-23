@@ -333,6 +333,8 @@ IblEnvironment IblGenerator::generateProceduralSky(const glm::vec3& sunDirection
     return precomputeFromEnvCubemap(std::move(envCube));
 }
 
+// By value: the signature is public SDK API (docs/api/surface-0.4.txt).
+// NOLINTNEXTLINE(performance-unnecessary-value-param)
 IblEnvironment IblGenerator::generateFromEquirectangular(std::shared_ptr<rhi::ITexture> eqTex)
 {
     // M4-07: the equirectangular radiance map arrives as a GPU texture (a cooked

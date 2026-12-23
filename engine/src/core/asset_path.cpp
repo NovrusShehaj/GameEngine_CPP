@@ -3,7 +3,6 @@
 #include "core/log.h"
 
 #include <cstdlib>
-#include <iterator>
 #include <system_error>
 #include <vector>
 
@@ -43,20 +42,21 @@ bool& rootResolved()
 // True when `candidate` is `root` or lies beneath it, compared on
 // lexically-normalised absolute paths. A root written with a trailing
 // separator ("/opt/game/assets/") iterates with an empty last element; that
-// element is not a directory name, so it is left out of the comparison.
-// Otherwise every asset under such a root was rejected as escaping it.
+// element is not a directory name, so the comparison uses the root without
+// it. Otherwise every asset under such a root was rejected as escaping it.
+// (parent_path() rather than stepping the iterator back: MSVC's
+// path::iterator is not a C++17 bidirectional iterator, so std::prev on it
+// does not compile there.)
 bool isWithin(const std::filesystem::path& root, const std::filesystem::path& candidate)
 {
-    auto rootEnd = root.end();
-    if (rootEnd != root.begin() && std::prev(rootEnd)->empty()) {
-        --rootEnd;
-    }
-    auto rootIt = root.begin();
+    const bool trailingSeparator = !root.has_filename() && root.has_relative_path();
+    const std::filesystem::path base = trailingSeparator ? root.parent_path() : root;
     auto candidateIt = candidate.begin();
-    for (; rootIt != rootEnd; ++rootIt, ++candidateIt) {
-        if (candidateIt == candidate.end() || *rootIt != *candidateIt) {
+    for (const std::filesystem::path& part : base) {
+        if (candidateIt == candidate.end() || part != *candidateIt) {
             return false;
         }
+        ++candidateIt;
     }
     return true;
 }

@@ -1482,8 +1482,12 @@ bool parseGeNodeProperties(const std::string& extrasJson, const std::string& nod
                 return fail("ge_hidden must be a boolean");
             }
         } else {
-            warnings.push_back("glTF node '" + nodeName + "': unknown property '" + key +
-                               "' ignored");
+            std::string warning = "glTF node '";
+            warning.append(nodeName)
+                .append("': unknown property '")
+                .append(key)
+                .append("' ignored");
+            warnings.push_back(std::move(warning));
         }
     }
     return true;
@@ -1503,9 +1507,10 @@ bool encodeJsonComponents(const json::Value& components, const std::string& wher
         const scene::ComponentTypeInfo* info = registry.find(type);
         if (info == nullptr || !info->serializable || type == "Transform" || type == "Name") {
             if (outError != nullptr) {
-                *outError = where + ": component '" + type +
-                            "' is unknown or cannot be set "
-                            "from custom properties";
+                *outError = std::string(where)
+                                .append(": component '")
+                                .append(type)
+                                .append("' is unknown or cannot be set from custom properties");
             }
             return false;
         }
@@ -1519,7 +1524,7 @@ bool encodeJsonComponents(const json::Value& components, const std::string& wher
         scratch.destroyEntity(e);
         if (!ok) {
             if (outError != nullptr) {
-                *outError = where + ": " + err;
+                *outError = std::string(where).append(": ").append(err);
             }
             return false;
         }
@@ -1787,7 +1792,7 @@ bool bakeLevelCollisionAndNav(const assets::AssetDatabase& db, Scene& scene,
             if (!loadCookedFromCache(db, model->model, assets::AssetType::Scene, bytes, &err) ||
                 !assets::CookedSceneData::deserialize(bytes, data, &err)) {
                 if (outError != nullptr) {
-                    *outError = where + ": " + err;
+                    *outError = std::string(where).append(": ").append(err);
                 }
                 return false;
             }
