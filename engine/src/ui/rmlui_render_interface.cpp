@@ -212,7 +212,10 @@ void RmlRenderInterface::RenderGeometry(Rml::CompiledGeometryHandle geometryHand
     if (m_commandList == nullptr || geometryHandle == 0) {
         return;
     }
-    auto* geometry = reinterpret_cast<CompiledGeometry*>(geometryHandle);
+    // RmlUi hands geometry and textures back as integer handles; they are
+    // the pointers this interface returned when it created them.
+    auto* geometry =
+        reinterpret_cast<CompiledGeometry*>(geometryHandle); // NOLINT(performance-no-int-to-ptr)
 
     // Scissor: RmlUi enables it per element. The RHI scissor is in pixels with
     // the origin at the bottom-left, so the RmlUi rect (top-left origin) has to
@@ -238,7 +241,8 @@ void RmlRenderInterface::RenderGeometry(Rml::CompiledGeometryHandle geometryHand
 
     // Bind the texture (or the white fallback).
     if (textureHandle != 0) {
-        auto* texture = reinterpret_cast<LoadedTexture*>(textureHandle);
+        auto* texture =
+            reinterpret_cast<LoadedTexture*>(textureHandle); // NOLINT(performance-no-int-to-ptr)
         m_commandList->bindTexture(0, texture->texture.get(), texture->sampler.get());
     } else if (m_whiteTexture) {
         m_commandList->bindTexture(0, m_whiteTexture.get(), m_whiteSampler.get());
@@ -259,6 +263,7 @@ void RmlRenderInterface::ReleaseGeometry(Rml::CompiledGeometryHandle geometryHan
     if (geometryHandle == 0) {
         return;
     }
+    // NOLINTNEXTLINE(performance-no-int-to-ptr,cppcoreguidelines-owning-memory): RmlUi handle
     delete reinterpret_cast<CompiledGeometry*>(geometryHandle);
 }
 
@@ -311,6 +316,7 @@ void RmlRenderInterface::ReleaseTexture(Rml::TextureHandle textureHandle)
     if (textureHandle == 0) {
         return;
     }
+    // NOLINTNEXTLINE(performance-no-int-to-ptr,cppcoreguidelines-owning-memory): RmlUi handle
     delete reinterpret_cast<LoadedTexture*>(textureHandle);
 }
 

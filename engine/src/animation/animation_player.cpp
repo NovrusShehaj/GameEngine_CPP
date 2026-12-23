@@ -936,9 +936,9 @@ void AnimationPlayer::evaluateEvents(float deltaSeconds)
     }
     const float duration = clip.duration();
     const float ratio = duration > 0.0f ? m_blend.front().time / duration : 0.0f;
-    const std::size_t sample =
-        std::min(static_cast<std::size_t>(ratio * static_cast<float>(data.sampleCount - 1) + 0.5f),
-                 data.sampleCount - 1);
+    const std::size_t sample = std::min(
+        static_cast<std::size_t>(std::lround(ratio * static_cast<float>(data.sampleCount - 1))),
+        data.sampleCount - 1);
 
     for (const ClipData::EventTrack& track : data.eventTracks) {
         if (sample >= track.values.size()) {

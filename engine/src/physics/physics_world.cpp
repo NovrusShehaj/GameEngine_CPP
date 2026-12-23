@@ -84,7 +84,8 @@ void acquireJoltGlobals()
     std::lock_guard<std::mutex> lock(joltGlobalMutex());
     if (joltInstanceCount()++ == 0) {
         JPH::RegisterDefaultAllocator();
-        JPH::Factory::sInstance = new JPH::Factory();
+        // Jolt's own global factory, created and destroyed with the runtime.
+        JPH::Factory::sInstance = new JPH::Factory(); // NOLINT(cppcoreguidelines-owning-memory)
         JPH::RegisterTypes();
     }
 }
@@ -94,7 +95,7 @@ void releaseJoltGlobals()
     std::lock_guard<std::mutex> lock(joltGlobalMutex());
     if (--joltInstanceCount() == 0) {
         JPH::UnregisterTypes();
-        delete JPH::Factory::sInstance;
+        delete JPH::Factory::sInstance; // NOLINT(cppcoreguidelines-owning-memory)
         JPH::Factory::sInstance = nullptr;
     }
 }
@@ -198,6 +199,8 @@ JPH::ShapeRefC buildShape(const ShapeDesc& desc, std::string& outError)
     switch (desc.kind) {
     case ShapeDesc::Kind::Box: {
         const glm::vec3 he = glm::max(glm::abs(desc.halfExtents), glm::vec3(1e-4f));
+        // Jolt shapes are reference counted; the returned ShapeRefC owns it.
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
         return new JPH::BoxShape(JPH::Vec3(he.x, he.y, he.z));
     }
     case ShapeDesc::Kind::Sphere: {
@@ -510,7 +513,7 @@ private:
 // ---------------------------------------------------------------------------
 // Implementation state
 // ---------------------------------------------------------------------------
-struct PhysicsWorldImpl {
+struct PhysicsWorldImpl { // NOLINT(clang-analyzer-optin.performance.Padding): one per world
     explicit PhysicsWorldImpl(const PhysicsWorldConfig& config)
         : tempAllocator(config.tempAllocatorBytes),
           jobSystem(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers,

@@ -9,6 +9,12 @@
 # enums combined with |, which is how fastgltf's Extensions and Options flags
 # are meant to be used (Clang moved the check to optin for that reason), and
 # its reports land in fastgltf's own header, where no NOLINT can go.
+#
+# clang-analyzer-cplusplus.NewDelete is off: it reports Jolt's intrusive
+# reference counting (two Refs to one shape) as a use after free inside Jolt's
+# Reference.h, because it cannot follow the atomic count, and no NOLINT can
+# reach that header. Use after free and double free are still caught at run
+# time by the ASan + UBSan job.
 Checks: >
   -*,
   bugprone-*,
@@ -31,7 +37,8 @@ Checks: >
   -modernize-use-default-member-init,
   -bugprone-throwing-static-initialization,
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
-  -clang-analyzer-optin.core.EnumCastOutOfRange
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -clang-analyzer-cplusplus.NewDelete
 
 WarningsAsErrors: ''
 
