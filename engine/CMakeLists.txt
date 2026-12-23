@@ -486,17 +486,16 @@ if(NOT GAMEENGINE_HEADLESS)
     if(_ge_glfw_target)
         get_target_property(_ge_glfw_imported ${_ge_glfw_target} IMPORTED)
         if(_ge_glfw_imported)
-            # Imported: link its location (a path), and its include dirs.
-            get_target_property(_ge_glfw_location ${_ge_glfw_target} LOCATION)
-            if(NOT _ge_glfw_location)
-                get_target_property(_ge_glfw_location ${_ge_glfw_target} IMPORTED_LOCATION)
-            endif()
-            if(_ge_glfw_location)
-                target_link_libraries(engine PRIVATE
-                    $<BUILD_INTERFACE:${_ge_glfw_location}> $<INSTALL_INTERFACE:glfw>)
-            else()
-                target_link_libraries(engine PRIVATE glfw3)
-            endif()
+            # Imported: link the file a linker needs, and its include dirs.
+            # TARGET_LINKER_FILE is the library itself on Linux and macOS but
+            # the import library of a shared GLFW on Windows, chosen for the
+            # build's configuration. LOCATION there is the DLL, which the
+            # linker rejects (LNK1107), and with vcpkg's multi-config targets
+            # the debug one. The installed package names the glfw target,
+            # which its config file finds again.
+            target_link_libraries(engine PRIVATE
+                "$<BUILD_INTERFACE:$<TARGET_LINKER_FILE:${_ge_glfw_target}>>"
+                $<INSTALL_INTERFACE:glfw>)
             get_target_property(_ge_glfw_includes ${_ge_glfw_target} INTERFACE_INCLUDE_DIRECTORIES)
             if(_ge_glfw_includes)
                 target_include_directories(engine SYSTEM PRIVATE ${_ge_glfw_includes})
