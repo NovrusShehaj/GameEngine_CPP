@@ -82,6 +82,10 @@ struct Chain {
 
 struct ScratchRoot {
     std::filesystem::path path;
+    ScratchRoot(const ScratchRoot&) = delete;
+    ScratchRoot& operator=(const ScratchRoot&) = delete;
+    ScratchRoot(ScratchRoot&&) = delete;
+    ScratchRoot& operator=(ScratchRoot&&) = delete;
     ScratchRoot()
     {
         path = std::filesystem::temp_directory_path() /
