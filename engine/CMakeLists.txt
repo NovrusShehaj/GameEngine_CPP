@@ -10,6 +10,7 @@
 set(GE_CORE_SOURCES
     src/diagnostics/performance.cpp
     src/diagnostics/crash_handler.cpp
+    src/diagnostics/thread_signal_stack.cpp
     src/core/version.cpp
     src/scripting/lua_sandbox.cpp
     src/ui/shipping_settings.cpp

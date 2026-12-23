@@ -26,6 +26,7 @@ add_executable(core_tests
     ../m2_ecs_v2_tests.cpp
     ../log_tests.cpp
     ../../engine/src/core/job_system.cpp
+    ../../engine/src/diagnostics/thread_signal_stack.cpp # the workers' signal stacks
     ../../engine/src/core/memory.cpp
     ../../engine/src/core/log.cpp
     ../../engine/src/ecs/ecs_manager.cpp

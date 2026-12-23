@@ -224,52 +224,6 @@ constexpr std::size_t kSignalStackBytes = 128 * 1024;
 alignas(16) unsigned char g_altStack[kSignalStackBytes];
 stack_t g_previousStack = {};
 
-// A signal stack for one thread other than the one that installed the
-// handler (see prepareThreadForCrashReports). Freed when the thread exits.
-class ThreadSignalStack
-{
-public:
-    ThreadSignalStack() = default;
-    ThreadSignalStack(const ThreadSignalStack&) = delete;
-    ThreadSignalStack& operator=(const ThreadSignalStack&) = delete;
-    ThreadSignalStack(ThreadSignalStack&&) = delete;
-    ThreadSignalStack& operator=(ThreadSignalStack&&) = delete;
-    ~ThreadSignalStack()
-    {
-        if (m_memory != nullptr) {
-            stack_t disable = {};
-            disable.ss_flags = SS_DISABLE;
-            sigaltstack(&disable, nullptr);
-            std::free(m_memory); // NOLINT(cppcoreguidelines-owning-memory)
-        }
-    }
-
-    void install() noexcept
-    {
-        stack_t current = {};
-        if (m_memory != nullptr ||
-            (sigaltstack(nullptr, &current) == 0 && (current.ss_flags & SS_DISABLE) == 0)) {
-            return; // this thread already has one (ours, or a sanitizer's)
-        }
-        void* memory = std::malloc(kSignalStackBytes); // NOLINT(cppcoreguidelines-owning-memory)
-        if (memory == nullptr) {
-            return;
-        }
-        stack_t stack = {};
-        stack.ss_sp = memory;
-        stack.ss_size = kSignalStackBytes;
-        if (sigaltstack(&stack, nullptr) != 0) {
-            std::free(memory); // NOLINT(cppcoreguidelines-owning-memory)
-            return;
-        }
-        m_memory = memory;
-    }
-
-private:
-    void* m_memory = nullptr;
-};
-thread_local ThreadSignalStack t_signalStack;
-
 struct BacktraceState {
     Writer* out;
     int count;
@@ -640,13 +594,6 @@ void uninstallCrashHandler() noexcept
 bool crashHandlerInstalled() noexcept
 {
     return g_installed;
-}
-
-void prepareThreadForCrashReports() noexcept
-{
-#if defined(GE_CRASH_POSIX)
-    t_signalStack.install();
-#endif
 }
 
 std::filesystem::path defaultCrashDirectory()
