@@ -233,6 +233,14 @@ ge::world::FrameTelemetry sample(World& world, const glm::dvec3& focus, double f
     return frame;
 }
 
+#if defined(__SANITIZE_ADDRESS__)
+#define GE_M7_CAPTURE_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define GE_M7_CAPTURE_ASAN 1
+#endif
+#endif
+
 ge::world::TelemetryBudget strictBudget()
 {
     ge::world::TelemetryBudget budget;
@@ -241,6 +249,13 @@ ge::world::TelemetryBudget strictBudget()
     budget.maxRamBytes = 6ull * 1024ull * 1024ull * 1024ull;
     budget.maxVramBytes = 4ull * 1024ull * 1024ull * 1024ull;
     budget.maxMemorySlopeBytesPerFrame = 4096.0;
+#if defined(GE_M7_CAPTURE_ASAN)
+    // AddressSanitizer holds freed memory in quarantine and maps shadow
+    // memory, so resident memory climbs over a run whatever the engine does,
+    // and the slope gate failed every sanitizer run. LeakSanitizer checks for
+    // leaks in that build instead.
+    budget.maxMemorySlopeBytesPerFrame = 0.0;
+#endif
     budget.requiredPedestrians = 200;
     budget.requiredVehicles = 100;
     budget.requireNoMissingGeometry = true;
@@ -291,6 +306,9 @@ int main(int argc, char** argv)
         std::printf("=== M7 Streaming Capture ===\n");
         std::printf("mode=%s seconds=%.1f warmup=%.1f output=%s\n", options.mode.c_str(),
                     options.seconds, options.warmupSeconds, options.output.c_str());
+#if defined(GE_M7_CAPTURE_ASAN)
+        std::printf("AddressSanitizer build: the memory-slope gate is off\n");
+#endif
     }
 
     ge::Logger::init(ge::LogLevel::Warn);

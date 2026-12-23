@@ -123,8 +123,11 @@ TEST_CASE("M7-08 navmesh survives an origin-like translation and reports off-mes
 TEST_CASE("M7-08 behaviour tree sequence, selector and blackboard")
 {
     int actions = 0;
-    auto condition = std::make_shared<ConditionNode>(
-        [](Blackboard& bb) { return *blackboardGet<bool>(bb, "ready") == true; });
+    auto condition = std::make_shared<ConditionNode>([](Blackboard& bb) {
+        // blackboardGet returns null for a missing key.
+        const bool* ready = blackboardGet<bool>(bb, "ready");
+        return ready != nullptr && *ready;
+    });
     auto setReady = std::make_shared<ActionNode>([](Blackboard& bb, float) {
         bb["ready"] = true;
         return NodeStatus::Success;
