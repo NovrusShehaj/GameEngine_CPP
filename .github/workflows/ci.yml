@@ -255,10 +255,13 @@ jobs:
             -DGAMEENGINE_BUILD_FUZZERS=ON \
             -DGAMEENGINE_HEADLESS=ON \
             -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-fuzz --parallel
 
       - name: Run fuzzers (60 s each)
         run: |
           set -e
+          # Fail rather than pass vacuously when no fuzzer was built.
+          ls build-fuzz/fuzz/fuzz_* > /dev/null
           for fuzzer in build-fuzz/fuzz/*; do
             if [ -x "$fuzzer" ] && [ -f "$fuzzer" ]; then
               echo "=== $fuzzer ==="
