@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -49,6 +50,19 @@ std::string read(const std::filesystem::path& path)
     return out.str();
 }
 } // namespace
+
+TEST_CASE("M8 CHECK takes compile-time constant and explicit-bool conditions")
+{
+    // A constant condition must compile cleanly under MSVC /W4 /WX (C4127).
+    constexpr int kAnswer = 42;
+    CHECK(kAnswer == 42);
+    REQUIRE(sizeof(std::uint32_t) == 4);
+    // Explicit operator bool still converts, as it did with if (!(condition)).
+    const std::optional<int> empty;
+    const std::optional<int> full = 7;
+    CHECK(!empty);
+    CHECK(full);
+}
 
 TEST_CASE("M8 environmentVariable reports unset, empty and set variables")
 {

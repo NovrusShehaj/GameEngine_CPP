@@ -104,6 +104,14 @@ inline int runAll()
     return failingCases == 0 ? 0 : 1;
 }
 
+// A check's condition passes through this call, so the `if` in CHECK and
+// REQUIRE never tests a constant expression. Otherwise MSVC flags any check
+// that is decidable at compile time (C4127, an error under /W4 /WX).
+inline bool holds(bool condition) noexcept
+{
+    return condition;
+}
+
 } // namespace testfw
 
 #define TESTFW_CONCAT_INNER(a, b) a##b
@@ -117,7 +125,7 @@ inline int runAll()
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
-        if (!(condition)) {                                                                        \
+        if (!::testfw::holds(static_cast<bool>(condition))) {                                      \
             ::testfw::currentFailed() = true;                                                      \
             std::printf("  CHECK failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);           \
         }                                                                                          \
@@ -129,7 +137,7 @@ inline int runAll()
 // of a moved-from value deep inside the test.
 #define REQUIRE(condition)                                                                         \
     do {                                                                                           \
-        if (!(condition)) {                                                                        \
+        if (!::testfw::holds(static_cast<bool>(condition))) {                                      \
             ::testfw::currentFailed() = true;                                                      \
             std::printf("  REQUIRE failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);         \
             throw ::testfw::RequirementFailed{#condition, __FILE__, __LINE__};                     \
