@@ -1,0 +1,5 @@
+# Licence notices are audited byte for byte: scripts/audit_dependencies.py
+# checks each one against its recorded SHA-256, and packages ship them as is.
+# No checkout may convert their line endings (Git for Windows defaults to
+# CRLF), so they are not treated as text.
+docs/licenses/** -text
