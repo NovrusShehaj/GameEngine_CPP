@@ -104,12 +104,20 @@ inline int runAll()
     return failingCases == 0 ? 0 : 1;
 }
 
-// A check's condition passes through this call, so the `if` in CHECK and
-// REQUIRE never tests a constant expression. Otherwise MSVC flags any check
-// that is decidable at compile time (C4127, an error under /W4 /WX).
-inline bool holds(bool condition) noexcept
+// Failure paths of CHECK and REQUIRE. REQUIRE's never returns, so analysers
+// that follow control flow (clang-tidy's optional and null checks) know its
+// condition holds on the next line.
+inline void checkFailed(const char* expression, const char* file, int line)
 {
-    return condition;
+    currentFailed() = true;
+    std::printf("  CHECK failed: %s (%s:%d)\n", expression, file, line);
+}
+
+[[noreturn]] inline void requireFailed(const char* expression, const char* file, int line)
+{
+    currentFailed() = true;
+    std::printf("  REQUIRE failed: %s (%s:%d)\n", expression, file, line);
+    throw RequirementFailed{expression, file, line};
 }
 
 } // namespace testfw
@@ -123,23 +131,15 @@ inline bool holds(bool condition) noexcept
         name, &TESTFW_CONCAT(test_case_, __LINE__)};                                               \
     static void TESTFW_CONCAT(test_case_, __LINE__)()
 
+// The condition is the first operand of ?: rather than of an if: MSVC flags an
+// if whose condition is a constant expression (C4127, an error under /W4
+// /WX), and a check is still a check when it is decidable at compile time.
 #define CHECK(condition)                                                                           \
-    do {                                                                                           \
-        if (!::testfw::holds(static_cast<bool>(condition))) {                                      \
-            ::testfw::currentFailed() = true;                                                      \
-            std::printf("  CHECK failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);           \
-        }                                                                                          \
-    } while (false)
+    ((condition) ? static_cast<void>(0) : ::testfw::checkFailed(#condition, __FILE__, __LINE__))
 
 // REQUIRE stops the test case on failure. It must not be an alias for CHECK: a
 // failed precondition means the rest of the body is operating on invalid state,
 // and continuing turns a clean assertion failure into a null dereference or use
 // of a moved-from value deep inside the test.
 #define REQUIRE(condition)                                                                         \
-    do {                                                                                           \
-        if (!::testfw::holds(static_cast<bool>(condition))) {                                      \
-            ::testfw::currentFailed() = true;                                                      \
-            std::printf("  REQUIRE failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);         \
-            throw ::testfw::RequirementFailed{#condition, __FILE__, __LINE__};                     \
-        }                                                                                          \
-    } while (false)
+    ((condition) ? static_cast<void>(0) : ::testfw::requireFailed(#condition, __FILE__, __LINE__))
