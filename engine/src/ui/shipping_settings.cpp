@@ -424,8 +424,15 @@ bool saveClientSettings(const std::filesystem::path& path, const ClientSettings&
 std::filesystem::path defaultConfigDirectory()
 {
 #if defined(_WIN32)
-    if (const char* appData = std::getenv("APPDATA"); appData != nullptr && appData[0] != '\0') {
-        return std::filesystem::path(appData) / "GameEngine";
+    // _dupenv_s, not getenv: MSVC deprecates getenv (C4996, an error with /WX).
+    char* appData = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&appData, &length, "APPDATA") == 0 && appData != nullptr) {
+        const std::filesystem::path base(appData);
+        std::free(appData);
+        if (!base.empty()) {
+            return base / "GameEngine";
+        }
     }
 #else
     if (const char* config = std::getenv("XDG_CONFIG_HOME");

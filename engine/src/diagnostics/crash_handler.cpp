@@ -599,8 +599,15 @@ bool crashHandlerInstalled() noexcept
 std::filesystem::path defaultCrashDirectory()
 {
 #if defined(_WIN32)
-    if (const char* local = std::getenv("LOCALAPPDATA"); local != nullptr && local[0] != '\0') {
-        return std::filesystem::path(local) / "GameEngine" / "crashes";
+    // _dupenv_s, not getenv: MSVC deprecates getenv (C4996, an error with /WX).
+    char* local = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&local, &length, "LOCALAPPDATA") == 0 && local != nullptr) {
+        const std::filesystem::path base(local);
+        std::free(local);
+        if (!base.empty()) {
+            return base / "GameEngine" / "crashes";
+        }
     }
 #else
     if (const char* state = std::getenv("XDG_STATE_HOME"); state != nullptr && state[0] == '/') {

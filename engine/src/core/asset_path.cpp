@@ -104,7 +104,21 @@ const std::filesystem::path& AssetRoot::get()
 
     // An explicit environment override wins so a shipped game can point at an
     // installed asset directory without recompiling.
-    if (const char* env = std::getenv("GAMEENGINE_ASSET_ROOT"); env != nullptr && env[0] != '\0') {
+    std::string env;
+#if defined(_WIN32)
+    // _dupenv_s, not getenv: MSVC deprecates getenv (C4996, an error with /WX).
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "GAMEENGINE_ASSET_ROOT") == 0 && value != nullptr) {
+        env = value;
+    }
+    std::free(value);
+#else
+    if (const char* value = std::getenv("GAMEENGINE_ASSET_ROOT"); value != nullptr) {
+        env = value;
+    }
+#endif
+    if (!env.empty()) {
         cachedRoot() = std::filesystem::absolute(env).lexically_normal();
         rootResolved() = true;
         GE_LOG_INFO("Asset root (from GAMEENGINE_ASSET_ROOT): " << cachedRoot().string());
