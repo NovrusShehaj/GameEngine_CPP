@@ -185,6 +185,14 @@ void DemoWriter::finish()
     if (!m_file) {
         throw std::runtime_error("demo flush failed");
     }
+    // The recording is complete and nothing more is written to it (frame()
+    // throws once finished). Release the file now rather than when the writer
+    // is destroyed: a server keeps its writer until the next match, and on
+    // Windows an open file cannot be deleted or replaced.
+    m_file.close();
+    if (!m_file) {
+        throw std::runtime_error("demo close failed");
+    }
 }
 
 DemoPlayer::DemoPlayer(const std::filesystem::path& path, const MapLoader& loadMap)
