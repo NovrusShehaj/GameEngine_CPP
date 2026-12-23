@@ -11,6 +11,9 @@ include_guard(GLOBAL)
 function(gameengine_set_warnings target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive- /Zc:__cplusplus)
+        # windows.h (included by ENet, among others) defines min and max as
+        # macros, which breaks std::min, std::max and numeric_limits<>::max().
+        target_compile_definitions(${target} PRIVATE NOMINMAX)
     else()
         target_compile_options(${target} PRIVATE
             -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wnon-virtual-dtor
