@@ -141,7 +141,7 @@ TEST_CASE("M7-05 HiZ compute culler dispatches and binds its resources")
     depthDesc.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::Storage;
     auto depth = device->createTexture(depthDesc);
     rhi::BufferDesc boundsDesc;
-    boundsDesc.size = 64 * sizeof(glm::vec4);
+    boundsDesc.size = 64 * 2 * sizeof(glm::vec4); // min and max per instance
     boundsDesc.usage = rhi::BufferUsage::Storage;
     auto bounds = device->createBuffer(boundsDesc);
     rhi::BufferDesc visibilityDesc;

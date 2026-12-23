@@ -65,19 +65,23 @@ layout(std140, binding = 0) uniform CullUniforms {
 };
 
 layout(r32f, binding = 0) uniform readonly image2D uHiZ;
+// Matches HiZCuller::dispatch: one bounds buffer (min and max per instance) at
+// binding 1 and the visibility output at binding 2. The dispatch bound only
+// those two while the shader read max bounds at 2 and wrote to an unbound 3.
+struct InstanceAabb {
+    vec4 minimum;
+    vec4 maximum;
+};
 layout(std430, binding = 1) readonly buffer InstanceBounds {
-    vec4 uBoundsMin[];
+    InstanceAabb uBounds[];
 };
-layout(std430, binding = 2) readonly buffer InstanceBoundsMax {
-    vec4 uBoundsMax[];
-};
-layout(std430, binding = 3) writeonly buffer Visibility {
+layout(std430, binding = 2) writeonly buffer Visibility {
     uint uVisible[];
 };
 
 bool occluded(uint index) {
-    vec3 mn = uBoundsMin[index].xyz;
-    vec3 mx = uBoundsMax[index].xyz;
+    vec3 mn = uBounds[index].minimum.xyz;
+    vec3 mx = uBounds[index].maximum.xyz;
     vec4 clipMin = uViewProj * vec4(mn, 1.0);
     vec4 clipMax = uViewProj * vec4(mx, 1.0);
     if (clipMin.w <= 0.0 || clipMax.w <= 0.0) {

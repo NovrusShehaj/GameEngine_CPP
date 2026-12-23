@@ -399,6 +399,7 @@ bool restoreSave(const SaveGame& save, Scene& scene, const scene::ComponentRegis
         const Entity entity = scene.createEntity(saved.name);
         bySourceIndex[saved.sourceIndex] = entity;
     }
+    report.entitiesBySourceIndex = bySourceIndex;
 
     // Components.
     for (const SavedEntity& saved : save.entities) {

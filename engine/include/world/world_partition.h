@@ -309,6 +309,14 @@ private:
     void queueLoads(double now, double deadlineSeconds, std::size_t& issued);
     void processCompleted(double deadlineSeconds);
     void unloadExcess(double now, double deadlineSeconds);
+    // Cells that hold a resident slot: everything but Unloaded placeholders.
+    std::size_t activeCellCount() const;
+    // Makes room for the desired cell at `incomingRank` (its index in
+    // m_desired) by unloading the lowest-priority resident that ranks below
+    // it. Returns false when no resident ranks below it.
+    bool evictForAdmission(std::size_t incomingRank,
+                           const std::map<CellCoord, std::size_t>& desiredRank, double now,
+                           std::size_t& evicted);
     void emitLoaded(WorldCell& cell);
     void emitFailed(WorldCell& cell);
     void releaseCell(WorldCell& cell);

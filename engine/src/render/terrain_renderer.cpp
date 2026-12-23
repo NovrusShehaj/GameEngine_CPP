@@ -148,11 +148,6 @@ TerrainRenderer::PatchBuffers* TerrainRenderer::ensurePatch(const world::Terrain
                                                             const world::TerrainLodConfig& lod,
                                                             const world::TerrainPatch& patch)
 {
-    const std::uint64_t hash = terrain.stateHash();
-    if (hash != m_terrainHash) {
-        m_cache.clear();
-        m_terrainHash = hash;
-    }
     const PatchKey key{patch.sampleX, patch.sampleZ, patch.sampleExtent, patch.lod};
     auto it = m_cache.find(key);
     if (it != m_cache.end()) {
@@ -216,6 +211,15 @@ void TerrainRenderer::render(rhi::ICommandList& cmd, const world::TerrainData& t
     for (std::uint32_t i = 0; i < 4; ++i) {
         cmd.bindTexture(i, albedoTextures[i] != nullptr ? albedoTextures[i] : m_white.get(),
                         m_sampler.get());
+    }
+    // The content hash walks every height and splat sample, so it is taken once
+    // per render, not once per patch: per patch it cost about 1.3 MB of hashing
+    // each at 257x257 and 336 MB each at 4097x4097, before any cache hit.
+    const std::uint64_t hash = terrain.stateHash();
+    ++m_stats.contentHashes;
+    if (hash != m_terrainHash) {
+        m_cache.clear();
+        m_terrainHash = hash;
     }
     for (const world::TerrainPatch& patch : patches) {
         PatchBuffers* buffers = ensurePatch(terrain, lod, patch);
