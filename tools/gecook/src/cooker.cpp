@@ -981,9 +981,12 @@ bool expandShaderIncludes(const std::filesystem::path& sourceRoot,
     const std::filesystem::path canonRoot = std::filesystem::weakly_canonical(sourceRoot, ec);
     const std::filesystem::path canonCur = std::filesystem::weakly_canonical(currentFile, ec);
 
-    // Ensure `canonCur` resides within `canonRoot`
+    // Ensure `canonCur` resides within `canonRoot`: the relative path must not
+    // climb out through a leading "..". Compare the first path element, not
+    // the native string: that is a std::wstring on Windows, and a file whose
+    // name merely starts with two dots is still inside the root.
     const std::filesystem::path relCheck = std::filesystem::relative(canonCur, canonRoot, ec);
-    if (ec || relCheck.empty() || relCheck.native().starts_with("..")) {
+    if (ec || relCheck.empty() || *relCheck.begin() == "..") {
         if (outError != nullptr) {
             *outError = "Shader #include escapes source root: " + currentFile.string();
         }
