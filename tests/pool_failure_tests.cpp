@@ -29,6 +29,8 @@ void* operator new(std::size_t size)
     if (g_allocationsBeforeFailure > 0) {
         --g_allocationsBeforeFailure;
     }
+    // A replacement operator new: raw malloc/free is the contract.
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
     if (void* memory = std::malloc(size == 0 ? 1 : size)) {
         return memory;
     }
@@ -37,12 +39,12 @@ void* operator new(std::size_t size)
 
 void operator delete(void* memory) noexcept
 {
-    std::free(memory);
+    std::free(memory); // NOLINT(cppcoreguidelines-owning-memory): replacement operator delete
 }
 
 void operator delete(void* memory, std::size_t /*size*/) noexcept
 {
-    std::free(memory);
+    std::free(memory); // NOLINT(cppcoreguidelines-owning-memory): replacement operator delete
 }
 
 namespace
