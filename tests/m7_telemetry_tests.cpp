@@ -37,9 +37,9 @@ TEST_CASE("M7-11 telemetry reports frame percentiles, spikes and budget failures
 {
     StreamingTelemetry telemetry;
     for (int i = 0; i < 99; ++i) {
-        telemetry.record(frame(16.0, 1024u * 1024u * 100u));
+        telemetry.record(frame(16.0, std::uint64_t{1024} * 1024 * 100));
     }
-    telemetry.record(frame(32.0, 1024u * 1024u * 100u));
+    telemetry.record(frame(32.0, std::uint64_t{1024} * 1024 * 100));
     const TelemetrySummary summary = telemetry.summarize();
     CHECK(summary.frames == 100);
     CHECK(summary.maxFrameMs == 32.0);

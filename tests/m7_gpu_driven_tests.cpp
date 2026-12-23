@@ -40,7 +40,7 @@ RenderCameraSnapshot cameraAtOrigin()
 TEST_CASE("M7-05 HiZ pyramid is conservative and detects occluded boxes")
 {
     HiZPyramid hiZ;
-    std::vector<float> depth(32u * 32u, 0.2f);
+    std::vector<float> depth(std::size_t{32} * 32, 0.2f);
     REQUIRE(hiZ.build(32, 32, depth));
     CHECK(hiZ.width() == 32);
     CHECK(hiZ.height() == 32);
@@ -120,7 +120,7 @@ TEST_CASE("M7-05 GPU-driven renderer builds indirect commands and culls")
 
     // Occlude the front cube with a zero-depth Hi-Z surface.
     HiZPyramid hiZ;
-    std::vector<float> depth(32u * 32u, 0.0f);
+    std::vector<float> depth(std::size_t{32} * 32, 0.0f);
     REQUIRE(hiZ.build(32, 32, depth));
     renderer.update(cameraAtOrigin(), &hiZ);
     CHECK(renderer.stats().visibleInstances == 0);
@@ -141,7 +141,7 @@ TEST_CASE("M7-05 HiZ compute culler dispatches and binds its resources")
     depthDesc.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::Storage;
     auto depth = device->createTexture(depthDesc);
     rhi::BufferDesc boundsDesc;
-    boundsDesc.size = 64 * 2 * sizeof(glm::vec4); // min and max per instance
+    boundsDesc.size = std::size_t{64} * 2 * sizeof(glm::vec4); // min and max per instance
     boundsDesc.usage = rhi::BufferUsage::Storage;
     auto bounds = device->createBuffer(boundsDesc);
     rhi::BufferDesc visibilityDesc;

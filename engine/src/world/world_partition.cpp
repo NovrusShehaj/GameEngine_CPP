@@ -188,7 +188,7 @@ CellLoadResult DirectoryWorldCellSource::load(const CellCoord& coord)
 // WorldPartition
 // ---------------------------------------------------------------------------
 WorldPartition::WorldPartition(JobSystem& jobs, WorldPartitionConfig config)
-    : m_jobs(jobs), m_config(std::move(config))
+    : m_jobs(jobs), m_config(config)
 {
     if (!(m_config.cellSize > 1.0)) {
         m_config.cellSize = 256.0;
@@ -321,8 +321,8 @@ void WorldPartition::refreshDesired()
     const std::int32_t maxX = std::max(current.x, predictedCell.x) + radiusCells;
     const std::int32_t minZ = std::min(current.z, predictedCell.z) - radiusCells;
     const std::int32_t maxZ = std::max(current.z, predictedCell.z) + radiusCells;
-    const std::size_t spanX = static_cast<std::size_t>(maxX - minX + 1);
-    const std::size_t spanZ = static_cast<std::size_t>(maxZ - minZ + 1);
+    const std::size_t spanX = static_cast<std::size_t>(maxX - minX) + 1;
+    const std::size_t spanZ = static_cast<std::size_t>(maxZ - minZ) + 1;
     const std::size_t candidateCap =
         std::min<std::size_t>(spanX * spanZ, static_cast<std::size_t>(1u << 20u));
     candidates.reserve(candidateCap);

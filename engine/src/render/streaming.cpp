@@ -30,7 +30,7 @@ std::size_t mipByteSize(const TextureStreamDesc& desc, std::uint32_t mip)
 // ---------------------------------------------------------------------------
 // TextureStreamer
 // ---------------------------------------------------------------------------
-TextureStreamer::TextureStreamer(StreamingConfig config) : m_config(std::move(config)) {}
+TextureStreamer::TextureStreamer(StreamingConfig config) : m_config(config) {}
 
 void TextureStreamer::setBudget(std::size_t bytes)
 {
@@ -47,7 +47,7 @@ bool TextureStreamer::registerTexture(const TextureStreamDesc& desc)
     Record record;
     record.desc = desc;
     record.desc.mipCount = std::max<std::uint32_t>(desc.mipCount, 1u);
-    m_records[desc.guid] = std::move(record);
+    m_records[desc.guid] = record;
     return true;
 }
 
@@ -226,7 +226,7 @@ int TextureStreamer::residentMip(const assets::AssetGuid& guid) const
 // ---------------------------------------------------------------------------
 // MeshLodStreamer
 // ---------------------------------------------------------------------------
-MeshLodStreamer::MeshLodStreamer(StreamingConfig config) : m_config(std::move(config)) {}
+MeshLodStreamer::MeshLodStreamer(StreamingConfig config) : m_config(config) {}
 
 void MeshLodStreamer::setBudget(std::size_t bytes)
 {

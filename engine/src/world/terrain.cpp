@@ -269,7 +269,14 @@ TerrainRayHit TerrainData::raycast(const glm::dvec3& origin, const glm::vec3& di
         return hit;
     }
 
-    for (double t = step; t <= static_cast<double>(maxDistance); t += step) {
+    // An integer step count rather than an accumulating float counter. As
+    // before, a NaN distance runs no steps and an infinite one runs until a hit.
+    const double stepCount = std::floor(static_cast<double>(maxDistance) / step);
+    const std::int64_t steps = !(stepCount >= 1.0)   ? 0
+                               : stepCount >= 9.0e18 ? std::numeric_limits<std::int64_t>::max()
+                                                     : static_cast<std::int64_t>(stepCount);
+    for (std::int64_t k = 1; k <= steps; ++k) {
+        const double t = step * static_cast<double>(k);
         const double delta = sample(t);
         if (delta <= 0.0) {
             double lo = previousT;
@@ -645,7 +652,8 @@ std::uint32_t createTerrainPhysics(const physics::PhysicsWorld& physics, const T
     // PhysicsWorld::createHeightFieldBody is non-const because it mutates the
     // world; the const reference here is a deliberate API guard. Callers pass a
     // world they own, and the const_cast is local to this adapter.
-    auto& mutablePhysics = const_cast<physics::PhysicsWorld&>(physics);
+    auto& mutablePhysics = const_cast<physics::PhysicsWorld&>(
+        physics); // NOLINT(cppcoreguidelines-pro-type-const-cast)
     return mutablePhysics.createHeightFieldBody(
         terrain.config().origin, terrainCollisionHeights(terrain), terrain.sampleCount(),
         terrain.sampleSpacing(), Entity{}, layer);
@@ -657,7 +665,8 @@ bool updateTerrainPhysics(const physics::PhysicsWorld& physics, std::uint32_t bo
     if (!terrain.valid()) {
         return false;
     }
-    auto& mutablePhysics = const_cast<physics::PhysicsWorld&>(physics);
+    auto& mutablePhysics = const_cast<physics::PhysicsWorld&>(
+        physics); // NOLINT(cppcoreguidelines-pro-type-const-cast)
     return mutablePhysics.updateHeightFieldBody(bodyId, terrainCollisionHeights(terrain));
 }
 

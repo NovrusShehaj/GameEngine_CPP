@@ -12,7 +12,7 @@ namespace
 
 std::uint8_t toByte(float value)
 {
-    return static_cast<std::uint8_t>(glm::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
+    return static_cast<std::uint8_t>(std::lround(glm::clamp(value, 0.0f, 1.0f) * 255.0f));
 }
 
 std::uint64_t hashBytes(std::uint64_t h, const void* data, std::size_t bytes)
