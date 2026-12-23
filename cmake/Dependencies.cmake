@@ -259,6 +259,10 @@ set(ozz_build_samples OFF CACHE BOOL "" FORCE)
 set(ozz_build_howtos OFF CACHE BOOL "" FORCE)
 set(ozz_build_tests OFF CACHE BOOL "" FORCE)
 set(ozz_build_postfix OFF CACHE BOOL "" FORCE)
+# ozz picks the static MSVC runtime (/MT) unless told otherwise; every other
+# target uses CMake's default DLL runtime (/MD), and mixing them fails the
+# Windows link (LNK2038 RuntimeLibrary mismatch, LNK2005 in ozz_base).
+set(ozz_build_msvc_rt_dll ON CACHE BOOL "" FORCE)
 CPMAddPackage(
     NAME ozz-animation
     GITHUB_REPOSITORY guillaumeblanc/ozz-animation
