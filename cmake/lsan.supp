@@ -18,3 +18,11 @@ leak:Gl46Texture::generateMipmaps
 # M4-05; every one of the 191 reported stacks was fontconfig, none in engine
 # code). X11/Xvfb, which CI uses, does not load it.
 leak:libfontconfig
+# Mesa's one-time llvmpipe setup (a pthread_once inside the driver, reached
+# while glfwCreateWindow creates the GL context) allocates a 128-byte global
+# that it never frees. When the driver is unloaded before LeakSanitizer
+# reports, every driver frame is <unknown module>, so the library lines above
+# cannot match; glfwCreateWindow is the first frame that can be named. It is
+# intermittent in CI: of two ASan runs of one commit, one reported it in every
+# GL test and the other in none.
+leak:glfwCreateWindow
