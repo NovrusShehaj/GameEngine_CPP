@@ -104,22 +104,6 @@ inline int runAll()
     return failingCases == 0 ? 0 : 1;
 }
 
-// Failure paths of CHECK and REQUIRE. REQUIRE's never returns, so analysers
-// that follow control flow (clang-tidy's optional and null checks) know its
-// condition holds on the next line.
-inline void checkFailed(const char* expression, const char* file, int line)
-{
-    currentFailed() = true;
-    std::printf("  CHECK failed: %s (%s:%d)\n", expression, file, line);
-}
-
-[[noreturn]] inline void requireFailed(const char* expression, const char* file, int line)
-{
-    currentFailed() = true;
-    std::printf("  REQUIRE failed: %s (%s:%d)\n", expression, file, line);
-    throw RequirementFailed{expression, file, line};
-}
-
 } // namespace testfw
 
 #define TESTFW_CONCAT_INNER(a, b) a##b
@@ -131,15 +115,39 @@ inline void checkFailed(const char* expression, const char* file, int line)
         name, &TESTFW_CONCAT(test_case_, __LINE__)};                                               \
     static void TESTFW_CONCAT(test_case_, __LINE__)()
 
-// The condition is the first operand of ?: rather than of an if: MSVC flags an
-// if whose condition is a constant expression (C4127, an error under /W4
-// /WX), and a check is still a check when it is decidable at compile time.
+// MSVC flags an if whose condition is a constant expression (C4127, an error
+// under /W4 /WX), but a check is still a check when it is decidable at compile
+// time. The warning is turned off for the if inside CHECK and REQUIRE only; on
+// every other compiler the macros are unchanged.
+#if defined(_MSC_VER)
+#define TESTFW_CONSTANT_CONDITION_BEGIN __pragma(warning(push)) __pragma(warning(disable : 4127))
+#define TESTFW_CONSTANT_CONDITION_END __pragma(warning(pop))
+#else
+#define TESTFW_CONSTANT_CONDITION_BEGIN
+#define TESTFW_CONSTANT_CONDITION_END
+#endif
+
 #define CHECK(condition)                                                                           \
-    ((condition) ? static_cast<void>(0) : ::testfw::checkFailed(#condition, __FILE__, __LINE__))
+    do {                                                                                           \
+        TESTFW_CONSTANT_CONDITION_BEGIN                                                            \
+        if (!(condition)) {                                                                        \
+            ::testfw::currentFailed() = true;                                                      \
+            std::printf("  CHECK failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);           \
+        }                                                                                          \
+        TESTFW_CONSTANT_CONDITION_END                                                              \
+    } while (false)
 
 // REQUIRE stops the test case on failure. It must not be an alias for CHECK: a
 // failed precondition means the rest of the body is operating on invalid state,
 // and continuing turns a clean assertion failure into a null dereference or use
 // of a moved-from value deep inside the test.
 #define REQUIRE(condition)                                                                         \
-    ((condition) ? static_cast<void>(0) : ::testfw::requireFailed(#condition, __FILE__, __LINE__))
+    do {                                                                                           \
+        TESTFW_CONSTANT_CONDITION_BEGIN                                                            \
+        if (!(condition)) {                                                                        \
+            ::testfw::currentFailed() = true;                                                      \
+            std::printf("  REQUIRE failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);         \
+            throw ::testfw::RequirementFailed{#condition, __FILE__, __LINE__};                     \
+        }                                                                                          \
+        TESTFW_CONSTANT_CONDITION_END                                                              \
+    } while (false)
