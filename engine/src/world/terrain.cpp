@@ -652,8 +652,8 @@ std::uint32_t createTerrainPhysics(const physics::PhysicsWorld& physics, const T
     // PhysicsWorld::createHeightFieldBody is non-const because it mutates the
     // world; the const reference here is a deliberate API guard. Callers pass a
     // world they own, and the const_cast is local to this adapter.
-    auto& mutablePhysics = const_cast<physics::PhysicsWorld&>(
-        physics); // NOLINT(cppcoreguidelines-pro-type-const-cast)
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+    auto& mutablePhysics = const_cast<physics::PhysicsWorld&>(physics);
     return mutablePhysics.createHeightFieldBody(
         terrain.config().origin, terrainCollisionHeights(terrain), terrain.sampleCount(),
         terrain.sampleSpacing(), Entity{}, layer);
@@ -665,8 +665,8 @@ bool updateTerrainPhysics(const physics::PhysicsWorld& physics, std::uint32_t bo
     if (!terrain.valid()) {
         return false;
     }
-    auto& mutablePhysics = const_cast<physics::PhysicsWorld&>(
-        physics); // NOLINT(cppcoreguidelines-pro-type-const-cast)
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+    auto& mutablePhysics = const_cast<physics::PhysicsWorld&>(physics);
     return mutablePhysics.updateHeightFieldBody(bodyId, terrainCollisionHeights(terrain));
 }
 

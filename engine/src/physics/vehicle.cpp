@@ -249,9 +249,10 @@ bool Vehicle::spawn(const glm::dvec3& position, float yawRadians, Entity entity)
     // default body filter.
     // Reference counted: m_impl->collisionTester (a Ref) owns it.
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
-    m_impl->collisionTester =
+    auto* tester =
         new JPH::VehicleCollisionTesterRay(static_cast<JPH::ObjectLayer>(ObjectLayer::Projectile),
                                            JPH::Vec3::sAxisY(), glm::radians(80.0f));
+    m_impl->collisionTester = tester;
     m_impl->constraint->SetVehicleCollisionTester(m_impl->collisionTester.GetPtr());
     m_impl->controller =
         static_cast<JPH::WheeledVehicleController*>(m_impl->constraint->GetController());

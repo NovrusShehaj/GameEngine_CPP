@@ -271,7 +271,7 @@ std::vector<NavMeshTileData> NavMeshBuilder::bakeRegion(const assets::CookedNavS
 
 NavMeshCellStreamer::NavMeshCellStreamer(NavMesh& navMesh, NavMeshConfig config,
                                          assets::CookedNavSource source)
-    : m_navMesh(navMesh), m_config(std::move(config)), m_source(std::move(source))
+    : m_navMesh(navMesh), m_config(config), m_source(std::move(source))
 {
 }
 
@@ -296,7 +296,7 @@ void NavMeshCellStreamer::onCellUnloading(const world::WorldCell& cell)
 // ---------------------------------------------------------------------------
 // Runtime navmesh
 // ---------------------------------------------------------------------------
-NavMesh::NavMesh(NavMeshConfig config) : m_config(std::move(config))
+NavMesh::NavMesh(NavMeshConfig config) : m_config(config)
 {
     auto* nav = dtAllocNavMesh();
     if (nav == nullptr) {
@@ -454,7 +454,8 @@ bool NavMesh::findPath(const glm::dvec3& start, const glm::dvec3& end,
     }
     outPath.reserve(static_cast<std::size_t>(straightCount));
     for (int i = 0; i < straightCount; ++i) {
-        outPath.emplace_back(straight[i * 3], straight[i * 3 + 1], straight[i * 3 + 2]);
+        const std::size_t at = static_cast<std::size_t>(i) * 3;
+        outPath.emplace_back(straight[at], straight[at + 1], straight[at + 2]);
     }
     return !outPath.empty();
 }
