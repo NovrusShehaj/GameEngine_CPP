@@ -71,6 +71,7 @@ TEST_CASE("M2-05 paged pools: sparse entity ranges, removal and slot reuse")
 {
     ECSManager ecs;
     std::vector<Entity> all;
+    all.reserve(20000);
     for (int i = 0; i < 20000; ++i) {
         all.push_back(ecs.createEntity());
     }

@@ -33,6 +33,7 @@ TEST_CASE("logger counters and level updates are safe from concurrent workers")
 {
     Logger::resetCounters();
     std::vector<std::thread> threads;
+    threads.reserve(4);
     for (int worker = 0; worker < 4; ++worker) {
         threads.emplace_back([] {
             for (int i = 0; i < 100; ++i) {

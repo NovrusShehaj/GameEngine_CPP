@@ -20,7 +20,7 @@ namespace
 {
 
 // The same size as the handler's own stack for the installing thread.
-constexpr std::size_t kThreadSignalStackBytes = 128 * 1024;
+constexpr std::size_t kThreadSignalStackBytes = std::size_t{128} * 1024;
 
 // A signal stack for one thread other than the one that installed the
 // handler (see prepareThreadForCrashReports). Freed when the thread exits.
@@ -49,8 +49,9 @@ public:
             (sigaltstack(nullptr, &current) == 0 && (current.ss_flags & SS_DISABLE) == 0)) {
             return; // this thread already has one (ours, or a sanitizer's)
         }
-        void* memory =
-            std::malloc(kThreadSignalStackBytes); // NOLINT(cppcoreguidelines-owning-memory)
+        // sigaltstack takes raw memory; the destructor frees it.
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+        void* memory = std::malloc(kThreadSignalStackBytes);
         if (memory == nullptr) {
             return;
         }

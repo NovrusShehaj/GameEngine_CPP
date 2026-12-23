@@ -56,6 +56,7 @@ TEST_CASE("M2-03 TagAllocator charges container storage to its tag, from several
     const std::uint64_t before = memory::stats(MemoryTag::World).liveBytes;
     {
         std::vector<std::thread> threads;
+        threads.reserve(4);
         for (int t = 0; t < 4; ++t) {
             threads.emplace_back([] {
                 for (int round = 0; round < 200; ++round) {
@@ -102,6 +103,10 @@ TEST_CASE("M2-03 LinearAllocator aligns, refuses overflow, and resets")
 namespace
 {
 struct Tracked {
+    Tracked(const Tracked&) = delete;
+    Tracked& operator=(const Tracked&) = delete;
+    Tracked(Tracked&&) = delete;
+    Tracked& operator=(Tracked&&) = delete;
     explicit Tracked(int v) : value(v)
     {
         ++live;
@@ -129,6 +134,7 @@ TEST_CASE("M2-03 PoolAllocator reuses slots, keeps addresses stable, and survive
     {
         PoolAllocator<Tracked> pool(4);
         std::vector<Tracked*> objects;
+        objects.reserve(10);
         for (int i = 0; i < 10; ++i) {
             objects.push_back(pool.create(i));
         }
@@ -177,11 +183,13 @@ TEST_CASE("M2-03 throwing constructors restore the pool free list")
         }
     };
     PoolAllocator<OverwritesSlot> pool(2);
+    bool threw = false;
     try {
         (void)pool.create(true);
-        CHECK(false);
     } catch (const std::runtime_error&) {
+        threw = true; // the constructor throws; the pool must survive it
     }
+    CHECK(threw);
     auto* first = pool.create(false);
     auto* second = pool.create(false);
     CHECK(first != second);

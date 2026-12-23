@@ -220,7 +220,7 @@ const char* signalName(int sig)
 constexpr int kSignals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
 struct sigaction g_previous[sizeof kSignals / sizeof kSignals[0]] = {};
 std::atomic_flag g_handling = ATOMIC_FLAG_INIT;
-constexpr std::size_t kSignalStackBytes = 128 * 1024;
+constexpr std::size_t kSignalStackBytes = std::size_t{128} * 1024;
 alignas(16) unsigned char g_altStack[kSignalStackBytes];
 stack_t g_previousStack = {};
 
