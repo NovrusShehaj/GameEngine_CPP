@@ -47,6 +47,9 @@ include(cmake/Dependencies.cmake)
 # ---------------------------------------------------------------------------
 # Subdirectories
 # ---------------------------------------------------------------------------
+# Before the subdirectories: engine/CMakeLists.txt exports its headers as
+# $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>, which is empty until this
+# runs, so the installed package exported no include directory at all.
 include(GNUInstallDirs)
 if(UNIX AND NOT APPLE)
     set(CMAKE_INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")

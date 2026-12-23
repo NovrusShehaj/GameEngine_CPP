@@ -323,6 +323,7 @@ jobs:
             -DGAMEENGINE_BUILD_TOOLS=ON \
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-fuzz --parallel
 
       # M4-07: every cooked-format loader is fuzzed, not only the two M1 readers.
       # The campaign runner runs each fuzzer for a fixed wall time, fails on a
