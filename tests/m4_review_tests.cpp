@@ -67,6 +67,8 @@ struct ScratchDir {
     }
     ScratchDir(const ScratchDir&) = delete;
     ScratchDir& operator=(const ScratchDir&) = delete;
+    ScratchDir(ScratchDir&&) = delete;
+    ScratchDir& operator=(ScratchDir&&) = delete;
 };
 
 void writeText(const std::filesystem::path& path, const std::string& text)
