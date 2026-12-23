@@ -162,6 +162,11 @@ void ECSManager::updateSystems(float deltaTime)
     // stay queued and are applied by the next flushDeferred() or pass.
     struct UpdatePassGuard {
         bool& flag;
+        explicit UpdatePassGuard(bool& target) : flag(target) {}
+        UpdatePassGuard(const UpdatePassGuard&) = delete;
+        UpdatePassGuard& operator=(const UpdatePassGuard&) = delete;
+        UpdatePassGuard(UpdatePassGuard&&) = delete;
+        UpdatePassGuard& operator=(UpdatePassGuard&&) = delete;
         ~UpdatePassGuard()
         {
             flag = false;
