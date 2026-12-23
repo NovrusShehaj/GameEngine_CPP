@@ -303,6 +303,13 @@ if(TARGET rmlui_core)
     # generator expression, which does not resolve when read back through
     # $<TARGET_PROPERTY:...>.
     target_include_directories(engine SYSTEM PRIVATE "${GE_RMLUI_SOURCE_DIR}/Include")
+    # And RmlUi's own compile definitions, as the tests that include its
+    # headers already take them. RMLUI_STATIC_LIB is one: without it RmlUi's
+    # headers declare every API __declspec(dllimport) on Windows, and the
+    # engine's calls into the folded-in objects do not link (LNK2001
+    # __imp_Rml::...). Others change RmlUi's ABI, so they must match too.
+    target_compile_definitions(engine PRIVATE
+        $<TARGET_PROPERTY:rmlui_core,INTERFACE_COMPILE_DEFINITIONS>)
     # RmlUi's FreeType font engine is compiled into rmlui_core, so the engine
     # needs the FreeType library at link time. For a static library, PRIVATE
     # still exports it as $<LINK_ONLY:Freetype::Freetype>; GameEngineConfig
