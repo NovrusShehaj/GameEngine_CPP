@@ -766,6 +766,49 @@ TEST_CASE(
 #endif
 }
 
+TEST_CASE("M4-02: a shader #include may not leave the source root, but a name may start with '..'")
+{
+    TempDirScope tmp("gecook_include_root");
+    const auto srcDir = tmp.dir / "src_assets";
+
+    // A root-level include whose name starts with two dots (the scanner skips
+    // dot-files, so it is not an asset itself) is still inside the root.
+    writeTextFile(srcDir / "..dots.glsl", "vec3 tint(vec3 c) { return c; }\n");
+    writeTextFile(srcDir / "shaders/inside.frag",
+                  "#version 460 core\n"
+                  "#include \"..dots.glsl\"\n"
+                  "layout(location = 0) out vec4 FragColor;\n"
+                  "void main() { FragColor = vec4(tint(vec3(1.0)), 1.0); }\n");
+    {
+        cook::CookOptions opts{};
+        opts.sourceRoot = srcDir;
+        opts.outputCacheRoot = tmp.dir / "cache_inside";
+        const cook::CookSummary sum = cook::AssetCooker::execute(opts);
+        CHECK(sum.success);
+        CHECK(sum.errors.empty());
+    }
+
+    // An include that climbs out of the source root is rejected.
+    writeTextFile(tmp.dir / "outside.glsl", "vec3 leaked() { return vec3(1.0); }\n");
+    writeTextFile(srcDir / "shaders/escape.frag",
+                  "#version 460 core\n"
+                  "#include \"../../outside.glsl\"\n"
+                  "layout(location = 0) out vec4 FragColor;\n"
+                  "void main() { FragColor = vec4(leaked(), 1.0); }\n");
+    {
+        cook::CookOptions opts{};
+        opts.sourceRoot = srcDir;
+        opts.outputCacheRoot = tmp.dir / "cache_escape";
+        const cook::CookSummary sum = cook::AssetCooker::execute(opts);
+        CHECK(!sum.success);
+        bool reported = false;
+        for (const std::string& error : sum.errors) {
+            reported = reported || error.find("escapes source root") != std::string::npos;
+        }
+        CHECK(reported);
+    }
+}
+
 TEST_CASE("M4-02: glTF 2.0 scene offline cooking and KTX2 / HDR texture cooking")
 {
     TempDirScope tmp("gecook_gltf_ktx2");
