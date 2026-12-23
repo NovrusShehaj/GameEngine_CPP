@@ -17,6 +17,11 @@ env:
   # Tests that need a display use this; llvmpipe gives deterministic software GL.
   LIBGL_ALWAYS_SOFTWARE: "1"
   GALLIUM_DRIVER: llvmpipe
+  # llvmpipe reports GL 4.5. The engine asks for a 4.6 core context, and its
+  # GL tests pass on llvmpipe with the version overridden (as shipping.yml
+  # does); without it they skip or, for the windowed programs, fail.
+  MESA_GL_VERSION_OVERRIDE: "4.6"
+  MESA_GLSL_VERSION_OVERRIDE: "460"
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -247,21 +252,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libfreetype-dev clang libglm-dev
+            cmake ninja-build libfreetype-dev clang libglfw3-dev libglm-dev libgl1-mesa-dev
 
+      # The fuzz preset, which the campaign runner expects: a windowed build
+      # (GPU hydration runs on the mock device, and the shader preprocessor
+      # is in the renderer, which a headless build leaves out).
       - name: Build fuzzers
         env:
           CC: clang
           CXX: clang++
         run: |
-          cmake -S . -B build-fuzz -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DGAMEENGINE_BUILD_FUZZERS=ON \
-            -DGAMEENGINE_HEADLESS=ON \
-            -DGAMEENGINE_BUILD_TOOLS=ON \
-            -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_CXX_COMPILER=clang++
-          cmake --build build-fuzz --parallel
+          cmake --preset fuzz
+          cmake --build --preset fuzz --parallel
 
       # M4-07: every cooked-format loader is fuzzed, not only the two M1 readers.
       # The campaign runner runs each fuzzer for a fixed wall time, fails on a
@@ -271,7 +273,7 @@ jobs:
       - name: Run fuzz campaign
         run: |
           python3 scripts/run_fuzz_campaign.py \
-            --build build-fuzz \
+            --build build/fuzz \
             --seconds ${{ github.event_name == 'schedule' && 600 || 60 }} --jobs 4 \
             --json fuzz-results.json
 

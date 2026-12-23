@@ -332,6 +332,7 @@ set_target_properties(engine PROPERTIES
     CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF
     POSITION_INDEPENDENT_CODE ON)
+target_compile_features(engine PUBLIC cxx_std_20)
 
 gameengine_set_warnings(engine)
 
