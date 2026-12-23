@@ -1,5 +1,6 @@
 #include "assets/asset_guid.h"
 #include "core/atomic_file.h"
+#include "core/environment.h"
 #include "core/input_mapping.h"
 #include "core/json.h"
 #include "core/version.h"
@@ -12,9 +13,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -46,6 +49,31 @@ std::string read(const std::filesystem::path& path)
     return out.str();
 }
 } // namespace
+
+TEST_CASE("M8 environmentVariable reports unset, empty and set variables")
+{
+    const char* name = "GE_M8_ENVIRONMENT_TEST";
+#if defined(_WIN32)
+    const auto set = [&](const char* value) { CHECK(_putenv_s(name, value) == 0); };
+    // _putenv_s with an empty value removes the variable on Windows, so the
+    // empty case is POSIX-only.
+    set("");
+    CHECK(!ge::environmentVariable(name).has_value());
+#else
+    const auto set = [&](const char* value) { CHECK(setenv(name, value, 1) == 0); };
+    CHECK(unsetenv(name) == 0);
+    CHECK(!ge::environmentVariable(name).has_value());
+    set("");
+    CHECK(ge::environmentVariable(name) == std::optional<std::string>(""));
+#endif
+    set("a value");
+    CHECK(ge::environmentVariable(name) == std::optional<std::string>("a value"));
+#if defined(_WIN32)
+    set("");
+#else
+    CHECK(unsetenv(name) == 0);
+#endif
+}
 
 TEST_CASE("M8-02 telemetry requires consent and revocation erases samples")
 {

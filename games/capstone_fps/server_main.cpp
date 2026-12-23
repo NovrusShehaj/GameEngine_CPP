@@ -8,6 +8,7 @@
 // SIGINT/SIGTERM or the "shutdown" command.
 #include "common/content.h"
 #include "common/crash_reporting.h"
+#include "core/environment.h"
 #include "net/session.h"
 #include "server_mods.h"
 
@@ -236,11 +237,11 @@ int main(int argc, char** argv)
             throw std::invalid_argument("option out of range");
         }
         config.accounts = ge::net::AccountDirectory::parse(readFile(accountsPath));
-        if (const char* seed = std::getenv("GE_SERVER_KEY")) {
-            config.identity = ge::net::ServerIdentity::fromSeed(ge::net::secretFromHex(seed));
+        if (const auto seed = ge::environmentVariable("GE_SERVER_KEY")) {
+            config.identity = ge::net::ServerIdentity::fromSeed(ge::net::secretFromHex(*seed));
         }
-        if (const char* rcon = std::getenv("GE_RCON_KEY")) {
-            config.rconKey = ge::net::secretFromHex(rcon);
+        if (const auto rcon = ge::environmentVariable("GE_RCON_KEY")) {
+            config.rconKey = ge::net::secretFromHex(*rcon);
         }
         config.match = ge::gameplay::MatchConfig::standard(tickRate);
         config.match.roundsToWin = rounds;

@@ -4,6 +4,7 @@
 
 #include "common/crash_reporting.h"
 
+#include "core/environment.h"
 #include "core/log.h"
 
 #include <cstdio>
@@ -213,8 +214,8 @@ int main(int argc, char** argv)
                 o.credentials.key = *key;
             } else if (!keyHex.empty()) {
                 o.credentials.key = ge::net::secretFromHex(keyHex);
-            } else if (const char* env = std::getenv("GE_ACCOUNT_KEY")) {
-                o.credentials.key = ge::net::secretFromHex(env);
+            } else if (const auto env = ge::environmentVariable("GE_ACCOUNT_KEY")) {
+                o.credentials.key = ge::net::secretFromHex(*env);
             }
             if (o.credentials.account == 0 || ge::net::isZero(o.credentials.key)) {
                 throw std::invalid_argument("--account and a key are required to connect");

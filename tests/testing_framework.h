@@ -58,10 +58,21 @@ struct Registrar {
 // iteration; CI never sets it, so every case always runs there).
 inline int runAll()
 {
-    const char* filter = std::getenv("GE_TEST_FILTER");
-    if (filter != nullptr && *filter == '\0') {
-        filter = nullptr;
+    // _dupenv_s on MSVC, which deprecates getenv (C4996, an error under /WX).
+    std::string filterValue;
+#if defined(_MSC_VER)
+    char* rawFilter = nullptr;
+    std::size_t rawLength = 0;
+    if (_dupenv_s(&rawFilter, &rawLength, "GE_TEST_FILTER") == 0 && rawFilter != nullptr) {
+        filterValue = rawFilter;
+        std::free(rawFilter);
     }
+#else
+    if (const char* rawFilter = std::getenv("GE_TEST_FILTER"); rawFilter != nullptr) {
+        filterValue = rawFilter;
+    }
+#endif
+    const char* filter = filterValue.empty() ? nullptr : filterValue.c_str();
     std::printf("[testing] running %zu test cases%s%s\n", records().size(),
                 filter != nullptr ? " filtered by " : "", filter != nullptr ? filter : "");
     int failingCases = 0;
