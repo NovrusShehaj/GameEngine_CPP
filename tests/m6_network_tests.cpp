@@ -41,6 +41,18 @@ using gameplay::MatchPhase;
 
 namespace
 {
+#if defined(__linux__)
+// Files this process has open, for checking that an object released one.
+std::size_t openFileCount()
+{
+    std::size_t count = 0;
+    for ([[maybe_unused]] const auto& entry :
+         std::filesystem::directory_iterator("/proc/self/fd")) {
+        ++count;
+    }
+    return count;
+}
+#endif
 
 // --- Content -------------------------------------------------------------------
 
@@ -1076,6 +1088,9 @@ TEST_CASE("M6-07: a recorded bot match replays bit-for-bit and seeks both ways")
     std::uint32_t midTick = 0;
     {
         CompetitiveMatch match(switchyard(), quick());
+#if defined(__linux__)
+        const std::size_t filesBeforeWriter = openFileCount();
+#endif
         DemoWriter writer(path, match, "maps/switchyard.level");
         match.fillBots();
         for (const auto& [id, p] : match.state().players) {
@@ -1094,6 +1109,12 @@ TEST_CASE("M6-07: a recorded bot match replays bit-for-bit and seeks both ways")
         }
         REQUIRE(match.phase() == MatchPhase::Finished);
         writer.finish();
+#if defined(__linux__)
+        // A finished recording releases its file while the writer lives on, as
+        // a server's does until its next match: Windows cannot delete or
+        // replace a file that another handle still has open.
+        CHECK(openFileCount() == filesBeforeWriter);
+#endif
         finalHash = match.stateHash();
     }
     const PlaybackResult r = playDemo(path, loader());
@@ -1101,14 +1122,18 @@ TEST_CASE("M6-07: a recorded bot match replays bit-for-bit and seeks both ways")
     CHECK(r.finalHash == finalHash);
     CHECK(r.frames > std::uint64_t{64} * 20);
 
-    DemoPlayer player(path, loader());
-    player.seek(midTick + 640);
-    player.seek(midTick); // backwards through a checkpoint
-    CHECK(player.tick() == midTick);
-    CHECK(player.match().stateHash() == midHash);
-    player.seek(0xFFFFFFFFu);
-    CHECK(player.atEnd());
-    CHECK(player.match().stateHash() == finalHash);
+    {
+        // Scoped: the player reads the file as it seeks, and it must be closed
+        // before the file is rewritten and removed below (Windows).
+        DemoPlayer player(path, loader());
+        player.seek(midTick + 640);
+        player.seek(midTick); // backwards through a checkpoint
+        CHECK(player.tick() == midTick);
+        CHECK(player.match().stateHash() == midHash);
+        player.seek(0xFFFFFFFFu);
+        CHECK(player.atEnd());
+        CHECK(player.match().stateHash() == finalHash);
+    }
 
     // Any single corrupted byte in the body fails playback.
     std::string bytes;
