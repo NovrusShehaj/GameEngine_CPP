@@ -1,0 +1,82 @@
+[testing] running 22 test cases filtered by logger counters
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+[ERROR] concurrent error
+[WARN] concurrent warning
+==================
+WARNING: ThreadSanitizer: data race (pid=52)
+  Write of size 1 at 0x559004544bb8 by thread T2:
+    #0 ge::Logger::setLevel(ge::LogLevel) /home/nov/Github/GameEngine_CPP/engine/src/core/log.cpp:50:13 (core_tests+0x3144be) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #1 test_case_32()::$_0::operator()() const /home/nov/Github/GameEngine_CPP/tests/log_tests.cpp:39:17 (core_tests+0x303dc6) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #2 void std::__invoke_impl<void, test_case_32()::$_0>(std::__invoke_other, test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/invoke.h:63:14 (core_tests+0x303d45) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #3 std::__invoke_result<test_case_32()::$_0>::type std::__invoke<test_case_32()::$_0>(test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/invoke.h:98:14 (core_tests+0x303cb5) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #4 void std::thread::_Invoker<std::tuple<test_case_32()::$_0>>::_M_invoke<0ul>(std::_Index_tuple<0ul>) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/std_thread.h:303:13 (core_tests+0x303c6d) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #5 std::thread::_Invoker<std::tuple<test_case_32()::$_0>>::operator()() /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/std_thread.h:310:11 (core_tests+0x303c15) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #6 std::thread::_State_impl<std::thread::_Invoker<std::tuple<test_case_32()::$_0>>>::_M_run() /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/std_thread.h:255:13 (core_tests+0x303b19) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #7 <null> <null> (libstdc++.so.6+0xea858) (BuildId: 5b8d3de442de987b24d0e3679533068f2ae62497)
+
+  Previous write of size 1 at 0x559004544bb8 by thread T1:
+    #0 ge::Logger::setLevel(ge::LogLevel) /home/nov/Github/GameEngine_CPP/engine/src/core/log.cpp:50:13 (core_tests+0x3144be) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #1 test_case_32()::$_0::operator()() const /home/nov/Github/GameEngine_CPP/tests/log_tests.cpp:39:17 (core_tests+0x303dc6) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #2 void std::__invoke_impl<void, test_case_32()::$_0>(std::__invoke_other, test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/invoke.h:63:14 (core_tests+0x303d45) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #3 std::__invoke_result<test_case_32()::$_0>::type std::__invoke<test_case_32()::$_0>(test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/invoke.h:98:14 (core_tests+0x303cb5) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #4 void std::thread::_Invoker<std::tuple<test_case_32()::$_0>>::_M_invoke<0ul>(std::_Index_tuple<0ul>) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/std_thread.h:303:13 (core_tests+0x303c6d) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #5 std::thread::_Invoker<std::tuple<test_case_32()::$_0>>::operator()() /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/std_thread.h:310:11 (core_tests+0x303c15) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #6 std::thread::_State_impl<std::thread::_Invoker<std::tuple<test_case_32()::$_0>>>::_M_run() /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/std_thread.h:255:13 (core_tests+0x303b19) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #7 <null> <null> (libstdc++.so.6+0xea858) (BuildId: 5b8d3de442de987b24d0e3679533068f2ae62497)
+
+  Location is global 'ge::(anonymous namespace)::s_level' of size 1 at 0x559004544bb8 (core_tests+0x442bb8)
+
+  Thread T2 (tid=55, running) created by main thread at:
+    #0 pthread_create <null> (core_tests+0x73dfe) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #1 std::thread::_M_start_thread(std::unique_ptr<std::thread::_State, std::default_delete<std::thread::_State>>, void (*)()) <null> (libstdc++.so.6+0xea961) (BuildId: 5b8d3de442de987b24d0e3679533068f2ae62497)
+    #2 T* std::construct_at<std::thread, test_case_32()::$_0>(T*, T0&&...) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/stl_construct.h:110:22 (core_tests+0x303801) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #3 void std::allocator_traits<std::allocator<std::thread>>::construct<std::thread, test_case_32()::$_0>(std::allocator<std::thread>&, std::thread*, test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/alloc_traits.h:716:4 (core_tests+0x303598) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #4 void std::vector<std::thread, std::allocator<std::thread>>::_M_realloc_append<test_case_32()::$_0>(test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/vector.tcc:594:2 (core_tests+0x303598)
+    #5 std::thread& std::vector<std::thread, std::allocator<std::thread>>::emplace_back<test_case_32()::$_0>(test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/vector.tcc:127:4 (core_tests+0x3033d7) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #6 test_case_32() /home/nov/Github/GameEngine_CPP/tests/log_tests.cpp:37:17 (core_tests+0x30304a) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #7 testfw::runAll() /home/nov/Github/GameEngine_CPP/tests/testing_framework.h:74:13 (core_tests+0xfb69e) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #8 main /home/nov/Github/GameEngine_CPP/tests/test_main.cpp:7:12 (core_tests+0xfb42c) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+
+  Thread T1 (tid=54, running) created by main thread at:
+    #0 pthread_create <null> (core_tests+0x73dfe) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #1 std::thread::_M_start_thread(std::unique_ptr<std::thread::_State, std::default_delete<std::thread::_State>>, void (*)()) <null> (libstdc++.so.6+0xea961) (BuildId: 5b8d3de442de987b24d0e3679533068f2ae62497)
+    #2 T* std::construct_at<std::thread, test_case_32()::$_0>(T*, T0&&...) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/stl_construct.h:110:22 (core_tests+0x303801) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #3 void std::allocator_traits<std::allocator<std::thread>>::construct<std::thread, test_case_32()::$_0>(std::allocator<std::thread>&, std::thread*, test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/alloc_traits.h:716:4 (core_tests+0x303598) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #4 void std::vector<std::thread, std::allocator<std::thread>>::_M_realloc_append<test_case_32()::$_0>(test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/vector.tcc:594:2 (core_tests+0x303598)
+    #5 std::thread& std::vector<std::thread, std::allocator<std::thread>>::emplace_back<test_case_32()::$_0>(test_case_32()::$_0&&) /usr/bin/../lib64/gcc/x86_64-pc-linux-gnu/16/../../../../include/c++/16/bits/vector.tcc:127:4 (core_tests+0x3033d7) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #6 test_case_32() /home/nov/Github/GameEngine_CPP/tests/log_tests.cpp:37:17 (core_tests+0x30304a) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #7 testfw::runAll() /home/nov/Github/GameEngine_CPP/tests/testing_framework.h:74:13 (core_tests+0xfb69e) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+    #8 main /home/nov/Github/GameEngine_CPP/tests/test_main.cpp:7:12 (core_tests+0xfb42c) (BuildId: 162faba4a1f9c4da764ffada035bdd264d3b19f6)
+
+SUMMARY: ThreadSanitizer: data race /home/nov/Github/GameEngine_CPP/engine/src/core/log.cpp:50:13 in ge::Logger::setLevel(ge::LogLevel)
+==================

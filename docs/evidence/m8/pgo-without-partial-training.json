@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "repeat": 7,
+  "baseline_build": "/home/nov/Github/GameEngine_CPP/build/shipping",
+  "pgo_build": "/home/nov/Github/GameEngine_CPP/build/pgo/use",
+  "workloads": {
+    "match64.0.gedemo": {
+      "baseline_cpu_seconds": 0.274,
+      "pgo_cpu_seconds": 0.2691,
+      "speedup": 1.018,
+      "replay_identical": true
+    },
+    "m7_capture_600s": {
+      "baseline_cpu_seconds": 2.9804,
+      "pgo_cpu_seconds": 5.6602,
+      "speedup": 0.527
+    }
+  },
+  "ok": true
+}

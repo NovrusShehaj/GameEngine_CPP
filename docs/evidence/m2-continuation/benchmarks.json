@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "quick": false,
+  "repeat": 7,
+  "gates": {"ecs_iterate_1m_x3_under_5ms": true, "ecs_churn_100k_zero_allocations": true},
+  "benchmarks": {
+    "ecs_iterate_1m_x3": {"ms": 3.812589000, "allocations": 0},
+    "ecs_iterate_1m_sparse_match": {"ms": 1.784250000, "allocations": 0},
+    "ecs_scheduler_2_parallel_systems": {"ms": 2.405439000, "allocations": 3},
+    "ecs_create_destroy_100k": {"ms": 6.738663000, "allocations": 0},
+    "ecs_command_buffer_100k": {"ms": 6.328864000, "allocations": 100105},
+    "jobs_parallel_for_4m": {"ms": 1.140268000, "allocations": 4},
+    "jobs_enqueue_10k_tasks": {"ms": 4.076895000, "allocations": 627}
+  }
+}

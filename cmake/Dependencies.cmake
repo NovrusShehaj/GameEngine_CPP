@@ -352,3 +352,11 @@ CPMAddPackage(NAME recastnavigation GITHUB_REPOSITORY recastnavigation/recastnav
 if(recastnavigation_SOURCE_DIR)
     set(GE_RECAST_SOURCE_DIR "${recastnavigation_SOURCE_DIR}" CACHE INTERNAL "Recast/Detour source root")
 endif()
+
+# M8-07: Lua 5.4.7 (MIT) for sandboxed server mods. Compiled as C++ into a
+# private OBJECT library, so a script error unwinds C++ frames with exceptions
+# rather than longjmp, and no Lua header reaches a public engine header.
+CPMAddPackage(NAME lua GITHUB_REPOSITORY lua/lua GIT_TAG v5.4.7 GIT_SHALLOW TRUE DOWNLOAD_ONLY YES)
+if(lua_SOURCE_DIR)
+    set(GE_LUA_SOURCE_DIR "${lua_SOURCE_DIR}" CACHE INTERNAL "Lua source root")
+endif()

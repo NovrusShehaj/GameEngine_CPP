@@ -1,7 +1,8 @@
 # Architecture
 
-Current engine structure and invariants through **M3 (Renderer v1)**, **M4 (asset pipeline and editor: M4-01..M4-07)**, and the **M6** networking and match layers (status: plan section 8.7). Milestone
-plans and status live in
+Current engine structure and invariants: the renderer (M3), asset pipeline and
+editor (M4), gameplay runtime (M5), networking (M6), open world (M7) and
+shipping layers (M8). Milestone plans and per-milestone status live in
 [`docs/plan/engine-production-plan.md`](plan/engine-production-plan.md), and
 architecture decision records live in [`docs/adr/`](adr/).
 
@@ -101,3 +102,75 @@ games/capstone_fps geserver, geclients, gedemo (headless and windowed) and gefps
 ```
 
 Two rules keep prediction exact. The server and the client advance a pawn with the same function (`gameplay::stepPawn`: M5 Jolt `CharacterController` restore → update → capture, integer aim angles, an integer spread RNG, Jolt built `CROSS_PLATFORM_DETERMINISTIC`). And every server change to a pawn outside the command stream (spawn, death, purchase, freeze, a skipped command) bumps a per-player epoch, so a client can tell a legitimate override from a desynchronization and counts only the latter as a prediction error.
+
+## Gameplay runtime (`M5`)
+
+```
+physics/     PhysicsWorld over Jolt (CROSS_PLATFORM_DETERMINISTIC): layers, queries, fixed-step
+             history, contact events; CharacterController (Jolt CharacterVirtual)
+animation/   Skeleton/Clip over ozz; AnimationPlayer: blends, state machines, additive layers,
+             root motion, IK, events. Offline builders live in tools/importers (D-12)
+audio/       AudioBackend (null and recording backends; no device backend yet), mixer buses,
+             priority voice stealing, attenuation, cones, occlusion through physics rays
+ui/          GameUI over RmlUi (it does not draw yet: plan 8.6), localization tables,
+             shipping settings (quality presets, accessibility, persisted client settings)
+gameplay/    GameMode, weapons, damage, pickups, triggers, AI; versioned save system over the
+             reflection registry; hot-reloaded game modules behind a C ABI (D-11)
+core/        InputMapping: actions and axes, contexts, curves, rebinding, text serialization
+```
+
+Every middleware library is folded into `libengine.a` as object files and stays
+behind an engine header (D-07); none reaches the installed export set.
+
+## Open world (`M7`)
+
+```
+world/       WorldPartition (streamed grid cells), origin rebasing (D-13), terrain heightfield
+             with quadtree LOD and sculpt/paint tools, HLOD and impostors, foliage instancing,
+             environment (atmosphere, time of day, clouds, weather), population (pedestrians,
+             lane-graph traffic, simulation LOD), world map, streaming telemetry
+render/      GPU-driven submission (multi-draw indirect, Hi-Z culling), texture and mesh
+             streaming under a VRAM budget, terrain and sky passes
+physics/     vehicles on Jolt's WheeledVehicleController; audio/vehicle_audio for engine and tyres
+ai/          Recast bake + Detour tiled navmesh streamed per cell; behaviour trees
+gameplay/    missions and checkpoints; full-world save (scene, cells, population, environment,
+             missions, vehicles) in one versioned document
+tools/m7_capture  headless fly- and drive-through captures with streaming and memory gates
+```
+
+There is no playable Capstone B client yet; M7 is exercised through
+`m7_capture` and its tests (plan 8.8).
+
+## Shipping (`M8`)
+
+```
+core/version.h            generated SDK version; sdkVersion()/sdkCompatible() catch a
+                          header/library mismatch (docs/SDK_POLICY.md)
+core/atomic_file          exclusive same-directory temporaries + atomic replace (saves, settings)
+diagnostics/crash_handler in-process crash capture: async-signal-safe report with the stack and
+                          every module's build ID, then the original signal (minidump on Windows)
+diagnostics/performance   opt-in aggregate frame timings, written locally only
+ui/shipping_settings      quality presets, accessibility, the persisted ClientSettings, the
+                          shared team palette, Capstone localization
+scripting/lua_sandbox     Lua 5.4 (compiled as C++, private) for untrusted mods: no I/O/OS/
+                          debug/coroutines, instruction + wall-clock + memory budgets
+net/transport             ConnectLimits: per-address and global CONNECT rate limits in ENet's
+                          intercept hook, peers per address capped
+scripts/                  symbol_store, symbol_server (debuginfod), crash_report (symbolicate,
+                          submit, core), crash_intake, pgo_build, api_surface,
+                          audit_dependencies, check_package
+cmake/                    Shipping.cmake (LTO, PGO, build IDs, static C++ runtime),
+                          Packaging.cmake (bundled runtime libraries, notices, CPack),
+                          Documentation.cmake (Doxygen API reference)
+```
+
+The crash pipeline crosses process boundaries on purpose. The game writes a
+report and dies with its original signal. A separate tool submits the report,
+and only when someone runs it. The intake service symbolicates by build ID
+against the symbol server. Nothing in the engine opens a network connection
+for diagnostics. Presentation settings (quality, accessibility, language) never
+reach simulation or networking code. Server mods observe the match through
+`DedicatedServer`'s event listener and can only log and announce, so demos and
+prediction stay exact. See [SHIPPING.md](SHIPPING.md),
+[SECURITY_REVIEW.md](SECURITY_REVIEW.md) and [MODDING.md](MODDING.md). The
+Doxygen API reference is opt-in (`GAMEENGINE_BUILD_API_DOCS=ON`).

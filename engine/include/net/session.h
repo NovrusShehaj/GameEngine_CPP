@@ -151,6 +151,17 @@ public:
     }
     std::vector<SentRecord> lastSent() const;
 
+    // M8-07: every public match event, as the RPC text clients receive
+    // ("kill A B WEAPON HS", "round W REASON N", "plant P", "defuse P",
+    // "detonate", "match W"), for server-side mods. Called inside tick().
+    void setEventListener(std::function<void(std::string_view)> listener)
+    {
+        m_eventListener = std::move(listener);
+    }
+    // Shows `text` to every player and spectator ("notice TEXT"). Reduced to
+    // printable ASCII and 160 characters, so a mod cannot break the protocol.
+    void announce(std::string_view text);
+
 private:
     struct Connection;
     struct Detached {
@@ -174,6 +185,7 @@ private:
     void balanceBots();
 
     std::unique_ptr<INetTransport> m_transport;
+    std::function<void(std::string_view)> m_eventListener;
     ServerConfig m_config;
     std::shared_ptr<const gameplay::MapData> m_map;
     std::unique_ptr<gameplay::CompetitiveMatch> m_match;

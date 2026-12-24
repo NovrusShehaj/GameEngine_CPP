@@ -648,6 +648,179 @@ std::string InputMapping::serialize() const
     return out.str();
 }
 
+namespace
+{
+bool keyboardOrMouse(const InputSource& s) noexcept
+{
+    return s.kind == InputSource::Kind::Key || s.kind == InputSource::Kind::MouseButton;
+}
+void replaceKeyboardMouse(std::vector<InputSource>& sources, const InputSource& source)
+{
+    std::erase_if(sources, keyboardOrMouse);
+    sources.insert(sources.begin(), source);
+}
+} // namespace
+
+std::string InputMapping::displayName(const InputSource& source)
+{
+    if (source.kind == InputSource::Kind::MouseButton) {
+        switch (source.code) {
+        case 0:
+            return "Mouse left";
+        case 1:
+            return "Mouse right";
+        case 2:
+            return "Mouse middle";
+        default:
+            return "Mouse " + std::to_string(source.code + 1);
+        }
+    }
+    if (source.kind != InputSource::Kind::Key) {
+        return sourceName(source);
+    }
+    const unsigned c = source.code; // GLFW key codes
+    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+        return std::string(1, static_cast<char>(c));
+    }
+    if (c >= 290 && c <= 314) {
+        return "F" + std::to_string(c - 289);
+    }
+    if (c >= 320 && c <= 329) {
+        return "Keypad " + std::to_string(c - 320);
+    }
+    switch (c) {
+    case 32:
+        return "Space";
+    case 39:
+        return "'";
+    case 44:
+        return ",";
+    case 45:
+        return "-";
+    case 46:
+        return ".";
+    case 47:
+        return "/";
+    case 59:
+        return ";";
+    case 61:
+        return "=";
+    case 91:
+        return "[";
+    case 92:
+        return "\\";
+    case 93:
+        return "]";
+    case 96:
+        return "`";
+    case 256:
+        return "Escape";
+    case 257:
+        return "Enter";
+    case 258:
+        return "Tab";
+    case 259:
+        return "Backspace";
+    case 260:
+        return "Insert";
+    case 261:
+        return "Delete";
+    case 262:
+        return "Right";
+    case 263:
+        return "Left";
+    case 264:
+        return "Down";
+    case 265:
+        return "Up";
+    case 266:
+        return "Page Up";
+    case 267:
+        return "Page Down";
+    case 268:
+        return "Home";
+    case 269:
+        return "End";
+    case 280:
+        return "Caps Lock";
+    case 340:
+        return "Left Shift";
+    case 341:
+        return "Left Ctrl";
+    case 342:
+        return "Left Alt";
+    case 344:
+        return "Right Shift";
+    case 345:
+        return "Right Ctrl";
+    case 346:
+        return "Right Alt";
+    default:
+        return "Key " + std::to_string(c);
+    }
+}
+
+bool InputMapping::rebindKeyboardMouse(std::string_view name, BindingSlot slot,
+                                       const InputSource& source)
+{
+    if (!keyboardOrMouse(source)) {
+        return false;
+    }
+    const bool exists =
+        slot == BindingSlot::Action
+            ? std::any_of(m_actionBindings.begin(), m_actionBindings.end(),
+                          [&](const ActionBinding& b) { return b.action == name; })
+            : std::any_of(m_axisBindings.begin(), m_axisBindings.end(), [&](const AxisBinding& b) {
+                  return b.axis == name && b.combineDirections;
+              });
+    if (!exists) {
+        return false;
+    }
+    unbindSource(source);
+    if (slot == BindingSlot::Action) {
+        for (ActionBinding& b : m_actionBindings) {
+            if (b.action == name) {
+                replaceKeyboardMouse(b.sources, source);
+            }
+        }
+    } else {
+        for (AxisBinding& b : m_axisBindings) {
+            if (b.axis == name && b.combineDirections) {
+                replaceKeyboardMouse(slot == BindingSlot::AxisPositive ? b.positive : b.negative,
+                                     source);
+            }
+        }
+    }
+    return true;
+}
+
+std::vector<InputSource> InputMapping::keyboardMouseSources(std::string_view name,
+                                                            BindingSlot slot) const
+{
+    std::vector<InputSource> out;
+    auto collect = [&](const std::vector<InputSource>& sources) {
+        for (const InputSource& s : sources) {
+            if (keyboardOrMouse(s) && std::find(out.begin(), out.end(), s) == out.end()) {
+                out.push_back(s);
+            }
+        }
+    };
+    if (slot == BindingSlot::Action) {
+        for (const ActionBinding& b : m_actionBindings) {
+            if (b.action == name) {
+                collect(b.sources);
+            }
+        }
+    } else {
+        for (const AxisBinding& b : m_axisBindings) {
+            if (b.axis == name && b.combineDirections) {
+                collect(slot == BindingSlot::AxisPositive ? b.positive : b.negative);
+            }
+        }
+    }
+    return out;
+}
+
 bool InputMapping::deserialize(std::string_view text, std::string* outError)
 {
     std::istringstream in{std::string(text)};

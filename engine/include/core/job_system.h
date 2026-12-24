@@ -13,7 +13,6 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
-#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -41,6 +40,8 @@ public:
     // Splits `[0, itemCount)` into chunks of at least `minGrainSize` and executes
     // `body(begin, end)` across worker threads plus the calling thread, blocking
     // until all chunks complete.
+    // Nested calls execute serially to avoid waiting on occupied workers.
+    // Exceptions cancel unstarted chunks and are rethrown after active work ends.
     void parallelFor(std::size_t itemCount, std::size_t minGrainSize,
                      const std::function<void(std::size_t begin, std::size_t end)>& body);
 
@@ -55,36 +56,65 @@ public:
         return m_inFlightTasks.load(std::memory_order_acquire);
     }
 
-private:
-    // One parallelFor dispatch. Each dispatch owns its counters, and workers
-    // hold it by shared_ptr. A worker still leaving an earlier dispatch can
-    // only see that dispatch's exhausted counters, never a later one's. With
-    // shared counters, a late worker could claim indices after the next
-    // dispatch reset them and run the previous, already-destroyed body.
-    struct Batch {
-        const std::function<void(std::size_t, std::size_t)>* body = nullptr;
-        std::size_t itemCount = 0;
-        std::size_t grainSize = 1;
-        std::atomic<std::size_t> nextIndex{0};
-        std::atomic<std::size_t> remainingChunks{0};
-    };
+    // Main-thread queue (M2-04): work that must run on the thread that owns
+    // the window and GL context. Any thread may enqueue; the owning thread
+    // calls runMainThreadTasks() once per frame. Tasks run in FIFO order;
+    // tasks enqueued while it runs wait for the next call. Returns how many ran.
+    void enqueueMain(std::function<void()> task);
+    std::size_t runMainThreadTasks();
 
+private:
     void workerLoop();
-    void runBatch(Batch& batch);
 
     std::vector<std::thread> m_workers;
-    std::mutex m_dispatchMutex;
     std::mutex m_stateMutex;
     std::condition_variable m_wakeWorkers;
-    std::condition_variable m_doneCv;
     std::condition_variable m_idleCv;
 
     bool m_shutdown = false;
-    std::uint64_t m_batchGeneration = 0;
-    std::shared_ptr<Batch> m_currentBatch;
 
     std::deque<std::function<void()>> m_taskQueue;
     std::atomic<std::size_t> m_inFlightTasks{0};
+
+    std::mutex m_mainMutex;
+    std::vector<std::function<void()>> m_mainQueue;
+};
+
+// A set of tasks with dependencies (M2-04). A task runs only after every task
+// it depends on has finished; tasks with no path between them may run at the
+// same time. Dependencies must name tasks added earlier, so a graph cannot
+// contain a cycle.
+//
+//   TaskGraph graph;
+//   const auto cull = graph.add([&] { ... });
+//   const auto anim = graph.add([&] { ... });
+//   graph.add([&] { ... }, {cull, anim}); // after both
+//   graph.run(&jobs);
+class TaskGraph
+{
+public:
+    using TaskId = std::size_t;
+
+    // Throws std::invalid_argument if a dependency is not an earlier task.
+    TaskId add(std::function<void()> task, std::vector<TaskId> dependencies = {});
+
+    // Runs every task and blocks until all have finished. The calling thread
+    // runs tasks too. With `jobs` null or without workers, tasks run here in
+    // the order they were added. If a task throws, tasks not yet started are
+    // skipped and the first exception is rethrown. A graph can be run again.
+    void run(JobSystem* jobs);
+
+    std::size_t size() const noexcept
+    {
+        return m_tasks.size();
+    }
+
+private:
+    struct Task {
+        std::function<void()> fn;
+        std::vector<TaskId> dependencies;
+    };
+    std::vector<Task> m_tasks;
 };
 
 } // namespace ge

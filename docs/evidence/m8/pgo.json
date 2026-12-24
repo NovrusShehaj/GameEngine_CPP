@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "repeat": 7,
+  "baseline_build": "/home/nov/Github/GameEngine_CPP/build/shipping",
+  "pgo_build": "/home/nov/Github/GameEngine_CPP/build/pgo/use",
+  "workloads": {
+    "demo0:m64q/match64.0.gedemo": {
+      "baseline_cpu_seconds": 0.2598,
+      "pgo_cpu_seconds": 0.2549,
+      "speedup": 1.019,
+      "replay_identical": true
+    },
+    "demo1:m64p/match64.0.gedemo": {
+      "baseline_cpu_seconds": 0.273,
+      "pgo_cpu_seconds": 0.2699,
+      "speedup": 1.012,
+      "replay_identical": true
+    },
+    "m7_capture_600s": {
+      "baseline_cpu_seconds": 2.9774,
+      "pgo_cpu_seconds": 4.6118,
+      "speedup": 0.646
+    }
+  },
+  "ok": true,
+  "note": "GCC 16.2, LTO + PGO (-fprofile-partial-training) vs LTO only. Match replays +1.2% to +1.9% with identical final hashes; the open-world capture is 1.55x slower (0.646x). Without -fprofile-partial-training it was 1.9x slower (pgo-without-partial-training.json; that run's two demo results collided under one file name). PGO stays off in the shipping presets."
+}

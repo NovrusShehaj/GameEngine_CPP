@@ -1,8 +1,10 @@
 // engine/include/ecs/component_pool.h
 // Component storage: unique-owned, type-erased pools.
 //
-// Layout is a dense component array with parallel entity and generation
-// arrays, plus a sparse index from entity slot to dense slot. Removal is
+// Layout (ECS v2, M2-05) is a dense component array with parallel entity and
+// generation arrays, plus a paged sparse index from entity slot to dense slot:
+// pages of kPageSize entries allocated on first use, so memory follows the
+// entity ranges in use and a lookup is two array reads, no hashing. Removal is
 // swap-and-pop and updates exactly one sparse entry (M1-06); insertion is
 // exception-safe and leaves the pool unchanged if the component constructor
 // throws (M1-05).
@@ -17,9 +19,10 @@
 
 #include "ecs/Entity.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -29,9 +32,16 @@ namespace ge
 class IComponentPool
 {
 public:
+    IComponentPool() = default;
+    IComponentPool(const IComponentPool&) = default;
+    IComponentPool& operator=(const IComponentPool&) = default;
+    IComponentPool(IComponentPool&&) = default;
+    IComponentPool& operator=(IComponentPool&&) = default;
     virtual ~IComponentPool() = default;
 
     virtual void removeElement(EntityIndex index) = 0;
+    // True when the entity slot has a component here, whatever its generation.
+    virtual bool contains(EntityIndex index) const = 0;
     virtual bool hasElement(EntityIndex index, EntityGeneration generation) const = 0;
     virtual std::size_t size() const = 0;
 };
@@ -43,67 +53,62 @@ public:
     template <typename... Args>
     T& emplace(EntityIndex index, EntityGeneration generation, Args&&... args)
     {
-        if (auto it = m_lookup.find(index); it != m_lookup.end()) {
+        if (const std::uint32_t existing = denseIndex(index); existing != kNoSlot) {
             // Replace in place. Construction happens first so a throwing
             // constructor leaves the existing element intact.
             T replacement(std::forward<Args>(args)...);
-            m_components[it->second] = std::move(replacement);
-            m_generations[it->second] = generation;
-            return m_components[it->second];
+            m_components[existing] = std::move(replacement);
+            m_generations[existing] = generation;
+            return m_components[existing];
         }
 
         // Construct first, then record the slot. If construction throws, no
-        // array grows and no lookup entry is written (M1-05). If recording runs
-        // out of memory, every container that already grew is rolled back, so
-        // the parallel arrays never disagree in length.
+        // array grows and no lookup entry is written (M1-05).
+        std::uint32_t& sparse = sparseSlot(index); // may allocate a page; throws first
         m_components.emplace_back(std::forward<Args>(args)...);
         const std::size_t slot = m_components.size() - 1;
-        std::size_t recorded = 0;
         try {
             m_slots.push_back(index);
-            recorded = 1;
-            m_generations.emplace_back(generation);
-            recorded = 2;
-            m_lookup.emplace(index, slot);
-        } catch (...) {
-            if (recorded >= 2) {
-                m_generations.pop_back();
-            }
-            if (recorded >= 1) {
+            try {
+                m_generations.emplace_back(generation);
+            } catch (...) {
                 m_slots.pop_back();
+                throw;
             }
+        } catch (...) {
             m_components.pop_back();
             throw;
         }
+        sparse = static_cast<std::uint32_t>(slot);
         return m_components[slot];
     }
 
     T* find(EntityIndex index, EntityGeneration generation)
     {
-        auto it = m_lookup.find(index);
-        if (it == m_lookup.end() || m_generations[it->second] != generation) {
+        const std::uint32_t slot = denseIndex(index);
+        if (slot == kNoSlot || m_generations[slot] != generation) {
             return nullptr;
         }
-        return &m_components[it->second];
+        return &m_components[slot];
     }
 
     const T* find(EntityIndex index, EntityGeneration generation) const
     {
-        auto it = m_lookup.find(index);
-        if (it == m_lookup.end() || m_generations[it->second] != generation) {
+        const std::uint32_t slot = denseIndex(index);
+        if (slot == kNoSlot || m_generations[slot] != generation) {
             return nullptr;
         }
-        return &m_components[it->second];
+        return &m_components[slot];
     }
 
     void removeElement(EntityIndex index) override
     {
-        auto it = m_lookup.find(index);
-        if (it == m_lookup.end()) {
+        const std::uint32_t found = denseIndex(index);
+        if (found == kNoSlot) {
             return;
         }
 
-        const std::size_t slot = it->second;
+        const std::size_t slot = found;
         const std::size_t last = m_components.size() - 1;
         if (slot != last) {
             // Move the last element into the hole. Its entity index is read
@@ -112,24 +117,57 @@ public:
             m_components[slot] = std::move(m_components[last]);
             m_slots[slot] = m_slots[last];
             m_generations[slot] = m_generations[last];
-            m_lookup[m_slots[slot]] = slot;
+            m_pages[m_slots[slot] / kPageSize][m_slots[slot] % kPageSize] =
+                static_cast<std::uint32_t>(slot);
         }
 
         m_components.pop_back();
         m_slots.pop_back();
         m_generations.pop_back();
-        m_lookup.erase(it);
+        m_pages[index / kPageSize][index % kPageSize] = kNoSlot;
     }
 
     bool hasElement(EntityIndex index, EntityGeneration generation) const override
     {
-        auto it = m_lookup.find(index);
-        return it != m_lookup.end() && m_generations[it->second] == generation;
+        const std::uint32_t slot = denseIndex(index);
+        return slot != kNoSlot && m_generations[slot] == generation;
+    }
+
+    bool contains(EntityIndex index) const override
+    {
+        return denseIndex(index) != kNoSlot;
     }
 
     std::size_t size() const override
     {
         return m_components.size();
+    }
+
+    // Component of an entity slot without a generation check, or nullptr. For
+    // views, which take slots from another pool's live dense array.
+    T* findByIndex(EntityIndex index)
+    {
+        const std::uint32_t slot = denseIndex(index);
+        return slot != kNoSlot ? &m_components[slot] : nullptr;
+    }
+
+    // The same, trying dense slot `hint` first. Pools filled in the same
+    // order keep the same dense order, so a view's follower pools usually hit
+    // the hint and skip the sparse lookup.
+    T* findByIndex(EntityIndex index, std::size_t hint)
+    {
+        if (hint < m_slots.size() && m_slots[hint] == index) {
+            return &m_components[hint];
+        }
+        return findByIndex(index);
+    }
+
+    // Reserves dense storage, so later insertions up to `count` do not allocate.
+    void reserve(std::size_t count)
+    {
+        m_components.reserve(count);
+        m_slots.reserve(count);
+        m_generations.reserve(count);
     }
 
     // Entity slot stored at a dense index. Exposed so ECSManager can iterate a
@@ -154,10 +192,36 @@ public:
     }
 
 private:
+    static constexpr std::size_t kPageSize = 4096;
+    static constexpr std::uint32_t kNoSlot = 0xFFFFFFFFu;
+
+    std::uint32_t denseIndex(EntityIndex index) const
+    {
+        const std::size_t page = index / kPageSize;
+        if (page >= m_pages.size() || !m_pages[page]) {
+            return kNoSlot;
+        }
+        return m_pages[page][index % kPageSize];
+    }
+
+    // The sparse entry for an entity slot, allocating its page on first use.
+    std::uint32_t& sparseSlot(EntityIndex index)
+    {
+        const std::size_t page = index / kPageSize;
+        if (page >= m_pages.size()) {
+            m_pages.resize(page + 1);
+        }
+        if (!m_pages[page]) {
+            m_pages[page] = std::make_unique<std::uint32_t[]>(kPageSize);
+            std::fill_n(m_pages[page].get(), kPageSize, kNoSlot);
+        }
+        return m_pages[page][index % kPageSize];
+    }
+
     std::vector<T> m_components;
     std::vector<EntityIndex> m_slots;
     std::vector<EntityGeneration> m_generations;
-    std::unordered_map<EntityIndex, std::size_t> m_lookup;
+    std::vector<std::unique_ptr<std::uint32_t[]>> m_pages;
 };
 
 } // namespace ge

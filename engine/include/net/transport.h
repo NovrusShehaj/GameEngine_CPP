@@ -30,10 +30,34 @@ public:
     virtual std::vector<NetEvent> poll() = 0;
     virtual void flush() = 0;
     virtual std::uint16_t port() const = 0;
+    // Connection requests refused before any peer was allocated (M8-06).
+    virtual std::uint64_t rejectedConnections() const noexcept
+    {
+        return 0;
+    }
 };
+
+// M8-06: limits applied to connection requests below the handshake, before
+// ENet allocates a peer. They bound what one source address can take; a
+// flood from many spoofed addresses still needs a stateless cookie, which
+// ENet's protocol does not have (docs/SECURITY_REVIEW.md).
+struct ConnectLimits {
+    double perAddressRate = 4.0;   // CONNECT datagrams per second per source address
+    double perAddressBurst = 16.0; // a LAN of ten players joining together fits
+    double globalRate = 32.0;      // across all sources
+    double globalBurst = 64.0;
+    std::size_t maxPeersPerAddress = 16; // ENet duplicatePeers
+    // A limiter that never refuses: for tests demonstrating the attack.
+    static ConnectLimits unlimited()
+    {
+        return {1.0e9, 1.0e9, 1.0e9, 1.0e9, 4095};
+    }
+};
+
 // bindAddress is explicit: use 127.0.0.1 for local tests, 0.0.0.0 to host.
 std::unique_ptr<INetTransport> makeEnetTransport(std::string_view bindAddress, std::uint16_t port,
-                                                 std::size_t peers = 32);
+                                                 std::size_t peers = 32,
+                                                 const ConnectLimits& limits = {});
 
 struct NetworkConditions {
     double latency = 0.0; // seconds, one way

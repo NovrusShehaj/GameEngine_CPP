@@ -1,0 +1,12 @@
+[1/5] Processing file /home/nov/Github/GameEngine_CPP/engine/src/core/job_system.cpp.
+1 warning generated.
+[2/5] Processing file /home/nov/Github/GameEngine_CPP/engine/src/core/memory.cpp.
+2 warnings generated.
+[3/5] Processing file /home/nov/Github/GameEngine_CPP/engine/src/core/log.cpp.
+3 warnings generated.
+[4/5] Processing file /home/nov/Github/GameEngine_CPP/engine/src/ecs/scheduler.cpp.
+4 warnings generated.
+[5/5] Processing file /home/nov/Github/GameEngine_CPP/benchmarks/main.cpp.
+7 warnings generated.
+Suppressed 15 warnings (7 in non-user code, 8 NOLINT).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.

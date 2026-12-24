@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <thread>
 
@@ -204,13 +205,15 @@ TEST_CASE("m4-05 exit gate: a level built entirely in the editor saves and reloa
     REQUIRE(sys.setCookCacheRoot(fresh.config().cacheRoot));
     assets::LevelHandle lvl = sys.loadLevel("levels/arena.level");
     REQUIRE(lvl.isReady());
+    const std::shared_ptr<assets::CookedLevelData> level = lvl.get();
+    REQUIRE(level != nullptr);
     ECSManager ecs;
     Scene scene(ecs);
-    const auto inst = scene::instantiateCookedEntities(lvl.get()->entities, scene,
-                                                       scene::defaultComponentRegistry());
+    const auto inst =
+        scene::instantiateCookedEntities(level->entities, scene, scene::defaultComponentRegistry());
     REQUIRE(inst.ok);
     CHECK(ecs.entityCount() == 10u);
-    CHECK(lvl.get()->collisionShapes.size() == 3u); // floor mesh + two crate boxes
+    CHECK(level->collisionShapes.size() == 3u); // floor mesh + two crate boxes
 }
 
 TEST_CASE("m4-05 undo and redo restore the exact document text at every step")

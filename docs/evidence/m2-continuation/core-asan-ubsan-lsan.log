@@ -1,0 +1,8 @@
+Internal ctest changing into directory: /home/nov/Github/GameEngine_CPP/build/core-asan
+Test project /home/nov/Github/GameEngine_CPP/build/core-asan
+    Start 1: core_tests
+1/1 Test #1: core_tests .......................   Passed    0.52 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.52 sec

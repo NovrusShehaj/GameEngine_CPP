@@ -28,6 +28,7 @@ namespace ge::render
 struct ImGuiLayerOptions {
     bool docking = false; // ImGuiConfigFlags_DockingEnable (editor shell, M4-05)
     bool keyboardNav = false;
+    bool gamepadNav = false; // menus driven by a gamepad (M8-04)
     std::string iniFilename; // empty: do not persist window layout
 };
 

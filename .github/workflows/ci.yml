@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, "m0-m1-*", "m3-*", "m4-*", "m5-*", "m6-*", "m7-*"]
+    branches: [main, "m0-m1-*", "m2-*", "m3-*", "m4-*", "m5-*", "m6-*", "m7-*", "m8-*"]
   pull_request:
   workflow_dispatch:
   # Nightly: the full M4-07 fuzz budget (10 CPU-minutes per loader).
@@ -24,6 +24,29 @@ env:
   MESA_GLSL_VERSION_OVERRIDE: "460"
 
 jobs:
+  core-tsan:
+    name: Core jobs, ECS, memory and logger (TSan)
+    runs-on: ubuntu-24.04
+    env:
+      TSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang
+      - name: Configure and build the actual core sources
+        run: |
+          cmake -S tests/core -B build/core-tsan -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Debug -DGE_CORE_TSAN=ON
+          cmake --build build/core-tsan --parallel 4
+      - name: Test
+        run: ctest --test-dir build/core-tsan --output-on-failure
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-tsan-${{ github.sha }}
+          path: build/core-tsan/Testing/Temporary/LastTest.log
+
   # ---------------------------------------------------------------------------
   # Build + test matrix (exit gate 1 and 2).
   # ---------------------------------------------------------------------------

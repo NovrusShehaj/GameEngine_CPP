@@ -1,12 +1,37 @@
 // engine/src/core/job_system.cpp
 // M3-08 & M4-03 Parallel-for and async task job system implementation.
 #include "core/job_system.h"
+#include "diagnostics/crash_handler.h"
 
 #include <algorithm>
+#include <exception>
+#include <stdexcept>
 #include <utility>
 
 namespace ge
 {
+
+namespace
+{
+// Applies to both worker callbacks and caller-assisted execution. A nested
+// dispatch must not wait for a worker that is waiting for its parent.
+thread_local bool s_insideJob = false;
+struct JobScope {
+    bool previous = s_insideJob;
+    JobScope(const JobScope&) = delete;
+    JobScope& operator=(const JobScope&) = delete;
+    JobScope(JobScope&&) = delete;
+    JobScope& operator=(JobScope&&) = delete;
+    JobScope()
+    {
+        s_insideJob = true;
+    }
+    ~JobScope()
+    {
+        s_insideJob = previous;
+    }
+};
+} // namespace
 
 JobSystem::JobSystem(std::uint32_t workerCount)
 {
@@ -15,8 +40,20 @@ JobSystem::JobSystem(std::uint32_t workerCount)
         workerCount = (hw > 1u) ? (hw - 1u) : 1u;
     }
     m_workers.reserve(workerCount);
-    for (std::uint32_t i = 0; i < workerCount; ++i) {
-        m_workers.emplace_back([this] { workerLoop(); });
+    try {
+        for (std::uint32_t i = 0; i < workerCount; ++i) {
+            m_workers.emplace_back([this] { workerLoop(); });
+        }
+    } catch (...) {
+        {
+            const std::lock_guard<std::mutex> lock(m_stateMutex);
+            m_shutdown = true;
+        }
+        m_wakeWorkers.notify_all();
+        for (std::thread& worker : m_workers) {
+            worker.join();
+        }
+        throw;
     }
 }
 
@@ -42,52 +79,68 @@ void JobSystem::parallelFor(std::size_t itemCount, std::size_t minGrainSize,
         return;
     }
     const std::size_t grain = std::max<std::size_t>(1, minGrainSize);
-    if (itemCount <= grain || m_workers.empty()) {
+    if (itemCount <= grain || m_workers.empty() || s_insideJob) {
+        const JobScope scope;
         body(0, itemCount);
         return;
     }
 
-    // Serialize top-level parallelFor dispatches so multiple callers stay safe.
-    std::lock_guard<std::mutex> dispatchLock(m_dispatchMutex);
-
-    auto batch = std::make_shared<Batch>();
-    batch->body = &body;
-    batch->itemCount = itemCount;
-    batch->grainSize = grain;
-    batch->remainingChunks.store((itemCount + grain - 1u) / grain, std::memory_order_relaxed);
-    {
-        std::lock_guard<std::mutex> lock(m_stateMutex);
-        m_currentBatch = batch;
-        ++m_batchGeneration;
+    // Each dispatch owns its counters. Workers finishing an earlier dispatch
+    // cannot consume indices belonging to a later one.
+    const std::size_t totalChunks = 1 + (itemCount - 1) / grain;
+    std::atomic<std::size_t> next{0};
+    std::atomic<bool> cancelled{false};
+    std::mutex mutex;
+    std::condition_variable done;
+    std::size_t pending = 0;
+    std::exception_ptr failure;
+    const auto recordFailure = [&] {
+        const std::lock_guard<std::mutex> lock(mutex);
+        if (!failure) {
+            failure = std::current_exception();
+        }
+        cancelled.store(true, std::memory_order_relaxed);
+    };
+    const auto work = [&] {
+        const JobScope scope;
+        try {
+            while (!cancelled.load(std::memory_order_relaxed)) {
+                const std::size_t chunk = next.fetch_add(1, std::memory_order_relaxed);
+                if (chunk >= totalChunks) {
+                    break;
+                }
+                const std::size_t begin = chunk * grain;
+                body(begin, begin + std::min(grain, itemCount - begin));
+            }
+        } catch (...) {
+            recordFailure();
+        }
+    };
+    const std::size_t helpers = std::min(m_workers.size(), totalChunks - 1);
+    for (std::size_t i = 0; i < helpers; ++i) {
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            ++pending;
+        }
+        try {
+            enqueue([&] {
+                work();
+                const std::lock_guard<std::mutex> lock(mutex);
+                --pending;
+                done.notify_one();
+            });
+        } catch (...) {
+            recordFailure();
+            const std::lock_guard<std::mutex> lock(mutex);
+            --pending;
+            break;
+        }
     }
-    m_wakeWorkers.notify_all();
-
-    // Calling thread helps steal chunks so progress never stalls.
-    runBatch(*batch);
-
-    std::unique_lock<std::mutex> lock(m_stateMutex);
-    m_doneCv.wait(
-        lock, [&batch] { return batch->remainingChunks.load(std::memory_order_acquire) == 0u; });
-    m_currentBatch.reset();
-}
-
-void JobSystem::runBatch(Batch& batch)
-{
-    for (;;) {
-        const std::size_t start =
-            batch.nextIndex.fetch_add(batch.grainSize, std::memory_order_relaxed);
-        if (start >= batch.itemCount) {
-            // Every chunk is claimed. A worker arriving late leaves here without
-            // touching the body, which may already be gone.
-            return;
-        }
-        const std::size_t end = std::min(batch.itemCount, start + batch.grainSize);
-        (*batch.body)(start, end);
-        if (batch.remainingChunks.fetch_sub(1, std::memory_order_acq_rel) == 1u) {
-            std::lock_guard<std::mutex> lock(m_stateMutex);
-            m_doneCv.notify_all();
-            return;
-        }
+    work();
+    std::unique_lock<std::mutex> lock(mutex);
+    done.wait(lock, [&] { return pending == 0; });
+    if (failure) {
+        std::rethrow_exception(failure);
     }
 }
 
@@ -100,10 +153,10 @@ void JobSystem::enqueue(std::function<void()> task)
         task();
         return;
     }
-    m_inFlightTasks.fetch_add(1, std::memory_order_acq_rel);
     {
         std::lock_guard<std::mutex> lock(m_stateMutex);
         m_taskQueue.push_back(std::move(task));
+        m_inFlightTasks.fetch_add(1, std::memory_order_acq_rel);
     }
     m_wakeWorkers.notify_one();
 }
@@ -116,40 +169,116 @@ void JobSystem::waitIdle()
     });
 }
 
+void JobSystem::enqueueMain(std::function<void()> task)
+{
+    if (!task) {
+        return;
+    }
+    const std::lock_guard<std::mutex> lock(m_mainMutex);
+    m_mainQueue.push_back(std::move(task));
+}
+
+std::size_t JobSystem::runMainThreadTasks()
+{
+    std::vector<std::function<void()>> batch;
+    {
+        const std::lock_guard<std::mutex> lock(m_mainMutex);
+        batch.swap(m_mainQueue);
+    }
+    for (std::function<void()>& task : batch) {
+        task();
+    }
+    return batch.size();
+}
+
+TaskGraph::TaskId TaskGraph::add(std::function<void()> task, std::vector<TaskId> dependencies)
+{
+    const TaskId id = m_tasks.size();
+    for (const TaskId dependency : dependencies) {
+        if (dependency >= id) {
+            throw std::invalid_argument("TaskGraph: a dependency must be an earlier task");
+        }
+    }
+    Task entry;
+    entry.fn = std::move(task);
+    entry.dependencies = std::move(dependencies);
+    m_tasks.push_back(std::move(entry));
+    return id;
+}
+
+void TaskGraph::run(JobSystem* jobs)
+{
+    if (m_tasks.empty()) {
+        return;
+    }
+    if (jobs == nullptr || jobs->workerCount() == 0) {
+        // Insertion order is a valid topological order.
+        for (Task& task : m_tasks) {
+            if (task.fn) {
+                task.fn();
+            }
+        }
+        return;
+    }
+
+    std::vector<std::size_t> unmet;
+    std::vector<std::vector<TaskId>> dependents(m_tasks.size());
+    std::vector<TaskId> ready;
+    unmet.reserve(m_tasks.size());
+    for (TaskId id = 0; id < m_tasks.size(); ++id) {
+        unmet.push_back(m_tasks[id].dependencies.size());
+        if (unmet.back() == 0) {
+            ready.push_back(id);
+        }
+        for (const TaskId dependency : m_tasks[id].dependencies) {
+            dependents[dependency].push_back(id);
+        }
+    }
+    // Execute topological waves. Only this graph's work is joined; waiting on
+    // pool-wide idle would deadlock if a graph were itself a pool task.
+    while (!ready.empty()) {
+        jobs->parallelFor(ready.size(), 1, [&](std::size_t begin, std::size_t end) {
+            for (std::size_t i = begin; i < end; ++i) {
+                if (m_tasks[ready[i]].fn) {
+                    m_tasks[ready[i]].fn();
+                }
+            }
+        });
+        std::vector<TaskId> next;
+        for (const TaskId id : ready) {
+            for (const TaskId dependent : dependents[id]) {
+                if (--unmet[dependent] == 0) {
+                    next.push_back(dependent);
+                }
+            }
+        }
+        ready = std::move(next);
+    }
+}
+
 void JobSystem::workerLoop()
 {
-    std::uint64_t seenGen = 0;
+    // A stack overflow in a job is reported like any other crash.
+    diagnostics::prepareThreadForCrashReports();
     for (;;) {
-        std::shared_ptr<Batch> batch;
-        std::function<void()> asyncTask;
-
+        std::function<void()> task;
         {
             std::unique_lock<std::mutex> lock(m_stateMutex);
-            m_wakeWorkers.wait(lock, [this, &seenGen] {
-                return m_shutdown || (m_batchGeneration != seenGen && m_currentBatch) ||
-                       !m_taskQueue.empty();
-            });
+            m_wakeWorkers.wait(lock, [this] { return m_shutdown || !m_taskQueue.empty(); });
             if (m_shutdown && m_taskQueue.empty()) {
                 return;
             }
-            if (m_batchGeneration != seenGen && m_currentBatch) {
-                seenGen = m_batchGeneration;
-                batch = m_currentBatch;
-            } else if (!m_taskQueue.empty()) {
-                asyncTask = std::move(m_taskQueue.front());
-                m_taskQueue.pop_front();
-            }
+            task = std::move(m_taskQueue.front());
+            m_taskQueue.pop_front();
         }
-
-        if (batch) {
-            runBatch(*batch);
-        } else if (asyncTask) {
-            asyncTask();
+        {
+            const JobScope scope;
+            task();
+        }
+        {
+            const std::lock_guard<std::mutex> lock(m_stateMutex);
             if (m_inFlightTasks.fetch_sub(1, std::memory_order_acq_rel) == 1u) {
-                std::lock_guard<std::mutex> lock(m_stateMutex);
-                if (m_taskQueue.empty()) {
-                    m_idleCv.notify_all();
-                }
+                m_idleCv.notify_all();
             }
         }
     }

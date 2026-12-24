@@ -13,6 +13,7 @@
 #include "importers/gltf_importer.h"
 
 #include "core/Scene.h"
+#include "core/environment.h"
 #include "core/job_system.h"
 #include "importers/image_import.h"
 #include "render/imgui_layer.h"
@@ -27,6 +28,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <numbers>
+#include <optional>
+#include <string>
 #include <vector>
 
 using namespace ge;
@@ -101,8 +104,8 @@ void verifyOrUpdateGoldenReference(const rhi::IDevice& dev, const rhi::IFramebuf
 #ifdef GE_SOURCE_ROOT_DIR
     const std::filesystem::path goldenPath =
         std::filesystem::path(GE_SOURCE_ROOT_DIR) / "tests/golden" / (std::string(name) + ".png");
-    const char* updateEnv = std::getenv("GE_UPDATE_GOLDENS");
-    if (updateEnv != nullptr && updateEnv[0] == '1') {
+    const std::optional<std::string> updateEnv = ge::environmentVariable("GE_UPDATE_GOLDENS");
+    if (updateEnv && updateEnv->starts_with('1')) {
         CHECK(render::Screenshot::savePng(dev, target, width, height, goldenPath));
         return;
     }

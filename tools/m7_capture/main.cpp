@@ -23,7 +23,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -55,6 +57,20 @@ void printUsage()
                          "  --help                  Show this message\n");
 }
 
+// The whole argument must be a finite, non-negative number of seconds
+// (positive unless allowZero). atof turned a typo into 0 s silently.
+bool parseSeconds(const char* text, bool allowZero, double& out)
+{
+    char* end = nullptr;
+    const double value = std::strtod(text, &end);
+    const bool inRange = allowZero ? value >= 0.0 : value > 0.0;
+    if (end == text || *end != '\0' || !std::isfinite(value) || !inRange) {
+        return false;
+    }
+    out = value;
+    return true;
+}
+
 bool parseArgs(int argc, char** argv, Options& options)
 {
     for (int i = 1; i < argc; ++i) {
@@ -66,9 +82,15 @@ bool parseArgs(int argc, char** argv, Options& options)
         if (std::strcmp(arg, "--mode") == 0 && i + 1 < argc) {
             options.mode = argv[++i];
         } else if (std::strcmp(arg, "--seconds") == 0 && i + 1 < argc) {
-            options.seconds = std::atof(argv[++i]);
+            if (!parseSeconds(argv[++i], false, options.seconds)) {
+                std::fprintf(stderr, "--seconds needs a positive number, got: %s\n", argv[i]);
+                return false;
+            }
         } else if (std::strcmp(arg, "--warmup") == 0 && i + 1 < argc) {
-            options.warmupSeconds = std::atof(argv[++i]);
+            if (!parseSeconds(argv[++i], true, options.warmupSeconds)) {
+                std::fprintf(stderr, "--warmup needs a number >= 0, got: %s\n", argv[i]);
+                return false;
+            }
         } else if (std::strcmp(arg, "--output") == 0 && i + 1 < argc) {
             options.output = argv[++i];
         } else if (std::strcmp(arg, "--strict") == 0) {

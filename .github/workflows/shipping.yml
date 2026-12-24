@@ -1,0 +1,71 @@
+name: shipping
+on:
+  push:
+    branches: [main, 'm8-*']
+  pull_request:
+  workflow_dispatch:
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ libssl-dev libglm-dev libglfw3-dev libfreetype-dev libgl1-mesa-dev xvfb doxygen gdb binutils llvm
+      - name: Windows compiler
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: vcpkg install glfw3:x64-windows glm:x64-windows freetype:x64-windows openssl:x64-windows
+      - name: Configure Linux
+        if: runner.os == 'Linux'
+        run: cmake --preset shipping -DGAMEENGINE_BUILD_API_DOCS=ON -DGAMEENGINE_TEST_CRASH_PIPELINE=ON
+      - name: Configure Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cmake --preset shipping -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+      - name: Build
+        run: cmake --build --preset shipping --parallel 4
+      - name: CPU tests
+        run: ctest --preset shipping -L cpu --output-on-failure
+      - name: Linux graphical tests
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          MESA_GL_VERSION_OVERRIDE: '4.6'
+          MESA_GLSL_VERSION_OVERRIDE: '460'
+        run: xvfb-run -a ctest --preset shipping -L gl --output-on-failure
+      - name: Linux symbolication test
+        if: runner.os == 'Linux'
+        run: ctest --preset shipping -L shipping --output-on-failure
+      - name: Stage and archive
+        run: |
+          cmake --install build/shipping --prefix stage
+          cpack --config build/shipping/CPackConfig.cmake -B packages
+          python scripts/audit_dependencies.py
+      - name: Verify relocated SDK (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mv stage "$RUNNER_TEMP/GameEngine SDK"
+          python scripts/check_package.py --prefix "$RUNNER_TEMP/GameEngine SDK" --work "$RUNNER_TEMP/package-check"
+          python scripts/symbol_store.py --store packages/symbols "$RUNNER_TEMP/GameEngine SDK/bin/geserver" "$RUNNER_TEMP/GameEngine SDK/bin/gefps" > packages/symbol-manifest.json
+      - name: Retain Windows symbols
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force packages/pdb
+          Get-ChildItem build/shipping -Recurse -Filter *.pdb | Copy-Item -Destination packages/pdb
+          if (!(Get-ChildItem packages/pdb -Filter *.pdb)) { throw 'No release PDBs generated' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameEngine-${{ runner.os }}-${{ github.sha }}
+          path: packages/
+          if-no-files-found: error

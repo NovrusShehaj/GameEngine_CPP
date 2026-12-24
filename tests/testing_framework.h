@@ -58,10 +58,21 @@ struct Registrar {
 // iteration; CI never sets it, so every case always runs there).
 inline int runAll()
 {
-    const char* filter = std::getenv("GE_TEST_FILTER");
-    if (filter != nullptr && *filter == '\0') {
-        filter = nullptr;
+    // _dupenv_s on MSVC, which deprecates getenv (C4996, an error under /WX).
+    std::string filterValue;
+#if defined(_MSC_VER)
+    char* rawFilter = nullptr;
+    std::size_t rawLength = 0;
+    if (_dupenv_s(&rawFilter, &rawLength, "GE_TEST_FILTER") == 0 && rawFilter != nullptr) {
+        filterValue = rawFilter;
+        std::free(rawFilter);
     }
+#else
+    if (const char* rawFilter = std::getenv("GE_TEST_FILTER"); rawFilter != nullptr) {
+        filterValue = rawFilter;
+    }
+#endif
+    const char* filter = filterValue.empty() ? nullptr : filterValue.c_str();
     std::printf("[testing] running %zu test cases%s%s\n", records().size(),
                 filter != nullptr ? " filtered by " : "", filter != nullptr ? filter : "");
     int failingCases = 0;
@@ -104,12 +115,26 @@ inline int runAll()
         name, &TESTFW_CONCAT(test_case_, __LINE__)};                                               \
     static void TESTFW_CONCAT(test_case_, __LINE__)()
 
+// MSVC flags an if whose condition is a constant expression (C4127, an error
+// under /W4 /WX), but a check is still a check when it is decidable at compile
+// time. The warning is turned off for the if inside CHECK and REQUIRE only; on
+// every other compiler the macros are unchanged.
+#if defined(_MSC_VER)
+#define TESTFW_CONSTANT_CONDITION_BEGIN __pragma(warning(push)) __pragma(warning(disable : 4127))
+#define TESTFW_CONSTANT_CONDITION_END __pragma(warning(pop))
+#else
+#define TESTFW_CONSTANT_CONDITION_BEGIN
+#define TESTFW_CONSTANT_CONDITION_END
+#endif
+
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
+        TESTFW_CONSTANT_CONDITION_BEGIN                                                            \
         if (!(condition)) {                                                                        \
             ::testfw::currentFailed() = true;                                                      \
             std::printf("  CHECK failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);           \
         }                                                                                          \
+        TESTFW_CONSTANT_CONDITION_END                                                              \
     } while (false)
 
 // REQUIRE stops the test case on failure. It must not be an alias for CHECK: a
@@ -118,9 +143,11 @@ inline int runAll()
 // of a moved-from value deep inside the test.
 #define REQUIRE(condition)                                                                         \
     do {                                                                                           \
+        TESTFW_CONSTANT_CONDITION_BEGIN                                                            \
         if (!(condition)) {                                                                        \
             ::testfw::currentFailed() = true;                                                      \
             std::printf("  REQUIRE failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);         \
             throw ::testfw::RequirementFailed{#condition, __FILE__, __LINE__};                     \
         }                                                                                          \
+        TESTFW_CONSTANT_CONDITION_END                                                              \
     } while (false)

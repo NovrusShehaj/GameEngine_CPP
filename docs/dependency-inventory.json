@@ -1,0 +1,281 @@
+{
+  "schema": 1,
+  "dependencies": [
+    {
+      "name": "GLFW",
+      "version": "3.4",
+      "license": "Zlib",
+      "role": "runtime",
+      "notice": "docs/licenses/GLFW.txt",
+      "sha256": "149704059b5d0bf551637e50042dd4de9c2cae921021f6636298911e3a5f9462",
+      "binaries": [
+        "libglfw",
+        "glfw3"
+      ]
+    },
+    {
+      "name": "GLM",
+      "version": "1.0.1",
+      "license": "MIT",
+      "role": "sdk",
+      "notice": "docs/licenses/GLM.txt",
+      "sha256": "62d2d642c7d054d4fb4c9b42faad617d6c88fcd91e317f8035aa9f277cc159c3"
+    },
+    {
+      "name": "meshoptimizer",
+      "version": "v1.0.1",
+      "license": "MIT",
+      "role": "runtime",
+      "notice": "docs/licenses/meshoptimizer.txt",
+      "sha256": "e4a26033e3551fb2722888949fbb41e77aee628e8e8f04dcffeee301aa7e5634"
+    },
+    {
+      "name": "stb",
+      "version": "9600522de53973336fa033a289858a4354cbb04c",
+      "license": "MIT OR Unlicense",
+      "role": "runtime/tools",
+      "notice": "docs/licenses/stb.txt",
+      "sha256": "eb36e45c704dd0b59730115523e089b051852625b4db0a6fe76c991900af20e7"
+    },
+    {
+      "name": "fastgltf",
+      "version": "v1.0.1",
+      "license": "MIT",
+      "role": "tools",
+      "notice": "docs/licenses/fastgltf.txt",
+      "sha256": "3b46ffb0349f0fcf6c6d26fcb0d7d98f89f42285adff866f9fc94c7a3029a043"
+    },
+    {
+      "name": "BasisUniversal",
+      "version": "v2_50",
+      "license": "Apache-2.0",
+      "role": "tools",
+      "notice": "docs/licenses/BasisUniversal.txt",
+      "sha256": "065fcf48d6af21c0b75e23be5ed5753aee75c892e1c2cf178fa6736305614a5c"
+    },
+    {
+      "name": "BasisUniversal-NOTICE",
+      "version": "v2_50",
+      "license": "multiple",
+      "role": "tools",
+      "notice": "docs/licenses/BasisUniversal-NOTICE.txt",
+      "sha256": "a710c77f53231533f19fbc00e04a7109077f2dec74232b62a96f2ac1a1c04c85"
+    },
+    {
+      "name": "BasisUniversal-MIT",
+      "version": "v2_50",
+      "license": "MIT",
+      "role": "tools",
+      "notice": "docs/licenses/BasisUniversal-MIT.txt",
+      "sha256": "e6dab01bed712a1c5c9a627b0d21b86445092c95a15b7f0779d5a471c187c480"
+    },
+    {
+      "name": "BasisUniversal-BSD",
+      "version": "v2_50",
+      "license": "BSD-3-Clause",
+      "role": "tools",
+      "notice": "docs/licenses/BasisUniversal-BSD.txt",
+      "sha256": "849b4babf98a7400533c3e359ebd372b3d29b252eb2e466abfff80940b480188"
+    },
+    {
+      "name": "zstd",
+      "version": "bundled with Basis v2_50",
+      "license": "BSD-3-Clause",
+      "role": "tools",
+      "notice": "docs/licenses/zstd.txt",
+      "sha256": "2c1a7fa704df8f3a606f6fc010b8b5aaebf403f3aeec339a12048f1ba7331a0b",
+      "binaries": [
+        "libzstd",
+        "zstd"
+      ]
+    },
+    {
+      "name": "Jolt",
+      "version": "v5.6.0",
+      "license": "MIT",
+      "role": "runtime",
+      "notice": "docs/licenses/Jolt.txt",
+      "sha256": "800abe35d64ad9defd636ff1ee8c961e06f0ebca3ef8d10083e8aa0e8ef86ac3"
+    },
+    {
+      "name": "ozz-animation",
+      "version": "0.17.0",
+      "license": "MIT",
+      "role": "runtime",
+      "notice": "docs/licenses/ozz-animation.txt",
+      "sha256": "3ddd93e9888fe70b9d61675ceb1c4278a579dc67171678f015de114efe815852"
+    },
+    {
+      "name": "miniaudio",
+      "version": "0.11.26",
+      "license": "MIT OR Unlicense",
+      "role": "runtime",
+      "notice": "docs/licenses/miniaudio.txt",
+      "sha256": "457f1b500e0adf6bc059edddfa78a2f62012e7c3bb43476c20e0bd23b25ba0eb"
+    },
+    {
+      "name": "DearImGui",
+      "version": "v1.93.0-docking",
+      "license": "MIT",
+      "role": "runtime",
+      "notice": "docs/licenses/DearImGui.txt",
+      "sha256": "173506a2d6f7fb67990d257fb2507f188690eca39060c39469ae7bef43aae2a3"
+    },
+    {
+      "name": "RmlUi",
+      "version": "6.3",
+      "license": "MIT",
+      "role": "runtime",
+      "notice": "docs/licenses/RmlUi.txt",
+      "sha256": "64c049f65ec810b805457dc1f24745002203f919ea5a16b6fcd7ca5f45ea298e"
+    },
+    {
+      "name": "RmlUi-containers",
+      "version": "6.3",
+      "license": "MIT",
+      "role": "runtime",
+      "notice": "docs/licenses/RmlUi-containers.txt",
+      "sha256": "f8314901f32a5e132372f2568c77d5482d226582bbc92456d9d4d486029835a6"
+    },
+    {
+      "name": "ENet",
+      "version": "2662c0de09e36f2a2030ccc2c528a3e4c9e8138a",
+      "license": "MIT",
+      "role": "runtime",
+      "notice": "docs/licenses/ENet.txt",
+      "sha256": "a29cd246638974da7c6edf423a0a69d4a6f7d759940b7cfa9a2bc3442ac3834c"
+    },
+    {
+      "name": "RecastDetour",
+      "version": "v1.6.0",
+      "license": "Zlib",
+      "role": "runtime",
+      "notice": "docs/licenses/RecastDetour.txt",
+      "sha256": "ffad87821cce7cfd3be00b63ffadd01b04e83a4c6a0bcc68f06362ffd42d705e"
+    },
+    {
+      "name": "OpenSSL",
+      "version": "system 3.x; record package version at release",
+      "license": "Apache-2.0",
+      "role": "runtime",
+      "notice": "docs/licenses/OpenSSL.txt",
+      "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+      "binaries": [
+        "libcrypto",
+        "libssl"
+      ]
+    },
+    {
+      "name": "FreeType",
+      "version": "system; record package version at release",
+      "license": "FTL",
+      "role": "runtime",
+      "notice": "docs/licenses/FreeType.txt",
+      "sha256": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
+      "binaries": [
+        "libfreetype",
+        "freetype"
+      ]
+    },
+    {
+      "name": "MikkTSpace",
+      "version": "3e895b49d05ea07e4c2133156cfa94369e19e409",
+      "license": "Zlib",
+      "role": "tools",
+      "notice": "docs/licenses/MikkTSpace.txt",
+      "sha256": "78b059dc89712c2ae96147bae66c6f451745781d59cf74118d7eb837bc25905a"
+    },
+    {
+      "name": "simdjson",
+      "version": "5.1.0",
+      "license": "Apache-2.0 OR MIT",
+      "role": "tools",
+      "notice": "docs/licenses/simdjson.txt",
+      "sha256": "918031230fcebcf915abcf8b9e7c3ba6e01867d8e152065bb3a5803cf53e649e"
+    },
+    {
+      "name": "simdutf",
+      "version": "9.3.3",
+      "license": "Apache-2.0 OR MIT",
+      "role": "tools",
+      "notice": "docs/licenses/simdutf.txt",
+      "sha256": "4c165e67701446c58d19c76c61eb8bcb9eace66113169eac90b60ec20a2a1271"
+    },
+    {
+      "name": "glad",
+      "version": "v0.1.36",
+      "license": "MIT AND Apache-2.0",
+      "role": "runtime",
+      "notice": "docs/licenses/glad.txt",
+      "sha256": "3d6e8bb9a06887b182a1da966937678b69fb8faeacf05dbf058cec8d0e4dc872"
+    },
+    {
+      "name": "Khronos",
+      "version": "glad 0.1.36 generated header",
+      "license": "MIT",
+      "role": "runtime",
+      "notice": "docs/licenses/Khronos.txt",
+      "sha256": "438187dca092de4032c1a16524aa4c34c71a0f985a71251a675aad54e77ed561"
+    },
+    {
+      "name": "Brotli",
+      "version": "system; recorded per package by audit_dependencies.py --package",
+      "license": "MIT",
+      "role": "bundled runtime (transitive: FreeType, OpenSSL)",
+      "notice": "docs/licenses/brotli.txt",
+      "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94",
+      "binaries": [
+        "libbrotlicommon",
+        "libbrotlidec",
+        "libbrotlienc",
+        "brotlicommon",
+        "brotlidec",
+        "brotlienc"
+      ]
+    },
+    {
+      "name": "bzip2",
+      "version": "system; recorded per package by audit_dependencies.py --package",
+      "license": "bzip2-1.0.6 (BSD-style)",
+      "role": "bundled runtime (transitive: FreeType, OpenSSL)",
+      "notice": "docs/licenses/bzip2.txt",
+      "sha256": "c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3",
+      "binaries": [
+        "libbz2",
+        "bz2"
+      ]
+    },
+    {
+      "name": "libpng",
+      "version": "system; recorded per package by audit_dependencies.py --package",
+      "license": "libpng-2.0",
+      "role": "bundled runtime (transitive: FreeType, OpenSSL)",
+      "notice": "docs/licenses/libpng.txt",
+      "sha256": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526",
+      "binaries": [
+        "libpng16"
+      ]
+    },
+    {
+      "name": "zlib",
+      "version": "system; recorded per package by audit_dependencies.py --package",
+      "license": "Zlib",
+      "role": "bundled runtime (transitive: FreeType, OpenSSL)",
+      "notice": "docs/licenses/zlib.txt",
+      "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+      "binaries": [
+        "libz",
+        "zlib1",
+        "zlib"
+      ]
+    },
+    {
+      "name": "Lua",
+      "version": "5.4.7",
+      "license": "MIT",
+      "role": "runtime (server mods, M8-07)",
+      "notice": "docs/licenses/Lua.txt",
+      "sha256": "64fdf827d7df6666b900505ff5972c533b34b93c363cf718cbba7f4e985a42d1"
+    }
+  ]
+}

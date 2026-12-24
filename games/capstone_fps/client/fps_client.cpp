@@ -1,6 +1,8 @@
 // games/capstone_fps/client/fps_client.cpp
 #include "fps_client.h"
+#include "common/saved_bindings.h"
 
+#include "core/atomic_file.h"
 #include "core/log.h"
 #include "physics/physics_world.h"
 #include "render/screenshot.h"
@@ -96,9 +98,9 @@ FpsApp::FpsApp(ClientOptions options)
       m_start(std::chrono::steady_clock::now())
 {
     m_content = std::make_unique<Content>(m_options.content);
-    m_view = std::make_unique<FpsView>(rhiDevice(), jobSystem(), *m_content, m_options.quality,
-                                       std::max(window().framebufferWidth(), 1u),
-                                       std::max(window().framebufferHeight(), 1u));
+    m_view = std::make_unique<FpsView>(
+        rhiDevice(), jobSystem(), *m_content, m_options.settings.quality,
+        std::max(window().framebufferWidth(), 1u), std::max(window().framebufferHeight(), 1u));
     if (m_options.renderWidth != 0) {
         m_view->setRenderSize(m_options.renderWidth, m_options.renderHeight);
     }
@@ -114,7 +116,9 @@ FpsApp::FpsApp(ClientOptions options)
     m_input.bindAction("FreeCamera", {ge::InputSource::key(ge::Key::F)});
     m_input.bindAction("NextTarget", {ge::InputSource::mouse(ge::MouseButton::Left)}, "Spectate");
     m_input.bindAction("PrevTarget", {ge::InputSource::mouse(ge::MouseButton::Right)}, "Spectate");
-    m_input.setLookSensitivity(m_options.sensitivity);
+    m_defaultInput = m_input;
+    loadBindings();
+    applySettings();
 
     if (m_options.mode == ClientMode::Demo) {
         m_demo = std::make_unique<ge::net::DemoPlayer>(m_options.demo, m_content->loader());
@@ -136,13 +140,143 @@ FpsApp::FpsApp(ClientOptions options)
             m_input.pushContext("Spectate");
         }
     }
-    input().requestCursorCapture(m_options.mode == ClientMode::Play && !m_options.autoplay);
+    m_menu = m_options.openSettings && m_options.mode != ClientMode::Demo && !m_options.autoplay;
+    input().requestCursorCapture(m_options.mode == ClientMode::Play && !m_options.autoplay &&
+                                 !m_menu);
 }
 
 FpsApp::~FpsApp()
 {
+    const std::filesystem::path telemetry = telemetryPath();
+    if (m_telemetry.consent() && !telemetry.empty()) {
+        try {
+            std::error_code ec;
+            std::filesystem::create_directories(telemetry.parent_path(), ec);
+            m_telemetry.write(telemetry);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "telemetry: %s\n", e.what());
+        }
+    }
     m_hud.reset();
     m_view.reset();
+}
+
+// --- Settings (M8-02 consent, M8-04 accessibility and controls) -----------------
+
+std::filesystem::path FpsApp::telemetryPath() const
+{
+    if (!m_options.telemetryFile.empty()) {
+        return m_options.telemetryFile;
+    }
+    if (m_options.settingsDirectory.empty()) {
+        return {};
+    }
+    return m_options.settingsDirectory / "telemetry" / "gefps-performance.json";
+}
+
+void FpsApp::applySettings()
+{
+    const ge::ui::ClientSettings& s = m_options.settings;
+    m_hud->accessibility = s.accessibility;
+    m_hud->language = s.language;
+    m_view->setReduceFlashes(s.accessibility.reduceFlashes);
+    m_input.setLookSensitivity(s.sensitivity);
+    m_input.setInvertLookY(s.invertY);
+    const bool consent = s.telemetryConsent || !m_options.telemetryFile.empty();
+    if (m_telemetry.consent() && !consent && m_options.telemetryFile.empty()) {
+        // Revoking consent also deletes what was kept locally.
+        std::error_code ec;
+        std::filesystem::remove(telemetryPath(), ec);
+    }
+    m_telemetry.setConsent(consent);
+    if (!s.toggleCrouch) {
+        m_crouchLatched = false;
+    }
+    if (!s.toggleWalk) {
+        m_walkLatched = false;
+    }
+}
+
+void FpsApp::saveSettings()
+{
+    m_settingsMenu.status.clear();
+    if (m_options.settingsDirectory.empty()) {
+        return;
+    }
+    std::string error;
+    if (!ge::ui::saveClientSettings(m_options.settingsDirectory / "gefps.cfg", m_options.settings,
+                                    &error)) {
+        m_settingsMenu.status = error;
+    }
+}
+
+void FpsApp::loadBindings()
+{
+    if (m_options.settingsDirectory.empty()) {
+        return;
+    }
+    const auto path = m_options.settingsDirectory / "gefps-bindings.cfg";
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
+        return;
+    }
+    if (std::filesystem::file_size(path, ec) > std::uintmax_t{64} * 1024) {
+        std::fprintf(stderr, "gefps: ignoring oversized bindings file\n");
+        return;
+    }
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    std::string error;
+    if (!capstone::applySavedBindings(m_defaultInput, text.str(), m_input, &error)) {
+        std::fprintf(stderr, "gefps: ignoring bindings (%s)\n", error.c_str());
+    }
+}
+
+void FpsApp::saveBindings()
+{
+    if (m_options.settingsDirectory.empty()) {
+        return;
+    }
+    std::string error;
+    std::error_code ec;
+    std::filesystem::create_directories(m_options.settingsDirectory, ec);
+    if (!ge::writeFileAtomically(m_options.settingsDirectory / "gefps-bindings.cfg",
+                                 m_input.serialize(), &error)) {
+        m_settingsMenu.status = error;
+    }
+}
+
+void FpsApp::captureRebind()
+{
+    const ge::Input& in = input();
+    if (in.wasKeyPressed(ge::Key::Escape)) {
+        m_rebindName.clear();
+        m_settingsMenu.rebinding.clear();
+        return;
+    }
+    ge::InputSource source;
+    for (std::size_t k = 0; k < ge::Input::kKeyCount && !source.valid(); ++k) {
+        if (in.wasKeyPressed(static_cast<ge::Key>(k))) {
+            source = ge::InputSource::key(static_cast<ge::Key>(k));
+        }
+    }
+    for (std::size_t b = 0; b < ge::Input::kMouseButtonCount && !source.valid(); ++b) {
+        if (in.wasMouseButtonPressed(static_cast<ge::MouseButton>(b))) {
+            source = ge::InputSource::mouse(static_cast<ge::MouseButton>(b));
+        }
+    }
+    if (!source.valid()) {
+        return;
+    }
+    const float sensitivity = m_input.lookSensitivity();
+    const bool invert = m_input.invertLookY();
+    m_input.rebindKeyboardMouse(m_rebindName, m_rebindSlot, source);
+    m_input.setLookSensitivity(sensitivity);
+    m_input.setInvertLookY(invert);
+    m_rebindName.clear();
+    m_settingsMenu.rebinding.clear();
+    saveBindings();
 }
 
 double FpsApp::now() const
@@ -215,7 +349,13 @@ ge::net::InputCommand FpsApp::sampleCommand()
     }};
     unsigned buttons = 0;
     for (const auto& [action, bit] : kButtons) {
-        if (held(action)) {
+        bool on = held(action);
+        if (bit == ge::net::button::crouch && m_options.settings.toggleCrouch) {
+            on = m_crouchLatched;
+        } else if (bit == ge::net::button::walk && m_options.settings.toggleWalk) {
+            on = m_walkLatched;
+        }
+        if (on) {
             buttons |= static_cast<unsigned>(bit);
         }
     }
@@ -253,8 +393,8 @@ void FpsApp::handleEvent(const std::string& text)
         std::string weapon;
         unsigned hs = 0;
         in >> a >> b >> weapon >> hs;
-        const std::string killer = a != 0 ? name(a, botOf(a)) : std::string("World");
-        pushFeed(killer + "  [" + weapon + (hs != 0 ? ", headshot" : "") + "]  " +
+        const std::string killer = a != 0 ? name(a, botOf(a)) : std::string(tr("World"));
+        pushFeed(killer + "  [" + weapon + (hs != 0 ? tr(", headshot") : "") + "]  " +
                      name(b, botOf(b)),
                  teamOf(a != 0 ? a : b));
     } else if (kind == "hit") {
@@ -267,26 +407,36 @@ void FpsApp::handleEvent(const std::string& text)
         in >> winner >> reason;
         static const char* reasons[] = {"", "elimination", "time", "the bomb", "defuse"};
         m_hudState.centre =
-            std::string(winner == ge::gameplay::kAttackers ? "Attackers" : "Defenders") +
-            " win the round (" + reasons[std::min(reason, 4u)] + ")";
+            std::string(winner == ge::gameplay::kAttackers ? tr("Attackers") : tr("Defenders")) +
+            tr(" win the round (") + tr(reasons[std::min(reason, 4u)]) + ")";
         m_hudState.centreTime = t;
+    } else if (kind == "notice") {
+        // A server mod's announcement (M8-07): shown verbatim, not translated.
+        std::string message;
+        std::getline(in >> std::ws, message);
+        m_hudState.centre = message;
+        m_hudState.centreTime = t;
+        m_hudState.feed.push_back({message, t, 0});
+        while (m_hudState.feed.size() > 6) {
+            m_hudState.feed.pop_front();
+        }
     } else if (kind == "plant") {
-        m_hudState.centre = "Bomb planted";
+        m_hudState.centre = tr("Bomb planted");
         m_hudState.centreTime = t;
     } else if (kind == "defuse") {
-        m_hudState.centre = "Bomb defused";
+        m_hudState.centre = tr("Bomb defused");
         m_hudState.centreTime = t;
     } else if (kind == "match") {
         unsigned winner = 0;
         in >> winner;
         m_hudState.centre =
-            std::string(winner == ge::gameplay::kAttackers ? "Attackers" : "Defenders") +
-            " win the match";
+            std::string(winner == ge::gameplay::kAttackers ? tr("Attackers") : tr("Defenders")) +
+            tr(" win the match");
         m_hudState.centreTime = t;
     } else if (kind == "bought") {
         std::string item;
         in >> item;
-        pushFeed("Bought " + item, m_hudState.team);
+        pushFeed(std::string(tr("Bought ")) + item, m_hudState.team);
     }
 }
 
@@ -295,14 +445,14 @@ void FpsApp::tickNetwork(double t, double /*frameSeconds*/)
     ge::net::NetworkClient& c = *m_client;
     c.poll(t);
     if (!c.failure().empty()) {
-        m_hudState.status = "Disconnected: " + c.failure();
+        m_hudState.status = std::string(tr("Disconnected: ")) + c.failure();
     } else if (c.disconnected()) {
-        m_hudState.status = "Disconnected";
+        m_hudState.status = tr("Disconnected");
     } else if (!c.ready()) {
-        m_hudState.status =
-            "Connecting to " + m_options.host + ":" + std::to_string(m_options.port) + "...";
+        m_hudState.status = std::string(tr("Connecting to ")) + m_options.host + ":" +
+                            std::to_string(m_options.port) + "...";
     } else if (!c.inGame()) {
-        m_hudState.status = "Joining...";
+        m_hudState.status = tr("Joining...");
     }
     if (c.ready() && !m_joined) {
         m_joined = m_options.mode == ClientMode::Spectate ? c.requestSpectate() : c.requestJoin();
@@ -518,7 +668,7 @@ void FpsApp::chooseCamera(const std::vector<PawnView>& pawns, double /*t*/, doub
         m_camera.eye = m_freePosition;
         m_camera.yaw = m_yaw;
         m_camera.pitch = m_pitch;
-        m_hudState.follow = "Free camera";
+        m_hudState.follow = tr("Free camera");
         return;
     }
     if (targets.empty()) {
@@ -572,8 +722,12 @@ void FpsApp::chooseCamera(const std::vector<PawnView>& pawns, double /*t*/, doub
     m_pitch = t.pose.pitch;
     m_freePosition = t.eye;
     char buf[96];
-    std::snprintf(buf, sizeof buf, "Following %s %u%s", t.bot ? "Bot" : "Player", t.id,
-                  t.health >= 0 ? (" (" + std::to_string(t.health) + " hp)").c_str() : "");
+    char health[32] = "";
+    if (t.health >= 0) {
+        std::snprintf(health, sizeof health, tr(" (%d hp)"), t.health);
+    }
+    std::snprintf(buf, sizeof buf, tr("Following %s %u%s"), t.bot ? tr("Bot") : tr("Player"), t.id,
+                  health);
     m_hudState.follow = buf;
 }
 
@@ -720,7 +874,15 @@ void FpsApp::render(double /*alpha*/)
     if (m_input.action("NetGraph").pressed) {
         m_netGraph = !m_netGraph;
     }
-    if (m_options.mode == ClientMode::Play && !m_options.autoplay) {
+    if (m_options.settings.toggleCrouch && m_input.action("Crouch").pressed) {
+        m_crouchLatched = !m_crouchLatched;
+    }
+    if (m_options.settings.toggleWalk && m_input.action("Sprint").pressed) {
+        m_walkLatched = !m_walkLatched;
+    }
+    if (!m_rebindName.empty()) {
+        captureRebind(); // every key goes to the binding being changed
+    } else if (m_options.mode != ClientMode::Demo && !m_options.autoplay) {
         if (m_input.action("Pause").pressed) {
             if (m_buyMenu) {
                 m_buyMenu = false;
@@ -728,10 +890,12 @@ void FpsApp::render(double /*alpha*/)
                 m_menu = !m_menu;
             }
         }
-        if (m_input.action("Buy").pressed) {
+        const bool playing = m_options.mode == ClientMode::Play;
+        if (playing && m_input.action("Buy").pressed) {
             m_buyMenu = !m_buyMenu;
         }
-        const bool wantCapture = !m_menu && !m_buyMenu;
+        // A spectator never captures the cursor (it clicks between players).
+        const bool wantCapture = playing && !m_menu && !m_buyMenu;
         if (input().isCursorCaptured() != wantCapture) {
             input().requestCursorCapture(wantCapture);
         }
@@ -778,8 +942,9 @@ void FpsApp::render(double /*alpha*/)
     m_hudState.netGraph = m_netGraph;
     m_hudState.fps = frameSeconds > 0.0 ? 1.0 / frameSeconds : 0.0;
     m_hudState.frameMs = frameSeconds * 1000.0;
-    if (m_menu) {
-        m_hudState.centre = "Paused (Escape to resume)";
+    m_telemetry.record(frameSeconds * 1000.0);
+    if (m_menu && m_options.mode == ClientMode::Demo) {
+        m_hudState.centre = tr("Paused (Escape to resume)");
         m_hudState.centreTime = t;
     }
 
@@ -789,8 +954,38 @@ void FpsApp::render(double /*alpha*/)
     }
     const auto sceneEnd = Clock::now();
     std::vector<std::string> purchases;
+    SettingsMenu* menu = nullptr;
+    if (m_menu) {
+        m_settingsMenu.settings = &m_options.settings;
+        m_settingsMenu.input = &m_input;
+        menu = &m_settingsMenu;
+    }
     m_hud->draw(m_hudState, window().width(), window().height(), static_cast<float>(frameSeconds),
-                t, purchases);
+                t, purchases, menu);
+    if (menu != nullptr) {
+        if (menu->changed) {
+            ge::ui::validateAccessibility(m_options.settings.accessibility);
+            applySettings();
+            saveSettings();
+        }
+        if (!menu->rebindName.empty()) {
+            m_rebindName = menu->rebindName;
+            m_rebindSlot = menu->rebindSlot;
+        }
+        if (menu->resetControls) {
+            const float sensitivity = m_input.lookSensitivity();
+            m_input = m_defaultInput;
+            m_input.setLookSensitivity(sensitivity);
+            m_input.setInvertLookY(m_options.settings.invertY);
+            saveBindings();
+        }
+        if (menu->resume) {
+            m_menu = false;
+        }
+        if (menu->quit) {
+            quit();
+        }
+    }
     m_hud->render(rhiDevice().immediateCommandList(), fbw, fbh);
     m_renderEnd = Clock::now();
     using Ms = std::chrono::duration<double, std::milli>;
@@ -877,7 +1072,7 @@ void FpsApp::finishBenchmark()
          << (m_options.renderHeight != 0 ? m_options.renderHeight : window().framebufferHeight())
          << ",\n  \"window_width\": " << window().framebufferWidth()
          << ",\n  \"window_height\": " << window().framebufferHeight() << ",\n  \"quality\": \""
-         << (m_options.quality == Quality::Competitive ? "competitive" : "high")
+         << ge::ui::qualityName(m_options.settings.quality)
          << "\",\n  \"vsync\": false,\n  \"autoplay\": " << (m_options.autoplay ? "true" : "false")
          << ",\n  \"mode\": \""
          << (m_options.mode == ClientMode::Demo       ? "demo"

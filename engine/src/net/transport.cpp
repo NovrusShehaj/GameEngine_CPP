@@ -1,10 +1,14 @@
 #include "net/transport.h"
+#include "connect_limiter.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <enet/enet.h>
 #include <map>
+#include <mutex>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 
 namespace ge::net
 {
@@ -25,6 +29,10 @@ struct EnetRuntime {
         enet_deinitialize();
     }
 };
+class EnetTransport;
+std::mutex g_registryMutex;
+std::map<const ENetHost*, EnetTransport*> g_registry;
+
 class EnetTransport final : public INetTransport
 {
 public:
@@ -32,7 +40,9 @@ public:
     EnetTransport& operator=(const EnetTransport&) = delete;
     EnetTransport(EnetTransport&&) = delete;
     EnetTransport& operator=(EnetTransport&&) = delete;
-    EnetTransport(std::string_view bind, std::uint16_t portNumber, std::size_t capacity)
+    EnetTransport(std::string_view bind, std::uint16_t portNumber, std::size_t capacity,
+                  const ConnectLimits& limits)
+        : m_limiter(limits)
     {
         static EnetRuntime runtime;
         (void)runtime;
@@ -47,10 +57,40 @@ public:
             throw std::runtime_error("ENet bind failed");
         m_host->maximumPacketSize = maxPacketBytes;
         m_host->maximumWaitingData = std::size_t{256} * 1024u;
+        // M8-06: at most this many peers from one address, and CONNECT
+        // datagrams are rate-limited before ENet allocates a peer for them.
+        m_host->duplicatePeers =
+            std::clamp<std::size_t>(limits.maxPeersPerAddress, 1, ENET_PROTOCOL_MAXIMUM_PEER_ID);
+        {
+            const std::lock_guard lock(g_registryMutex);
+            g_registry[m_host] = this;
+        }
+        m_host->intercept = &EnetTransport::intercept;
     }
     ~EnetTransport() override
     {
+        {
+            const std::lock_guard lock(g_registryMutex);
+            g_registry.erase(m_host);
+        }
         enet_host_destroy(m_host);
+    }
+    std::uint64_t rejectedConnections() const noexcept override
+    {
+        return m_rejected;
+    }
+
+    // Runs inside enet_host_service for every received datagram, before ENet
+    // parses it. 1 drops the datagram, 0 lets ENet handle it.
+    static int ENET_CALLBACK intercept(ENetHost* host, ENetEvent* /*event*/)
+    {
+        EnetTransport* self = nullptr;
+        {
+            const std::lock_guard lock(g_registryMutex);
+            const auto it = g_registry.find(host);
+            self = it != g_registry.end() ? it->second : nullptr;
+        }
+        return self != nullptr && self->refuse(*host) ? 1 : 0;
     }
     PeerId connect(std::string_view hostname, std::uint16_t portNumber) override
     {
@@ -130,15 +170,53 @@ public:
     }
 
 private:
+    // A connection request is a datagram for the unassigned peer ID whose
+    // first command is CONNECT.
+    bool refuse(const ENetHost& host)
+    {
+        const std::size_t length = host.receivedDataLength;
+        const enet_uint8* data = host.receivedData;
+        if (data == nullptr || length < 2) {
+            return false;
+        }
+        const unsigned header =
+            (static_cast<unsigned>(data[0]) << 8u) | static_cast<unsigned>(data[1]);
+        const unsigned flags = static_cast<unsigned>(ENET_PROTOCOL_HEADER_FLAG_MASK) |
+                               static_cast<unsigned>(ENET_PROTOCOL_HEADER_SESSION_MASK);
+        const unsigned peer = header & ~flags;
+        if (peer != ENET_PROTOCOL_MAXIMUM_PEER_ID) {
+            return false;
+        }
+        const std::size_t commandAt =
+            (header & static_cast<unsigned>(ENET_PROTOCOL_HEADER_FLAG_SENT_TIME)) != 0 ? 4u : 2u;
+        if (length <= commandAt || (static_cast<unsigned>(data[commandAt]) &
+                                    static_cast<unsigned>(ENET_PROTOCOL_COMMAND_MASK)) !=
+                                       static_cast<unsigned>(ENET_PROTOCOL_COMMAND_CONNECT)) {
+            return false;
+        }
+        // steady_clock, not enet_time_get(): ENet's clock is 32-bit milliseconds
+        // and wraps after 49.7 days of uptime.
+        const double now =
+            std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+                .count();
+        if (m_limiter.admit(host.receivedAddress.host, now)) {
+            return false;
+        }
+        ++m_rejected;
+        return true;
+    }
+
     ENetHost* m_host = nullptr;
     PeerId m_next = 0;
     std::map<PeerId, ENetPeer*> m_peers;
+    ConnectLimiter m_limiter;
+    std::uint64_t m_rejected = 0;
 };
 } // namespace
 std::unique_ptr<INetTransport> makeEnetTransport(std::string_view bind, std::uint16_t port,
-                                                 std::size_t peers)
+                                                 std::size_t peers, const ConnectLimits& limits)
 {
-    return std::make_unique<EnetTransport>(bind, port, peers);
+    return std::make_unique<EnetTransport>(bind, port, peers, limits);
 }
 NetworkSimulator::NetworkSimulator(NetworkConditions c, std::uint64_t seed)
     : m_conditions(c), m_rng(seed ? seed : 1)

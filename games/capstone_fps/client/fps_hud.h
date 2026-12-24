@@ -7,8 +7,10 @@
 // ADR 0018 records the deviation from D-07 and the M5 follow-up.
 #pragma once
 
+#include "core/input_mapping.h"
 #include "gameplay/competitive_match.h"
 #include "render/imgui_layer.h"
+#include "ui/shipping_settings.h"
 
 #include <cstdint>
 #include <deque>
@@ -90,16 +92,41 @@ struct HudState {
     unsigned tickRate = 64;
 };
 
+// The pause menu's settings window (M8-04). The client owns the data; the HUD
+// edits `settings` in place and reports what the player asked for.
+struct SettingsMenu {
+    ge::ui::ClientSettings* settings = nullptr;
+    const ge::InputMapping* input = nullptr;
+    std::string rebinding; // the control waiting for a key ("": none)
+    std::string status;    // e.g. why settings could not be saved
+    // Outputs, cleared by the HUD at the start of every draw:
+    bool changed = false;
+    bool resume = false;
+    bool quit = false;
+    bool resetControls = false;
+    std::string rebindName; // the binding the player chose to rebind
+    ge::InputMapping::BindingSlot rebindSlot = ge::InputMapping::BindingSlot::Action;
+};
+
 class FpsHud
 {
 public:
     FpsHud(ge::rhi::IDevice& device, ge::render::ShaderSystem& shaders, ge::Window* window);
     // Builds the frame's HUD. `purchases` receives the buy-menu clicks.
+    ge::ui::AccessibilitySettings accessibility;
+    std::string language = "en";
+    GE_FORMAT_TRANSLATION(2) const char* tr(const char* english) const noexcept
+    {
+        return ge::ui::capstoneText(language, english);
+    }
+    // `menu`, when given, draws the settings window (the pause menu).
     void draw(const HudState& state, std::uint32_t width, std::uint32_t height, float dt,
-              double now, std::vector<std::string>& purchases);
+              double now, std::vector<std::string>& purchases, SettingsMenu* menu = nullptr);
     void render(ge::rhi::ICommandList& cmd, std::uint32_t fbWidth, std::uint32_t fbHeight);
 
 private:
+    void drawSettings(SettingsMenu& menu, float w, float h, float u);
+
     ge::render::ImGuiLayer m_imgui;
 };
 

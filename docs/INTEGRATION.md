@@ -1,6 +1,9 @@
 # Integration
 
-The public CMake target is `GameEngine::engine`, version `0.3.0`.
+The public CMake target is `GameEngine::engine`, version `0.4.0` (semantic
+versioning and the compatibility rules: [SDK_POLICY.md](SDK_POLICY.md)). The
+shortest path from an installed SDK to a running game is
+[FIRST_GAME.md](FIRST_GAME.md).
 
 Both consumption paths below are exercised automatically in CTest and CI.
 
@@ -27,7 +30,7 @@ cmake --install build --prefix /path/to/prefix
 In the downstream project:
 
 ```cmake
-find_package(GameEngine 0.3 CONFIG REQUIRED)
+find_package(GameEngine 0.4 CONFIG REQUIRED)
 target_link_libraries(mygame PRIVATE GameEngine::engine)
 ```
 
@@ -37,7 +40,10 @@ third-party code (`glad`, `stb_image_write`, `MikkTSpace`, `meshoptimizer`,
 private object libraries into `libengine.a` and never appears in public headers.
 The installed `GameEngineConfig.cmake` finds the system libraries the static
 library still links against: OpenSSL 3 (`libcrypto`, for the M6 network
-handshake and records), OpenGL, GLFW, glm, and FreeType (RmlUi's font engine).
+handshake and records), GLFW, glm, and FreeType (RmlUi's font engine). OpenGL
+is not linked: GLFW opens the driver at run time and glad loads every GL
+function from it, so a program built on the SDK starts on a machine without GL
+libraries (the dedicated server needs none).
 ENet 1.3.18 (M6 transport) is compiled into `libengine.a` like the other
 private third-party code; no ENet header is installed.
 
@@ -63,11 +69,15 @@ not OpenGL or GLFW.
 
 ## What is installed
 
-- `bin/gecook` (when `GAMEENGINE_BUILD_TOOLS=ON`)
+- `bin/gecook`, `bin/m7_capture` and, windowed, `bin/geeditor` (when `GAMEENGINE_BUILD_TOOLS=ON`)
 - `bin/{geserver,geclients,gedemo}`, plus `bin/gefps` in a windowed build, and
   `bin/capstone.gepak` when the tools are built to cook it (Capstone A)
-- `lib/libengine.a`
-- `include/{assets,core,ecs,gameplay,net,physics,rhi,render,scene}` (including
-  `ecs/ECSManager.inl`; zero OpenGL, ENet, OpenSSL or other third-party vendor
-  header dependencies)
+- `lib/libengine.a`, and with `GAMEENGINE_BUNDLE_RUNTIME_DEPS=ON` the shared
+  libraries it needs from the build host (SHIPPING.md)
+- `include/{ai,animation,assets,audio,core,diagnostics,ecs,gameplay,net,physics,render,rhi,scene,scripting,ui,world}`
+  (including the generated `core/version.h` and `ecs/ECSManager.inl`; zero
+  OpenGL, ENet, OpenSSL, Lua or other third-party vendor header dependencies)
+- `share/GameEngine/`: `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`, `docs/`,
+  `examples/first_game/`, `mods/` and, with `GAMEENGINE_BUILD_API_DOCS=ON`,
+  the Doxygen API reference in `api/`
 - `lib/cmake/GameEngine/{GameEngineConfig.cmake,GameEngineConfigVersion.cmake,GameEngineTargets.cmake}`

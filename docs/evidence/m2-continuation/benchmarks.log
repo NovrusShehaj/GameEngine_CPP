@@ -1,0 +1,9 @@
+ecs_iterate_1m_x3                       3.813 ms         0 allocs  checksum 5000000.000
+ecs_iterate_1m_sparse_match             1.784 ms         0 allocs  checksum 125000.000
+ecs_scheduler_2_parallel_systems        2.405 ms         3 allocs  checksum 0.000
+ecs_create_destroy_100k                 6.739 ms         0 allocs  checksum 0.000
+ecs_command_buffer_100k                 6.329 ms    100105 allocs  checksum 100000.000
+jobs_parallel_for_4m                    1.140 ms         4 allocs  checksum 4.502
+jobs_enqueue_10k_tasks                  4.077 ms       627 allocs  checksum 70000.000
+gate: 1M x 3 iterate < 5 ms single-threaded: PASS (3.813 ms)
+gate: 100k create/destroy per frame, 0 allocations after warm-up: PASS (0)

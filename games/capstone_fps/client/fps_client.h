@@ -13,6 +13,7 @@
 #include "common/content.h"
 #include "core/application.h"
 #include "core/input_mapping.h"
+#include "diagnostics/performance.h"
 #include "net/client_bot.h"
 #include "net/demo.h"
 #include "net/session.h"
@@ -44,7 +45,6 @@ struct ClientOptions {
     std::uint32_t renderWidth = 0; // 0: the window's size
     std::uint32_t renderHeight = 0;
     bool vsync = true;
-    Quality quality = Quality::Competitive;
     bool autoplay = false;       // the local player is driven by the bot brain
     double benchmarkSeconds = 0; // > 0: measure frame times for this long, then quit
     double benchmarkWarmup = 5;  // seconds ignored before measuring
@@ -57,7 +57,12 @@ struct ClientOptions {
     // seconds, then exit 3 unless the session survived: still connected and
     // still receiving snapshots at the end (a test).
     double suspendFor = 0;
-    float sensitivity = 0.0022f;
+    std::filesystem::path telemetryFile; // explicit file for this run's timings
+    // M8-02/M8-04: persisted settings (gefps.cfg, gefps-bindings.cfg in
+    // settingsDirectory; empty: nothing read or saved). Flags override them.
+    ge::ui::ClientSettings settings;
+    std::filesystem::path settingsDirectory;
+    bool openSettings = false; // start with the pause menu open (screenshots)
 };
 
 class FpsApp final : public ge::Application
@@ -83,6 +88,10 @@ protected:
     void onEvent(ge::Event& event) override;
 
 private:
+    GE_FORMAT_TRANSLATION(2) const char* tr(const char* english) const noexcept
+    {
+        return ge::ui::capstoneText(m_options.settings.language, english);
+    }
     double now() const;
     void loadMap(const std::string& path);
     void tickNetwork(double t, double frameSeconds);
@@ -95,8 +104,15 @@ private:
     void chooseCamera(const std::vector<PawnView>& pawns, double t, double frameSeconds);
     void fillHud(const std::vector<PawnView>& pawns, double t);
     void finishBenchmark();
+    std::filesystem::path telemetryPath() const;
+    void applySettings();
+    void saveSettings();
+    void loadBindings();
+    void saveBindings();
+    void captureRebind();
 
     ClientOptions m_options;
+    ge::diagnostics::PerformanceTelemetry m_telemetry;
     std::unique_ptr<Content> m_content;
     std::unique_ptr<ge::net::NetworkClient> m_client;
     std::unique_ptr<ge::net::DemoPlayer> m_demo;
@@ -104,6 +120,12 @@ private:
     std::unique_ptr<FpsView> m_view;
     std::unique_ptr<FpsHud> m_hud;
     ge::InputMapping m_input;
+    ge::InputMapping m_defaultInput; // "Reset controls" and new-control defaults
+    SettingsMenu m_settingsMenu;
+    std::string m_rebindName; // the binding waiting for a key
+    ge::InputMapping::BindingSlot m_rebindSlot = ge::InputMapping::BindingSlot::Action;
+    bool m_crouchLatched = false; // toggle crouch / walk state
+    bool m_walkLatched = false;
     std::string m_mapPath;
     std::chrono::steady_clock::time_point m_start;
     double m_lastFrame = 0.0;

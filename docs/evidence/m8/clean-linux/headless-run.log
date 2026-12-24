@@ -1,0 +1,44 @@
+== system
+NAME="Arch Linux"
+ldd (GNU libc) 2.44
+== libraries geserver resolves
+linux-vdso.so.1 
+libfreetype.so.6 /opt/GameEngine/bin/../lib/libfreetype.so.6
+libcrypto.so.3 /opt/GameEngine/bin/../lib/libcrypto.so.3
+libgcc_s.so.1 /usr/lib/libgcc_s.so.1
+libm.so.6 /usr/lib/libm.so.6
+libc.so.6 /usr/lib/libc.so.6
+/lib64/ld-linux-x86-64.so.2 /usr/lib64/ld-linux-x86-64.so.2
+libz.so.1 /opt/GameEngine/bin/../lib/libz.so.1
+libbz2.so.1.0 /opt/GameEngine/bin/../lib/libbz2.so.1.0
+libpng16.so.16 /opt/GameEngine/bin/../lib/libpng16.so.16
+libbrotlidec.so.1 /opt/GameEngine/bin/../lib/libbrotlidec.so.1
+libbrotlienc.so.1 /opt/GameEngine/bin/../lib/libbrotlienc.so.1
+libzstd.so.1 /opt/GameEngine/bin/../lib/libzstd.so.1
+libbrotlicommon.so.1 /opt/GameEngine/bin/../lib/libbrotlicommon.so.1
+== libraries gefps resolves
+linux-vdso.so.1 
+libfreetype.so.6 /opt/GameEngine/bin/../lib/libfreetype.so.6
+libcrypto.so.3 /opt/GameEngine/bin/../lib/libcrypto.so.3
+libgcc_s.so.1 /usr/lib/libgcc_s.so.1
+libm.so.6 /usr/lib/libm.so.6
+libc.so.6 /usr/lib/libc.so.6
+/lib64/ld-linux-x86-64.so.2 /usr/lib64/ld-linux-x86-64.so.2
+libz.so.1 /opt/GameEngine/bin/../lib/libz.so.1
+libbz2.so.1.0 /opt/GameEngine/bin/../lib/libbz2.so.1.0
+libpng16.so.16 /opt/GameEngine/bin/../lib/libpng16.so.16
+libbrotlidec.so.1 /opt/GameEngine/bin/../lib/libbrotlidec.so.1
+libbrotlienc.so.1 /opt/GameEngine/bin/../lib/libbrotlienc.so.1
+libzstd.so.1 /opt/GameEngine/bin/../lib/libzstd.so.1
+libbrotlicommon.so.1 /opt/GameEngine/bin/../lib/libbrotlicommon.so.1
+geclients rc=0
+geserver rc=0
+mod announcer: announcer ready
+mod announcer: round 1 to the defenders (0-1), 5 headshots so far
+mod announcer: match over, team 2 won; 4 humans and 6 bots played
+match finished: attackers=0 defenders=1
+{"frames":2048,"hash":10493917274229513543,"finished":true}
+gedemo rc=0
+m7_capture rc=0
+/clean-test.sh: line 22:    63 Segmentation fault         (core dumped) $G/bin/geserver --crash-dir $O/crashes --crash-test segv > /dev/null 2>&1
+crash test rc=139 reports=1

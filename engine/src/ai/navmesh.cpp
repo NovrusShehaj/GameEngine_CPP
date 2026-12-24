@@ -26,6 +26,130 @@ using ContourSetPtr = std::unique_ptr<rcContourSet, decltype(&rcFreeContourSet)>
 using PolyMeshPtr = std::unique_ptr<rcPolyMesh, decltype(&rcFreePolyMesh)>;
 using PolyMeshDetailPtr = std::unique_ptr<rcPolyMeshDetail, decltype(&rcFreePolyMeshDetail)>;
 
+// Detour trusts its native blob after checking only magic/version. Validate the
+// exact subset emitted by our baker before any pointer arithmetic in Detour.
+// Off-mesh links are not authored by this baker and are deliberately rejected.
+bool validateTile(const NavMeshTileData& tile, const NavMeshConfig& config)
+{
+    if (tile.bytes.size() < sizeof(dtMeshHeader) ||
+        tile.bytes.size() > std::size_t{16} * 1024 * 1024) {
+        return false;
+    }
+    dtMeshHeader h{};
+    std::memcpy(&h, tile.bytes.data(), sizeof h);
+    if (h.magic != DT_NAVMESH_MAGIC || h.version != DT_NAVMESH_VERSION || h.x != tile.coord.x ||
+        h.y != tile.coord.z || h.layer != 0 || h.polyCount <= 0 ||
+        h.polyCount > config.maxPolysPerTile || h.vertCount < 3 || h.vertCount > 65535 ||
+        h.maxLinkCount <= 0 || h.detailMeshCount != h.polyCount || h.detailVertCount < 0 ||
+        h.detailTriCount < 0 || h.bvNodeCount < 0 || h.offMeshConCount != 0 ||
+        h.offMeshBase != h.polyCount || !std::isfinite(h.bvQuantFactor) || h.bvQuantFactor <= 0) {
+        return false;
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (!std::isfinite(h.bmin[i]) || !std::isfinite(h.bmax[i]) || h.bmin[i] > h.bmax[i]) {
+            return false;
+        }
+    }
+    if (!std::isfinite(h.walkableHeight) || h.walkableHeight < 0 ||
+        !std::isfinite(h.walkableRadius) || h.walkableRadius < 0 ||
+        !std::isfinite(h.walkableClimb) || h.walkableClimb < 0) {
+        return false;
+    }
+    const auto aligned = [](std::size_t n) { return (n + 3u) & ~std::size_t{3}; };
+    std::size_t offset = aligned(sizeof h);
+    bool valid = true;
+    const auto section = [&](int count, std::size_t stride) {
+        const std::size_t start = offset;
+        if (count < 0 || static_cast<std::size_t>(count) >
+                             (tile.bytes.size() - std::min(offset, tile.bytes.size())) / stride) {
+            valid = false;
+            return start;
+        }
+        offset += aligned(static_cast<std::size_t>(count) * stride);
+        if (offset > tile.bytes.size()) {
+            valid = false;
+        }
+        return start;
+    };
+    const auto vertices = section(h.vertCount, sizeof(float) * 3);
+    const auto polygons = section(h.polyCount, sizeof(dtPoly));
+    section(h.maxLinkCount, sizeof(dtLink));
+    const auto details = section(h.detailMeshCount, sizeof(dtPolyDetail));
+    const auto detailVertices = section(h.detailVertCount, sizeof(float) * 3);
+    const auto triangles = section(h.detailTriCount, 4);
+    const auto nodes = section(h.bvNodeCount, sizeof(dtBVNode));
+    if (!valid || offset != tile.bytes.size()) {
+        return false;
+    }
+    const auto finiteVertices = [&](std::size_t begin, int count) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(count) * 3; ++i) {
+            float value = 0;
+            std::memcpy(&value, tile.bytes.data() + begin + i * sizeof value, sizeof value);
+            if (!std::isfinite(value) || std::abs(value) > 1.0e7f) {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (!finiteVertices(vertices, h.vertCount) ||
+        !finiteVertices(detailVertices, h.detailVertCount)) {
+        return false;
+    }
+    for (int i = 0; i < h.polyCount; ++i) {
+        dtPoly p{};
+        std::memcpy(&p, tile.bytes.data() + polygons + static_cast<std::size_t>(i) * sizeof p,
+                    sizeof p);
+        if (p.getType() != DT_POLYTYPE_GROUND || p.vertCount < 3 ||
+            p.vertCount > DT_VERTS_PER_POLYGON) {
+            return false;
+        }
+        for (unsigned j = 0; j < p.vertCount; ++j) {
+            if (p.verts[j] >= h.vertCount) {
+                return false;
+            }
+            if ((p.neis[j] & DT_EXT_LINK) != 0) {
+                if ((static_cast<unsigned>(p.neis[j]) & ~static_cast<unsigned>(DT_EXT_LINK)) > 7u) {
+                    return false;
+                }
+            } else if (p.neis[j] > h.polyCount) {
+                return false;
+            }
+        }
+        dtPolyDetail d{};
+        std::memcpy(&d, tile.bytes.data() + details + static_cast<std::size_t>(i) * sizeof d,
+                    sizeof d);
+        if (static_cast<std::uint64_t>(d.vertBase) + d.vertCount >
+                static_cast<std::uint64_t>(h.detailVertCount) ||
+            static_cast<std::uint64_t>(d.triBase) + d.triCount >
+                static_cast<std::uint64_t>(h.detailTriCount)) {
+            return false;
+        }
+        for (unsigned j = 0; j < d.triCount; ++j) {
+            const auto base = triangles + (static_cast<std::size_t>(d.triBase) + j) * 4;
+            for (unsigned k = 0; k < 3; ++k) {
+                if (tile.bytes[base + k] >= static_cast<unsigned>(p.vertCount) + d.vertCount) {
+                    return false;
+                }
+            }
+        }
+    }
+    for (int i = 0; i < h.bvNodeCount; ++i) {
+        dtBVNode n{};
+        std::memcpy(&n, tile.bytes.data() + nodes + static_cast<std::size_t>(i) * sizeof n,
+                    sizeof n);
+        if (n.i >= h.polyCount ||
+            (n.i < 0 && -static_cast<std::int64_t>(n.i) > h.bvNodeCount - i)) {
+            return false;
+        }
+        for (int j = 0; j < 3; ++j) {
+            if (n.bmin[j] > n.bmax[j]) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 float tileWorldSize(const NavMeshConfig& config)
 {
     return static_cast<float>(config.tileSizeCells) * std::max(config.cellSize, 0.01f);
@@ -51,13 +175,32 @@ bool NavMeshBuilder::bakeTile(const assets::CookedNavSource& source, const NavMe
         }
         return false;
     }
-    if (!(config.cellSize > 0.0f) || !(config.cellHeight > 0.0f) || config.tileSizeCells < 2) {
+    if (!std::isfinite(config.cellSize) || config.cellSize < 0.01f || config.cellSize > 100.0f ||
+        !std::isfinite(config.cellHeight) || config.cellHeight < 0.01f ||
+        config.cellHeight > 100.0f || !std::isfinite(config.agentHeight) ||
+        config.agentHeight < 0.01f || config.agentHeight > 100.0f ||
+        !std::isfinite(config.agentRadius) || config.agentRadius < 0 ||
+        config.agentRadius > 10.0f || !std::isfinite(config.agentMaxClimb) ||
+        config.agentMaxClimb < 0 || config.agentMaxClimb > 100.0f ||
+        !std::isfinite(config.agentMaxSlopeDegrees) || config.agentMaxSlopeDegrees < 0 ||
+        config.agentMaxSlopeDegrees > 89.0f || config.tileSizeCells < 2 ||
+        config.tileSizeCells > 512 || source.vertices.size() > 1000000 ||
+        source.indices.size() > 3000000) {
         if (outError != nullptr) {
             *outError = "invalid navmesh config";
         }
         return false;
     }
 
+    for (const auto& v : source.vertices) {
+        if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z) ||
+            std::abs(v.x) > 1.0e7f || std::abs(v.y) > 1.0e7f || std::abs(v.z) > 1.0e7f) {
+            if (outError) {
+                *outError = "invalid navigation vertex";
+            }
+            return false;
+        }
+    }
     const float cs = config.cellSize;
     const float ch = config.cellHeight;
     const rcConfig base = [&]() {
@@ -298,6 +441,12 @@ void NavMeshCellStreamer::onCellUnloading(const world::WorldCell& cell)
 // ---------------------------------------------------------------------------
 NavMesh::NavMesh(NavMeshConfig config) : m_config(config)
 {
+    if (m_config.maxTiles < 1 || m_config.maxTiles > 16384 || m_config.maxPolysPerTile < 1 ||
+        m_config.maxPolysPerTile > 65535 || !std::isfinite(m_config.cellSize) ||
+        m_config.cellSize < 0.01f || m_config.cellSize > 100.0f || m_config.tileSizeCells < 2 ||
+        m_config.tileSizeCells > 512) {
+        return;
+    }
     auto* nav = dtAllocNavMesh();
     if (nav == nullptr) {
         return;
@@ -338,9 +487,9 @@ NavMesh::~NavMesh()
 
 bool NavMesh::addTile(const NavMeshTileData& tile, std::string* outError)
 {
-    if (m_navMesh == nullptr || !tile.valid()) {
+    if (m_navMesh == nullptr || !validateTile(tile, m_config)) {
         if (outError != nullptr) {
-            *outError = "navmesh is not initialized or tile is empty";
+            *outError = "navmesh is not initialized or tile failed validation";
         }
         return false;
     }
@@ -453,9 +602,8 @@ bool NavMesh::findPath(const glm::dvec3& start, const glm::dvec3& end,
         return false;
     }
     outPath.reserve(static_cast<std::size_t>(straightCount));
-    for (int i = 0; i < straightCount; ++i) {
-        const std::size_t at = static_cast<std::size_t>(i) * 3;
-        outPath.emplace_back(straight[at], straight[at + 1], straight[at + 2]);
+    for (std::size_t i = 0; i < static_cast<std::size_t>(straightCount); ++i) {
+        outPath.emplace_back(straight[i * 3], straight[i * 3 + 1], straight[i * 3 + 2]);
     }
     return !outPath.empty();
 }

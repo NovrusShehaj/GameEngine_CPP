@@ -1,0 +1,5 @@
+Command: GE_TEST_FILTER='inside a pool task' timeout 5s build/core-continuation/core_tests
+Exit status before the job-system fix: 124 (timeout).
+The regression runs a two-task dependency graph from a one-worker JobSystem callback.
+The old graph waited on global pool idle, including its own callback.
+The same test passes in the final TSan and ASan/UBSan suites.

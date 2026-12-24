@@ -112,6 +112,30 @@
         "CMAKE_BUILD_TYPE": "Release",
         "GAMEENGINE_HEADLESS": "ON"
       }
+    },
+    {
+      "name": "shipping",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GAMEENGINE_ENABLE_LTO": "ON",
+        "GAMEENGINE_HEADLESS": "OFF",
+        "GAMEENGINE_BUNDLE_RUNTIME_DEPS": "ON",
+        "GAMEENGINE_BUILD_DEMO": "OFF",
+        "GAMEENGINE_STATIC_CXX_RUNTIME": "ON"
+      }
+    },
+    {
+      "name": "shipping-server",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GAMEENGINE_ENABLE_LTO": "ON",
+        "GAMEENGINE_HEADLESS": "ON",
+        "GAMEENGINE_BUNDLE_RUNTIME_DEPS": "ON",
+        "GAMEENGINE_BUILD_DEMO": "OFF",
+        "GAMEENGINE_STATIC_CXX_RUNTIME": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -154,6 +178,14 @@
     {
       "name": "headless",
       "configurePreset": "headless"
+    },
+    {
+      "name": "shipping",
+      "configurePreset": "shipping"
+    },
+    {
+      "name": "shipping-server",
+      "configurePreset": "shipping-server"
     }
   ],
   "testPresets": [
@@ -221,6 +253,20 @@
         "ASAN_OPTIONS": "detect_leaks=1:abort_on_error=1",
         "LSAN_OPTIONS": "suppressions=${sourceDir}/cmake/lsan.supp",
         "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+      }
+    },
+    {
+      "name": "shipping",
+      "configurePreset": "shipping",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "shipping-server",
+      "configurePreset": "shipping-server",
+      "output": {
+        "outputOnFailure": true
       }
     }
   ]

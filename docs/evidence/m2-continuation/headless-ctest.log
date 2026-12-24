@@ -1,0 +1,35 @@
+Internal ctest changing into directory: /home/nov/Github/GameEngine_CPP/build/headless
+Test project /home/nov/Github/GameEngine_CPP/build/headless
+      Start  1: engine_tests
+ 1/12 Test  #1: engine_tests ......................   Passed    0.30 sec
+      Start  2: runtime_parser_isolation
+ 2/12 Test  #2: runtime_parser_isolation ..........   Passed    0.30 sec
+      Start  3: consumer_subdirectory
+ 3/12 Test  #3: consumer_subdirectory .............   Passed    0.23 sec
+      Start  4: m7_capture_smoke
+ 4/12 Test  #4: m7_capture_smoke ..................   Passed    0.02 sec
+      Start  5: m7_capture_rejects_bad_duration
+ 5/12 Test  #5: m7_capture_rejects_bad_duration ...   Passed    0.00 sec
+      Start  6: m6_network_tests
+ 6/12 Test  #6: m6_network_tests ..................   Passed    6.08 sec
+      Start  7: m8_crash_reporting
+ 7/12 Test  #7: m8_crash_reporting ................   Passed    2.47 sec
+      Start  8: m8_localization_coverage
+ 8/12 Test  #8: m8_localization_coverage ..........   Passed    0.03 sec
+      Start  9: m8_server_mods
+ 9/12 Test  #9: m8_server_mods ....................   Passed   34.74 sec
+      Start 10: m8_optimization_pipeline
+10/12 Test #10: m8_optimization_pipeline ..........   Passed    1.63 sec
+      Start 11: m2_benchmark_report_gate
+11/12 Test #11: m2_benchmark_report_gate ..........   Passed    0.62 sec
+      Start 12: m2_ecs_allocation_gate
+12/12 Test #12: m2_ecs_allocation_gate ............   Passed    0.07 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Label Time Summary:
+cpu         =   7.65 sec*proc (9 tests)
+network     =  40.82 sec*proc (2 tests)
+shipping    =  38.84 sec*proc (3 tests)
+
+Total Test time (real) =  46.51 sec

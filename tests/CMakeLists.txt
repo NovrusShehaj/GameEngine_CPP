@@ -6,9 +6,15 @@
 
 set(GE_CPU_TEST_SOURCES
     test_main.cpp
+    m8_shipping_tests.cpp
+    m8_lua_tests.cpp
+    m8_review_tests.cpp
     frame_clock_tests.cpp
     ecs_tests.cpp
     ecs_storage_tests.cpp
+    m2_ecs_v2_tests.cpp
+    m2_memory_tests.cpp
+    m2_job_tests.cpp
     scene_tests.cpp
     scene_ecs_tests.cpp
     transform_v2_tests.cpp
@@ -96,7 +102,11 @@ if(TARGET gecook)
         GECOOK_EXECUTABLE_PATH="$<TARGET_FILE:gecook>"
     )
 endif()
-target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+    # m8_review_tests: the Capstone client's saved-bindings helper and the
+    # engine's internal connect limiter.
+    "${CMAKE_CURRENT_SOURCE_DIR}/../games/capstone_fps"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../engine/src")
 target_compile_definitions(engine_tests PRIVATE
     GE_SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
 )
@@ -221,6 +231,11 @@ endif()
 # M4-05: the real geeditor binary builds, saves and re-saves a level from a script.
 # The windowed run renders every frame (needs a display, like the gl label);
 # --headless runs the same script without a window.
+#
+# Programs that open a window print this when there is no display or no
+# OpenGL 4.6 core context. Their tests then report as skipped, as
+# gl_context_tests does with exit code 77, rather than as failures.
+set(GE_NO_WINDOW_SKIP_REGEX "glfwCreateWindow failed")
 if(TARGET geeditor)
     set(_ge_editor_fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/editor_project)
     foreach(_ge_mode windowed headless)
@@ -239,6 +254,10 @@ if(TARGET geeditor)
                          -DHEADLESS=${_ge_headless}
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/run_geeditor_script.cmake)
         set_tests_properties(geeditor_script_${_ge_mode} PROPERTIES LABELS "${_ge_label}" TIMEOUT 300)
+        if(NOT _ge_headless)
+            set_tests_properties(geeditor_script_${_ge_mode} PROPERTIES
+                SKIP_REGULAR_EXPRESSION "${GE_NO_WINDOW_SKIP_REGEX}")
+        endif()
     endforeach()
 endif()
 
@@ -280,10 +299,24 @@ set_tests_properties(consumer_subdirectory PROPERTIES LABELS "cpu" TIMEOUT 240)
 
 # M7-11: the headless capture harness is a CI gate, not a manual tool.
 if(TARGET m7_capture)
+    # Under sanitizers the RSS-based gates (memory slope, peak RAM) measure the
+    # sanitizer's allocator and shadow memory, not the engine: the run must
+    # still finish without a sanitizer report, but --strict is for normal builds.
+    if(GAMEENGINE_ENABLE_SANITIZERS)
+        set(_ge_capture_strict "")
+    else()
+        set(_ge_capture_strict --strict)
+    endif()
     add_test(NAME m7_capture_smoke
              COMMAND m7_capture --mode both --seconds 0.5 --warmup 0.5
-                     --output ${CMAKE_CURRENT_BINARY_DIR}/m7_capture_smoke --strict)
+                     --output ${CMAKE_CURRENT_BINARY_DIR}/m7_capture_smoke ${_ge_capture_strict})
     set_tests_properties(m7_capture_smoke PROPERTIES LABELS "cpu" TIMEOUT 300)
+    # A mistyped duration used to become 0 s: nothing recorded, and exit 0
+    # without --strict. It must be refused before anything runs.
+    add_test(NAME m7_capture_rejects_bad_duration
+             COMMAND m7_capture --seconds ten --output ${CMAKE_CURRENT_BINARY_DIR}/m7_capture_bad)
+    set_tests_properties(m7_capture_rejects_bad_duration PROPERTIES LABELS "cpu" TIMEOUT 60
+                         PASS_REGULAR_EXPRESSION "--seconds needs a positive number")
 endif()
 
 # M6: Capstone A networking and match tests. They load the real cooked map,
@@ -307,5 +340,72 @@ if(TARGET gefps AND TARGET capstone_content)
     add_test(NAME capstone_client_smoke
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_capstone_client.py
                      --bin $<TARGET_FILE_DIR:gefps>)
-    set_tests_properties(capstone_client_smoke PROPERTIES LABELS "gl;network" TIMEOUT 300)
+    set_tests_properties(capstone_client_smoke PROPERTIES LABELS "gl;network" TIMEOUT 300
+        SKIP_REGULAR_EXPRESSION "${GE_NO_WINDOW_SKIP_REGEX}")
+endif()
+
+# M8-02: the in-process crash pipeline, end to end on the real (stripped)
+# geserver: report -> intake -> symbols by build ID from the symbol server.
+# The crash handler stands down under sanitizers, so the test does too.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET geserver AND NOT GAMEENGINE_ENABLE_SANITIZERS)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_crash_reporting COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/m8_crash_pipeline_test.py --binary $<TARGET_FILE:geserver>)
+    set_tests_properties(m8_crash_reporting PROPERTIES LABELS "shipping" TIMEOUT 300)
+endif()
+
+# M8-01: the SDK API surface may only grow within a minor version. The
+# baseline is recorded from a windowed GCC build without LTO (LTO objects
+# carry IR, not symbols); scripts/api_surface.py documents the procedure.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT GAMEENGINE_HEADLESS AND NOT GAMEENGINE_ENABLE_LTO)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_api_surface COMMAND ${Python3_EXECUTABLE}
+        ${PROJECT_SOURCE_DIR}/scripts/api_surface.py check --library $<TARGET_FILE:engine>
+        --baseline ${PROJECT_SOURCE_DIR}/docs/api/surface-${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.txt)
+    set_tests_properties(m8_api_surface PROPERTIES LABELS "cpu;shipping" TIMEOUT 120)
+endif()
+
+# M8-05: the "make your first game" tutorial builds and plays to the end.
+if(NOT GAMEENGINE_HEADLESS)
+    add_subdirectory("${PROJECT_SOURCE_DIR}/examples/first_game"
+                     "${CMAKE_BINARY_DIR}/examples/first_game")
+    gameengine_set_warnings(first_game)
+    add_test(NAME m8_first_game_tutorial COMMAND first_game --autoplay --frames 3000)
+    set_tests_properties(m8_first_game_tutorial PROPERTIES LABELS "gl" TIMEOUT 120
+        SKIP_REGULAR_EXPRESSION "${GE_NO_WINDOW_SKIP_REGEX}")
+endif()
+
+# M8-04: every string the Capstone A client translates has a Spanish entry.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME m8_localization_coverage COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/m8_localization_coverage_test.py)
+set_tests_properties(m8_localization_coverage PROPERTIES LABELS "cpu" TIMEOUT 60)
+
+# M8-07: sandboxed Lua mods in a real bots-only geserver match.
+if(TARGET geserver AND TARGET capstone_content)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_server_mods COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/m8_server_mods_test.py --server $<TARGET_FILE:geserver>)
+    set_tests_properties(m8_server_mods PROPERTIES LABELS "network;shipping" TIMEOUT 400)
+endif()
+
+# M8 diagnostics use real ELF executables, split symbols and an OS core dump.
+# Explicit opt-in because container ptrace policies can prohibit capture.
+option(GAMEENGINE_TEST_CRASH_PIPELINE "Exercise native debugger/core symbolication" OFF)
+if(GAMEENGINE_TEST_CRASH_PIPELINE)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "Crash pipeline integration test currently supports Linux")
+    endif()
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_crash_pipeline COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/m8_tools_tests.py)
+    set_tests_properties(m8_crash_pipeline PROPERTIES LABELS "shipping" TIMEOUT 240)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME m8_optimization_pipeline COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/m8_optimization_test.py
+        --compiler ${CMAKE_CXX_COMPILER} --c-compiler ${CMAKE_C_COMPILER}
+        --kind ${CMAKE_CXX_COMPILER_ID})
+    set_tests_properties(m8_optimization_pipeline PROPERTIES LABELS "shipping" TIMEOUT 240)
 endif()

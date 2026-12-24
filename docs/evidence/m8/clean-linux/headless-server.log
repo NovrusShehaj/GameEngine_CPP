@@ -1,0 +1,8 @@
+mods observe only: recordings are unaffected
+mod announcer: announcer ready
+mod loaded: announcer.lua
+listening 7799 tick_rate=64 map=maps/switchyard.level identity=4eced5c6ad8b873b1662dfdc36397838caaec89b54546cf8decae5007f166881
+mod announcer: round 1 to the defenders (0-1), 5 headshots so far
+mod announcer: match over, team 2 won; 4 humans and 6 bots played
+match finished: attackers=0 defenders=1
+{"server":{"ticks":2048,"max_tick_ms":2.7806,"p50_tick_ms":0.3,"p99_tick_ms":0.65,"p999_tick_ms":1.05,"mean_tick_ms":0.26742,"inputs":6884,"duplicate_inputs":10320,"input_gaps":0,"rejected":0,"snapshots":4084,"deferred":6671,"sent_bytes":346023,"maps":1,"reports_matched":4,"reports_mismatched":0,"reports_unknown":0,"attackers":0,"defenders":1,"finished":true,"slow_ticks":[{"tick":8,"phase":1,"ms":2.01359,"poll_ms":1.48971,"simulate_ms":0.024774,"snapshot_ms":0.265176,"flush_ms":0.010929,"cpu_ms":0.517411},{"tick":1128,"phase":2,"ms":2.7806,"poll_ms":0.136657,"simulate_ms":0.050043,"snapshot_ms":2.53952,"flush_ms":0.060666,"cpu_ms":0.498541}]}}

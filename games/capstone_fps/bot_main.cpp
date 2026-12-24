@@ -6,6 +6,7 @@
 // paths. At the end each client asks the server to verify its last decoded
 // world, and the run prints one JSON line per client.
 #include "common/content.h"
+#include "common/crash_reporting.h"
 #include "net/client_bot.h"
 
 #include <algorithm>
@@ -35,6 +36,7 @@ std::string readFile(const std::filesystem::path& path)
 int main(int argc, char** argv)
 {
     try {
+        capstone::installCrashReporting(argc, argv, "geclients");
         std::string host = "127.0.0.1";
         unsigned port = 7777;
         unsigned count = 10;

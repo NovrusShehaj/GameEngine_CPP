@@ -1,6 +1,7 @@
 // engine/src/gameplay/save_system.cpp
 // Versioned reflected save snapshots (M5-09).
 #include "gameplay/save_system.h"
+#include "core/atomic_file.h"
 
 #include "core/log.h"
 #include "scene/components.h"
@@ -505,47 +506,7 @@ bool restoreSave(const SaveGame& save, Scene& scene, const scene::ComponentRegis
 // ---------------------------------------------------------------------------
 bool writeSaveFile(const std::filesystem::path& path, const SaveGame& save, std::string* outError)
 {
-    // A temporary file plus a rename: a crash mid-write leaves the previous save
-    // intact rather than a truncated one.
-    const std::filesystem::path temporary = path.string() + ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        if (!out) {
-            if (outError != nullptr) {
-                *outError = "cannot open '" + temporary.string() + "' for writing";
-            }
-            return false;
-        }
-        const std::string text = save.toJson();
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!out) {
-            if (outError != nullptr) {
-                *outError = "failed writing '" + temporary.string() + "'";
-            }
-            return false;
-        }
-    }
-    std::error_code renameError;
-    std::filesystem::rename(temporary, path, renameError);
-    if (renameError) {
-        // A rename across filesystems fails; fall back to copy-and-remove. The
-        // copy's own result decides success: removing the temporary afterwards
-        // must not overwrite it, and when the copy fails the temporary (the
-        // only copy of the new data) is kept.
-        std::error_code copyError;
-        std::filesystem::copy_file(temporary, path,
-                                   std::filesystem::copy_options::overwrite_existing, copyError);
-        if (copyError) {
-            if (outError != nullptr) {
-                *outError = "cannot move '" + temporary.string() + "' to '" + path.string() +
-                            "': " + copyError.message();
-            }
-            return false;
-        }
-        std::error_code removeError;
-        std::filesystem::remove(temporary, removeError);
-    }
-    return true;
+    return ge::writeFileAtomically(path, save.toJson(), outError);
 }
 
 bool readSaveFile(const std::filesystem::path& path, SaveGame& outSave, std::string* outError)
@@ -557,9 +518,26 @@ bool readSaveFile(const std::filesystem::path& path, SaveGame& outSave, std::str
         }
         return false;
     }
-    std::ostringstream buffer;
-    buffer << in.rdbuf();
-    return SaveGame::fromJson(buffer.str(), outSave, outError);
+    constexpr std::size_t maxBytes = std::size_t{16} * 1024 * 1024;
+    std::string text;
+    char chunk[8192];
+    while (in.read(chunk, sizeof chunk) || in.gcount() != 0) {
+        const auto count = static_cast<std::size_t>(in.gcount());
+        if (text.size() > maxBytes - count) {
+            if (outError) {
+                *outError = "save exceeds 16 MiB limit";
+            }
+            return false;
+        }
+        text.append(chunk, count);
+    }
+    if (!in.eof()) {
+        if (outError) {
+            *outError = "error reading save";
+        }
+        return false;
+    }
+    return SaveGame::fromJson(text, outSave, outError);
 }
 
 // ---------------------------------------------------------------------------

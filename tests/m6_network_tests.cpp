@@ -29,6 +29,13 @@
 #include <random>
 #include <thread>
 
+#if defined(__linux__)
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 using namespace ge;
 using namespace ge::net;
 using gameplay::CompetitiveMatch;
@@ -1769,3 +1776,115 @@ TEST_CASE("M6-02: real ENet carries an authenticated session and a welcome")
     CHECK(client.world().sequence > 0);
     CHECK(server.started());
 }
+
+#if defined(__linux__)
+namespace
+{
+// A well-formed ENet CONNECT datagram: protocol header (unassigned peer 0xFFF,
+// sent-time flag) and a CONNECT command that ENet would allocate a peer for.
+std::vector<std::uint8_t> forgedConnect(std::uint32_t connectId)
+{
+    std::vector<std::uint8_t> d;
+    const auto u8 = [&](unsigned v) { d.push_back(static_cast<std::uint8_t>(v & 0xFFu)); };
+    const auto u16 = [&](unsigned v) {
+        u8(v >> 8u);
+        u8(v);
+    };
+    const auto u32 = [&](std::uint32_t v) {
+        u16(v >> 16u);
+        u16(v & 0xFFFFu);
+    };
+    u16(0x8FFF);
+    u16(0); // peer 0xFFF + sent-time flag, sent time
+    u8(0x82);
+    u8(0xFF);
+    u16(1); // CONNECT | ACKNOWLEDGE, channel 0xFF, sequence 1
+    u16(0);
+    u8(0xFF);
+    u8(0xFF); // outgoing peer, session ids
+    u32(1392);
+    u32(32768);
+    u32(2); // MTU, window, channels
+    u32(0);
+    u32(0); // bandwidth
+    u32(5000);
+    u32(2);
+    u32(2); // throttle
+    u32(connectId);
+    u32(0);
+    return d;
+}
+
+// Sends `count` forged CONNECTs to 127.0.0.1:port, each from its own socket.
+void floodConnects(std::uint16_t port, int count)
+{
+    sockaddr_in to{};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(port);
+    to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    for (int i = 0; i < count; ++i) {
+        const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+        REQUIRE(fd >= 0);
+        const auto bytes = forgedConnect(0x1000u + static_cast<std::uint32_t>(i));
+        ::sendto(fd, bytes.data(), bytes.size(), 0, reinterpret_cast<const sockaddr*>(&to),
+                 sizeof to);
+        ::close(fd);
+    }
+}
+
+void pump(INetTransport& server, double seconds)
+{
+    const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+    while (std::chrono::steady_clock::now() < end) {
+        (void)server.poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+}
+
+// A real ENet client from another address (127.0.0.2) tries to connect.
+bool legitimateClientConnects(INetTransport& server, double seconds)
+{
+    auto client = makeEnetTransport("127.0.0.2", 0, 1);
+    if (client->connect("127.0.0.1", server.port()) == 0) {
+        return false;
+    }
+    const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+    while (std::chrono::steady_clock::now() < end) {
+        (void)server.poll();
+        for (const NetEvent& e : client->poll()) {
+            if (e.kind == EventKind::Connected) {
+                return true;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return false;
+}
+} // namespace
+
+TEST_CASE("M8-06: a connection flood from one address cannot take every server slot")
+{
+    // The attack, shown with the limits off: twelve forged CONNECTs from one
+    // address take all eight slots and lock a real player out.
+    {
+        auto server = makeEnetTransport("127.0.0.1", 0, 8, ConnectLimits::unlimited());
+        floodConnects(server->port(), 12);
+        pump(*server, 0.2);
+        CHECK(!legitimateClientConnects(*server, 1.5));
+        CHECK(server->rejectedConnections() == 0);
+    }
+    // With limits, that address gets at most four slots and the rest of its
+    // requests are dropped before ENet allocates anything.
+    {
+        ConnectLimits limits;
+        limits.perAddressRate = 1.0;
+        limits.perAddressBurst = 4.0;
+        limits.maxPeersPerAddress = 4;
+        auto server = makeEnetTransport("127.0.0.1", 0, 8, limits);
+        floodConnects(server->port(), 12);
+        pump(*server, 0.2);
+        CHECK(server->rejectedConnections() == 8);
+        CHECK(legitimateClientConnects(*server, 3.0));
+    }
+}
+#endif

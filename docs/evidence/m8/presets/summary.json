@@ -1,0 +1,102 @@
+[
+  {
+    "gpu": "intel",
+    "preset": "competitive",
+    "renderer": "Mesa Intel(R) UHD Graphics 620 (WHL GT2)",
+    "render": "1920x1080",
+    "mean_fps": 84.85,
+    "one_percent_low_fps": 68.095,
+    "p99_frame_ms": 14.6854,
+    "gpu_ms_last_frame": 13.1149
+  },
+  {
+    "gpu": "intel",
+    "preset": "low",
+    "renderer": "Mesa Intel(R) UHD Graphics 620 (WHL GT2)",
+    "render": "1920x1080",
+    "mean_fps": 78.7498,
+    "one_percent_low_fps": 65.1907,
+    "p99_frame_ms": 15.3396,
+    "gpu_ms_last_frame": 13.8785
+  },
+  {
+    "gpu": "intel",
+    "preset": "medium",
+    "renderer": "Mesa Intel(R) UHD Graphics 620 (WHL GT2)",
+    "render": "1920x1080",
+    "mean_fps": 39.8804,
+    "one_percent_low_fps": 32.5373,
+    "p99_frame_ms": 30.7339,
+    "gpu_ms_last_frame": 26.6053
+  },
+  {
+    "gpu": "intel",
+    "preset": "high",
+    "renderer": "Mesa Intel(R) UHD Graphics 620 (WHL GT2)",
+    "render": "1920x1080",
+    "mean_fps": 33.2698,
+    "one_percent_low_fps": 26.8024,
+    "p99_frame_ms": 37.3101,
+    "gpu_ms_last_frame": 30.6953
+  },
+  {
+    "gpu": "intel",
+    "preset": "deck",
+    "renderer": "Mesa Intel(R) UHD Graphics 620 (WHL GT2)",
+    "render": "1280x800",
+    "mean_fps": 127.036,
+    "one_percent_low_fps": 101.924,
+    "p99_frame_ms": 9.81123,
+    "gpu_ms_last_frame": 7.70117
+  },
+  {
+    "gpu": "nvidia",
+    "preset": "competitive",
+    "renderer": "Quadro P520/PCIe/SSE2",
+    "render": "1920x1080",
+    "mean_fps": 160.451,
+    "one_percent_low_fps": 142.858,
+    "p99_frame_ms": 6.99996,
+    "gpu_ms_last_frame": 3.69251
+  },
+  {
+    "gpu": "nvidia",
+    "preset": "low",
+    "renderer": "Quadro P520/PCIe/SSE2",
+    "render": "1920x1080",
+    "mean_fps": 148.022,
+    "one_percent_low_fps": 131.565,
+    "p99_frame_ms": 7.60081,
+    "gpu_ms_last_frame": 4.18918
+  },
+  {
+    "gpu": "nvidia",
+    "preset": "medium",
+    "renderer": "Quadro P520/PCIe/SSE2",
+    "render": "1920x1080",
+    "mean_fps": 96.6814,
+    "one_percent_low_fps": 80.3644,
+    "p99_frame_ms": 12.4433,
+    "gpu_ms_last_frame": 8.42957
+  },
+  {
+    "gpu": "nvidia",
+    "preset": "high",
+    "renderer": "Quadro P520/PCIe/SSE2",
+    "render": "1920x1080",
+    "mean_fps": 88.3915,
+    "one_percent_low_fps": 75.0441,
+    "p99_frame_ms": 13.3255,
+    "gpu_ms_last_frame": 9.26925
+  },
+  {
+    "gpu": "nvidia",
+    "preset": "deck",
+    "renderer": "Quadro P520/PCIe/SSE2",
+    "render": "1280x800",
+    "mean_fps": 196.935,
+    "one_percent_low_fps": 178.169,
+    "p99_frame_ms": 5.61264,
+    "gpu_ms_last_frame": 2.34086
+  }
+]

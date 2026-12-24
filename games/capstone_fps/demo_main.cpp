@@ -1,6 +1,7 @@
 // games/capstone_fps/demo_main.cpp
 // gedemo: verifies a recorded match by deterministic replay (M6-07).
 #include "common/content.h"
+#include "common/crash_reporting.h"
 #include "net/demo.h"
 
 #include <iostream>
@@ -8,6 +9,7 @@
 int main(int argc, char** argv)
 {
     try {
+        capstone::installCrashReporting(argc, argv, "gedemo");
         std::filesystem::path contentPath = capstone::defaultContentPath(argv[0]);
         std::filesystem::path demo;
         for (int i = 1; i < argc; ++i) {

@@ -9,6 +9,7 @@
 include_guard(GLOBAL)
 
 function(gameengine_set_warnings target)
+    gameengine_shipping_target(${target})
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive- /Zc:__cplusplus)
         # windows.h (included by ENet, among others) defines min and max as

@@ -236,3 +236,31 @@ TEST_CASE("M7-08 navmesh tiles follow world-cell load and unload events")
     CHECK(!nav.hasTile(world::CellCoord{0, 0}));
     CHECK(nav.tileCount() == 0);
 }
+
+TEST_CASE("M8-06 malformed Detour tiles cannot read out of bounds or evict a valid tile")
+{
+    NavMeshConfig config;
+    NavMeshTileData tile;
+    std::string error;
+    REQUIRE(NavMeshBuilder::bakeTile(flatPlane(16.0f, 0.5f), config, {0, 0}, tile, &error));
+    NavMesh nav(config);
+    REQUIRE(nav.addTile(tile));
+    const auto hash = nav.stateHash();
+    // Every truncated prefix must be rejected before Detour receives it.
+    for (std::size_t length = 0; length < tile.bytes.size(); ++length) {
+        NavMeshTileData bad = tile;
+        bad.bytes.resize(length);
+        REQUIRE(!nav.addTile(bad));
+        REQUIRE(nav.stateHash() == hash);
+    }
+    NavMeshTileData bad = tile;
+    bad.bytes.insert(bad.bytes.end(), 16, 0);
+    CHECK(!nav.addTile(bad));
+    bad = tile;
+    bad.coord.x = 4;
+    CHECK(!nav.addTile(bad));
+    bad = tile;
+    std::fill(bad.bytes.begin(), bad.bytes.end(), 0xff);
+    CHECK(!nav.addTile(bad));
+    CHECK(nav.stateHash() == hash);
+}

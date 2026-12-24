@@ -1,0 +1,68 @@
+FFFFFFF....
+======================================================================
+FAIL: test_failed_gate_fails (__main__.BenchmarkGateTests.test_failed_gate_fails)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/nov/Github/GameEngine_CPP/tests/m2_benchmark_test.py", line 48, in test_failed_gate_fails
+    self.assertNotEqual(self.compare(report).returncode, 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_invalid_measurements_fail (__main__.BenchmarkGateTests.test_invalid_measurements_fail) (field='ms', value=nan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/nov/Github/GameEngine_CPP/tests/m2_benchmark_test.py", line 61, in test_invalid_measurements_fail
+    self.assertNotEqual(self.compare(report).returncode, 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_invalid_measurements_fail (__main__.BenchmarkGateTests.test_invalid_measurements_fail) (field='ms', value=-1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/nov/Github/GameEngine_CPP/tests/m2_benchmark_test.py", line 61, in test_invalid_measurements_fail
+    self.assertNotEqual(self.compare(report).returncode, 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_invalid_measurements_fail (__main__.BenchmarkGateTests.test_invalid_measurements_fail) (field='ms', value=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/nov/Github/GameEngine_CPP/tests/m2_benchmark_test.py", line 61, in test_invalid_measurements_fail
+    self.assertNotEqual(self.compare(report).returncode, 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_invalid_measurements_fail (__main__.BenchmarkGateTests.test_invalid_measurements_fail) (field='allocations', value=-1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/nov/Github/GameEngine_CPP/tests/m2_benchmark_test.py", line 61, in test_invalid_measurements_fail
+    self.assertNotEqual(self.compare(report).returncode, 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_missing_benchmark_fails (__main__.BenchmarkGateTests.test_missing_benchmark_fails)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/nov/Github/GameEngine_CPP/tests/m2_benchmark_test.py", line 53, in test_missing_benchmark_fails
+    self.assertNotEqual(self.compare(report).returncode, 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_missing_gates_fail (__main__.BenchmarkGateTests.test_missing_gates_fail)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/nov/Github/GameEngine_CPP/tests/m2_benchmark_test.py", line 66, in test_missing_gates_fail
+    self.assertNotEqual(self.compare(report).returncode, 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.568s
+
+FAILED (failures=7)

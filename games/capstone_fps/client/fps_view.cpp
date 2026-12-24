@@ -74,20 +74,14 @@ FpsView::FpsView(ge::rhi::IDevice& device, ge::JobSystem& jobs, Content& content
     ge::render::SceneRendererConfig rc;
     rc.width = width;
     rc.height = height;
-    if (quality == Quality::Competitive) {
-        // What competitive players run: no screen-space effects between them
-        // and the target, and the highest frame rate the GPU can give.
-        rc.msaaSamples = 1;
-        rc.post.enableSsao = false;
-        rc.post.enableBloom = false;
-        rc.post.enableFog = false;
-        rc.post.antiAliasing = ge::render::AntiAliasingMode::None;
-        rc.post.exposureEv100 = -1.0f;
-    } else {
-        rc.post.exposureEv100 = -1.0f;
-        rc.msaaSamples = 4;
-        rc.post.antiAliasing = ge::render::AntiAliasingMode::SMAA;
-    }
+    const auto profile = ge::ui::qualityProfile(quality);
+    rc.msaaSamples = profile.samples;
+    rc.post.enableSsao = profile.ssao;
+    rc.post.enableBloom = profile.bloom;
+    rc.post.enableFog = profile.fog;
+    rc.post.antiAliasing =
+        profile.smaa ? ge::render::AntiAliasingMode::SMAA : ge::render::AntiAliasingMode::None;
+    rc.post.exposureEv100 = -1.0f;
     m_renderer = std::make_unique<ge::render::SceneRenderer>(device, jobs, rc);
     m_cube = ge::render::MeshBuilder::createCube(device, 0.5f);
     m_sphere = ge::render::MeshBuilder::createSphere(device, 0.5f, 16, 10, false);
@@ -384,6 +378,9 @@ void FpsView::render(const std::vector<PawnView>& pawns, const CameraState& came
         addBox(centre, q, {0.012f, 0.012f, streak}, m_tracerMat, false);
     }
     for (const Flash& f : m_flashes) {
+        if (m_reduceFlashes) {
+            break;
+        }
         addBox(f.position, glm::quat(1, 0, 0, 0), glm::vec3(0.12f), m_flashMat, false);
         ge::render::ExtractedLocalLight light;
         light.type = ge::LightType::Point;

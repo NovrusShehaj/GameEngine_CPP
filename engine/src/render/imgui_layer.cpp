@@ -90,11 +90,18 @@ struct ImGuiLayer::Impl {
         ImGuiIO& io = ImGui::GetIO();
         // No imgui.ini in the working directory unless a tool asks for one.
         io.IniFilename = iniFilename.empty() ? nullptr : iniFilename.c_str();
+        const auto enable = [&io](int flag) {
+            io.ConfigFlags = static_cast<ImGuiConfigFlags>(static_cast<unsigned>(io.ConfigFlags) |
+                                                           static_cast<unsigned>(flag));
+        };
         if (options.docking) {
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+            enable(ImGuiConfigFlags_DockingEnable);
+        }
+        if (options.gamepadNav) {
+            enable(ImGuiConfigFlags_NavEnableGamepad);
         }
         if (options.keyboardNav) {
-            io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+            enable(ImGuiConfigFlags_NavEnableKeyboard);
         }
         io.BackendRendererName = "ge_rhi_gl46";
         const unsigned int flags =

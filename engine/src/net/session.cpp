@@ -618,6 +618,15 @@ void DedicatedServer::poll(double now)
             .count();
 }
 
+void DedicatedServer::announce(std::string_view text)
+{
+    std::string clean = "notice ";
+    for (const char c : text.substr(0, 160)) {
+        clean += c >= 0x20 && c < 0x7F ? c : '?';
+    }
+    broadcast(clean, true);
+}
+
 void DedicatedServer::publishEvents(double now)
 {
     (void)now;
@@ -638,6 +647,9 @@ void DedicatedServer::publishEvents(double now)
         broadcast(text, delayTicks == 0);
         if (delayTicks != 0) {
             m_spectatorEvents.emplace_back(m_serverTick, text);
+        }
+        if (m_eventListener) {
+            m_eventListener(text);
         }
     };
     using Kind = gameplay::MatchEvent::Kind;

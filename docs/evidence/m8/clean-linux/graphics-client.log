@@ -1,0 +1,8 @@
+Failed to load plugin: 'libgtk-3.so.0: cannot open shared object file: No such file or directory'
+[INFO] Window created: gefps - Capstone A (1920x1080, framebuffer 630x674)
+[INFO] RHI initialized: OpenGL 4.6 (Core Profile) Mesa 26.2.7-arch1.1 [Mesa Intel(R) UHD Graphics 620 (WHL GT2)] (BC7=1, BC5=1, maxSamples=16)
+[INFO] Application initialized: gefps - Capstone A
+[INFO] gefps: map maps/switchyard.level
+[INFO] Screenshot saved: /out/clean-gefps.png (1242x1340)
+[INFO] gefps: screenshot /out/clean-gefps.png written
+[INFO] Application shut down

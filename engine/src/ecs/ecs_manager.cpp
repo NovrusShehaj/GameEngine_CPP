@@ -1,6 +1,8 @@
 // engine/src/ecs/ecs_manager.cpp
 #include "ecs/ECSManager.h"
 
+#include <algorithm>
+#include <atomic>
 #include <stdexcept>
 #include <utility>
 
@@ -9,34 +11,42 @@ namespace ge
 
 // Shared component type-id allocator: one process-wide counter so distinct
 // component types can never collide.
+namespace
+{
+std::atomic<std::uint32_t> s_nextComponentType{0};
+}
+
 ComponentTypeId allocateComponentTypeId()
 {
-    static ComponentTypeId s_next = 0;
-    if (s_next >= kMaxComponentTypes) {
-        throw std::runtime_error(
-            "ECS: component type limit exceeded (kMaxComponentTypes=64); "
-            "raise kMaxComponentTypes before registering another component type");
+    const std::uint32_t id = s_nextComponentType.fetch_add(1, std::memory_order_relaxed);
+    if (id >= 0xFFFFu) {
+        throw std::runtime_error("ECS: all 65,535 component type ids are in use");
     }
-    return s_next++;
+    return static_cast<ComponentTypeId>(id);
+}
+
+ComponentTypeId componentTypeCount()
+{
+    return static_cast<ComponentTypeId>(
+        std::min<std::uint32_t>(s_nextComponentType.load(std::memory_order_relaxed), 0xFFFFu));
 }
 
 // --- Entity lifecycle -------------------------------------------------------
 Entity ECSManager::createEntity()
 {
-    if (m_entityCount >= kMaxEntities) {
-        throw std::runtime_error("ECS: entity capacity exhausted");
-    }
+    GE_ASSERT(!structureLocked(), "createEntity while the registry is locked");
     EntityIndex index = 0;
-    if (!m_availableIndices.empty()) {
-        index = m_availableIndices.front();
-        m_availableIndices.pop();
+    if (m_freeCount > 0) {
+        index = popFree();
     } else {
+        if (m_generations.size() >= kInvalidEntityIndex) {
+            throw std::runtime_error("ECS: entity index space exhausted");
+        }
         index = static_cast<EntityIndex>(m_generations.size());
         m_generations.push_back(0);
         m_alive.push_back(false);
     }
     m_alive[index] = true;
-    m_signatures[index].reset();
     ++m_entityCount;
     return Entity(this, index, m_generations[index]);
 }
@@ -46,6 +56,7 @@ void ECSManager::destroyEntity(Entity entity)
     if (!isAlive(entity)) {
         return; // stale/foreign/unknown handles are ignored (idempotent)
     }
+    GE_ASSERT(!structureLocked(), "destroyEntity while the registry is locked");
     if (m_inUpdatePass) {
         PendingChange change;
         change.kind = PendingChange::Kind::DestroyEntity;
@@ -61,17 +72,59 @@ void ECSManager::destroyEntityImmediate(Entity entity)
     const EntityIndex index = entity.index();
 
     // Remove components first so pools observe valid generations.
-    for (auto& entry : m_pools) {
-        entry.second->removeElement(index);
+    for (auto& pool : m_pools) {
+        if (pool) {
+            pool->removeElement(index);
+        }
     }
-    m_signatures[index].reset();
     for (auto& entry : m_systemEntities) {
         entry.second.erase(entity);
     }
     m_alive[index] = false;
     ++m_generations[index]; // invalidates every outstanding handle
     --m_entityCount;
-    m_availableIndices.push(index);
+    pushFree(index);
+}
+
+void ECSManager::pushFree(EntityIndex index)
+{
+    if (m_freeCount == m_freeRing.size()) {
+        // Grow, unrolling the ring so the oldest free slot is first again.
+        std::vector<EntityIndex> grown;
+        grown.reserve(std::max<std::size_t>(64, m_freeRing.size() * 2));
+        for (std::size_t i = 0; i < m_freeCount; ++i) {
+            grown.push_back(m_freeRing[(m_freeHead + i) % m_freeRing.size()]);
+        }
+        grown.resize(grown.capacity());
+        m_freeRing.swap(grown);
+        m_freeHead = 0;
+    }
+    m_freeRing[(m_freeHead + m_freeCount) % m_freeRing.size()] = index;
+    ++m_freeCount;
+}
+
+EntityIndex ECSManager::popFree()
+{
+    const EntityIndex index = m_freeRing[m_freeHead];
+    m_freeHead = (m_freeHead + 1) % m_freeRing.size();
+    --m_freeCount;
+    return index;
+}
+
+void ECSManager::reserveEntities(std::size_t count)
+{
+    m_generations.reserve(count);
+    m_alive.reserve(count);
+    if (m_freeRing.size() < count) {
+        std::vector<EntityIndex> grown;
+        grown.reserve(count);
+        for (std::size_t i = 0; i < m_freeCount; ++i) {
+            grown.push_back(m_freeRing[(m_freeHead + i) % m_freeRing.size()]);
+        }
+        grown.resize(count);
+        m_freeRing.swap(grown);
+        m_freeHead = 0;
+    }
 }
 
 bool ECSManager::isAlive(Entity entity) const
@@ -145,18 +198,23 @@ void ECSManager::flushDeferred()
 }
 
 // --- Internals ----------------------------------------------------------------
-void ECSManager::refreshMembership(EntityIndex index)
+bool ECSManager::matches(EntityIndex index, const Signature& signature) const
 {
-    syncSystemMembership(index, m_signatures[index]);
+    for (const ComponentTypeId typeId : signature.types()) {
+        const IComponentPool* pool = poolForTypeConst(typeId);
+        if (pool == nullptr || !pool->contains(index)) {
+            return false;
+        }
+    }
+    return true;
 }
 
-void ECSManager::syncSystemMembership(EntityIndex index, const Signature& signature)
+void ECSManager::syncSystemMembership(EntityIndex index)
 {
     for (auto& entry : m_systemSignatures) {
         auto& members = m_systemEntities[entry.first];
-        const bool matches = (signature & entry.second) == entry.second;
         const Entity handle(this, index, m_generations[index]);
-        if (matches) {
+        if (matches(index, entry.second)) {
             members.insert(handle);
         } else {
             members.erase(handle);
@@ -190,12 +248,10 @@ void ECSManager::applyDeferredChanges()
                 break;
             case PendingChange::Kind::RemoveComponent:
                 if (isAlive(change.entity)) {
-                    auto poolIt = m_pools.find(change.typeId);
-                    if (poolIt != m_pools.end()) {
-                        poolIt->second->removeElement(change.entity.index());
+                    if (IComponentPool* pool = poolForType(change.typeId)) {
+                        pool->removeElement(change.entity.index());
                     }
-                    m_signatures[change.entity.index()][change.typeId] = false;
-                    refreshMembership(change.entity.index());
+                    syncSystemMembership(change.entity.index());
                 }
                 break;
             case PendingChange::Kind::DestroyEntity:
