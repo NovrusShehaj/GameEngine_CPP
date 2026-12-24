@@ -10,7 +10,8 @@
 
 #include "ecs/Entity.h" // EntityIndex (used by pool interface users)
 
-namespace ge {
+namespace ge
+{
 
 using ComponentTypeId = std::uint8_t;
 
@@ -21,14 +22,16 @@ inline constexpr ComponentTypeId kMaxComponentTypes = 32;
 // Throws std::runtime_error when the kMaxComponentTypes bound is exceeded.
 ComponentTypeId allocateComponentTypeId();
 
-namespace detail {
+namespace detail
+{
 // Note: `id()` uses a function-local static initialized from the shared
 // counter, so every component type resolves its id exactly once, process-wide.
 } // namespace detail
 
 template <typename T>
 struct ComponentType {
-    static ComponentTypeId id() {
+    static ComponentTypeId id()
+    {
         static const ComponentTypeId s_id = allocateComponentTypeId();
         return s_id;
     }

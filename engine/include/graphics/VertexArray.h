@@ -16,9 +16,11 @@
 #include <cstdint>
 #include <vector>
 
-namespace ge {
+namespace ge
+{
 
-class VertexArray {
+class VertexArray
+{
 public:
     struct FloatAttribute {
         int count;       // 1..4 components
@@ -28,8 +30,8 @@ public:
     // Throws std::runtime_error on an empty/invalid layout, a floatCount that
     // does not divide evenly, or a GL allocation failure.
     VertexArray(const float* vertexData, std::size_t floatCount,
-                const std::vector<FloatAttribute>& layout,
-                const std::uint32_t* indexData, std::size_t indexCount);
+                const std::vector<FloatAttribute>& layout, const std::uint32_t* indexData,
+                std::size_t indexCount);
     ~VertexArray();
 
     VertexArray(const VertexArray&) = delete;
@@ -40,9 +42,18 @@ public:
     void bind() const;
     static void unbind();
 
-    std::size_t indexCount() const { return m_indexBuffer.count(); }
-    std::size_t vertexCount() const { return m_vertexCount; }
-    bool valid() const { return m_handle != 0; }
+    std::size_t indexCount() const
+    {
+        return m_indexBuffer.count();
+    }
+    std::size_t vertexCount() const
+    {
+        return m_vertexCount;
+    }
+    bool valid() const
+    {
+        return m_handle != 0;
+    }
 
 private:
     void destroy() noexcept;

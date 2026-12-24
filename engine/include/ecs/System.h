@@ -10,11 +10,13 @@
 #include <cstdint>
 #include <set>
 
-namespace ge {
+namespace ge
+{
 
 using Signature = std::bitset<32>;
 
-class System {
+class System
+{
 public:
     virtual ~System() = default;
 
@@ -23,7 +25,10 @@ public:
     // update are deferred until the pass completes.
     virtual void update(float deltaTime, const std::set<Entity>& entities) = 0;
 
-    const Signature& signature() const { return m_signature; }
+    const Signature& signature() const
+    {
+        return m_signature;
+    }
 
 private:
     friend class ECSManager;

@@ -2,12 +2,14 @@
 // Second translation unit: exercises the ECS public API and forces template
 // instantiation from a non-engine TU (PR-05 V2 requirement).
 #include "consumer.hpp"
-#include "ecs/ECSManager.h"
 #include "core/frame_clock.h"
+#include "ecs/ECSManager.h"
 
-namespace consumer_demo {
+namespace consumer_demo
+{
 
-std::size_t createAndCountEntities() {
+std::size_t createAndCountEntities()
+{
     ge::ECSManager ecs;
     for (int i = 0; i < 3; ++i) {
         (void)ecs.createEntity();

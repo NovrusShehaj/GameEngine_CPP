@@ -1,0 +1,408 @@
+# GameEngine_CPP — Production Engine Implementation Plan
+
+**Written:** 2026-11-13 · **Baseline:** `origin/main` at `4cdaaca` · **Supersedes:** sections 20–24 of `.cursor/production-readiness-plan.md` (the September audit; removed from the repository in `8f7c24d` and kept in git history)
+
+**Inputs:** the September audit plan, the 2026-11-13 M1 readiness review, and a fresh read of the source at `4cdaaca`.
+
+---
+
+## 1. Where the engine is, and what "done" means
+
+### 1.1 Honest baseline
+
+The repository is about 3,500 lines of supported engine code: a fixed-step clock, a small ECS, a scene/transform/camera layer, RAII OpenGL wrappers, a hand-written GL 3.3 loader, a TGA-only asset manager, and a demo that draws three untextured quads. The CPU core passes 39 tests against a mock GL. Nothing has ever been configured with CMake, opened a window, drawn on a GPU, been installed, or run in CI.
+
+The distance from here to an engine that can ship a competitive shooter or a streamed open world is not a list of fixes. It is roughly eight milestones of new systems. This plan lays out all of them, but it is deliberately front-loaded: M0 and M1 are specified down to file and line, and later milestones are specified as work packages with measurable exit gates, to be broken into tasks when they start.
+
+### 1.2 Target definition
+
+"Able to make games like CS:GO or GTA" is defined here as two original capstone games built on the engine. Engine features exist to pass these, not for their own sake.
+
+| Capstone | What it proves | Milestone |
+| --- | --- | --- |
+| **A — Competitive FPS slice** | 5v5 round-based shooter on one original map, dedicated server, 64-tick authoritative netcode with prediction and lag compensation, 10 clients | M6 |
+| **B — Open-world slice** | 4 × 4 km original streamed city/countryside, on-foot and driving at 200 km/h with no visible streaming hitches, pedestrians and traffic, day/night cycle, save/load | M7 |
+
+"Production ready" means: every exit gate in section 7 for the milestone is met with recorded evidence, CI is green on every supported platform, and a third party can build, install, and consume the engine from the docs alone.
+
+### 1.3 What this plan does not cover
+
+- **Content.** Most of what makes the reference games is art, level design, audio, and tuning, made by large teams. The capstones use small original or permissively licensed content.
+- **Consoles, mobile, VR, macOS.** Linux and Windows x86-64 only. macOS is dropped as a target at M3 (section 3, D-02).
+- **Ray tracing, virtualized geometry, and other current-generation rendering.** Both reference games shipped on DX9/DX11-class technology, and that is the rendering bar.
+
+### 1.4 Effort
+
+My estimate, for one experienced engineer working full time: **30–40 months to M8**. Part-time, multiply accordingly. M0+M1 is 3–4 weeks. These are estimates, not commitments; re-estimate at each milestone exit. If the calendar is the constraint, cut Capstone B (M7) first: it is the largest single block, and Capstone A alone is a credible product.
+
+---
+
+## 2. Rules of evidence
+
+The September status marked seven items Completed that were only partial, because "code written and compiles against stubs" was recorded as done. These rules prevent a repeat. Any agent or person working from this plan follows them.
+
+1. **Status vocabulary.** `Not started` · `In progress` · `Code-complete (unverified)` · `Verified` · `Deferred`. Only `Verified` counts toward a milestone exit.
+2. **`Verified` requires an artifact.** A CI run URL, or a command and its output pasted into the PR, that exercises the real thing: a real CMake configure, a real GL context, a real install tree. Mock-GL and stub-header compiles prove header hygiene and nothing more.
+3. **A test that cannot fail does not count.** Every bug fix lands with a test that fails before the fix. Skipped steps fail the job (no `|| true`, no "tool missing; skipping").
+4. **One work item per PR**, referencing its ID (`M1-04`). The PR updates the status table in section 8 in the same commit.
+5. **Docs describe verified state only.** A doc claim without a passing gate behind it is a defect.
+6. **Performance claims need numbers** from the benchmark suite (M2-10) on the reference machine, before and after.
+
+---
+
+## 3. Architecture decisions
+
+Decided now so later milestones do not relitigate them. Each gets a short ADR in `docs/adr/` when its milestone starts; changing one needs a new ADR.
+
+| ID | Decision | Reason |
+| --- | --- | --- |
+| D-01 | **Move to C++20** at M2 (GCC 13+, Clang 17+, MSVC 19.38+). | Concepts, `std::span`, designated initializers, and `<bit>` remove a lot of hand-rolled code. Nothing downstream depends on C++17. |
+| D-02 | **OpenGL 3.3 for M1, then OpenGL 4.6 core behind a thin RHI at M3. Drop macOS.** | The M1 shaders and loader are 3.3, so the 4.3 request is simply wrong today. But 3.3 has no compute shaders, no multi-draw indirect, and no DSA, which clustered lighting and GPU-driven culling need. 4.6 covers the DX11-class feature set both reference games shipped on. macOS stops at 4.1. |
+| D-03 | **RHI seam, one backend.** `ge::rhi` exposes devices, buffers, textures, pipelines, and command lists; only the GL 4.6 backend is implemented. Vulkan is an optional post-M8 backend. | Two backends doubles renderer cost for one engineer. The seam keeps GL calls out of everything above it so a second backend remains possible. |
+| D-04 | **Replace the hand-written GL loader with generated glad** at M3. | `gl_loader.cpp` hand-maintains 45 entry points as `void*`. The M3 renderer needs several hundred. |
+| D-05 | **Clustered forward+ with a depth prepass** as the primary pipeline. Delete the deferred/SSR/post/shadow/PBR stubs in M2. | Forward+ supports MSAA (which competitive shooters want), handles transparency, and scales to many lights. The stubs do not compile, one file name is misspelled (`shawdow_map.cpp`), and git history preserves them. |
+| D-06 | **Keep the in-house ECS, rewrite its storage** as paged sparse sets with views at M2. Fall back to EnTT only if the M2 benchmark gates are missed. | The API is fine. The storage is not: fixed 5,000 entities, 32 component types, `std::set<Entity>` per system, `unordered_map` lookups, O(n) removal. |
+| D-07 | **Adopt proven middleware instead of writing it**: Jolt (physics, character, vehicles), miniaudio (audio), ozz-animation (skeletal runtime), Recast/Detour (navigation), Dear ImGui (tools), RmlUi (game UI), Tracy (profiling), ENet (UDP transport), fastgltf + stb_image + meshoptimizer + MikkTSpace + KTX/Basis (import). | Each is a multi-year project that is not the differentiator. All are permissively licensed; confirm each licence and pin an exact tag at adoption. |
+| D-08 | **Dependencies through CPM.cmake/FetchContent with pinned tags**, plus `GAMEENGINE_USE_SYSTEM_DEPS=ON` for distro packaging. Starts at M2; M1 stays on system GLFW/GLM. | One mechanism that works on Linux and Windows CI without an external package manager. |
+| D-09 | **GLFW stays, pinned to 3.4+.** | 3.4 is needed for proper Wayland support and raw mouse motion there; the dev machine runs Hyprland. |
+| D-10 | **Dedicated-server build is a first-class target** from M2: `GAMEENGINE_HEADLESS=ON` compiles with no window, GL, or audio. | Capstone A needs it, and retrofitting the split after the renderer has leaked into gameplay code is expensive. It also lets CI run gameplay tests with no GPU. |
+| D-11 | **Gameplay code is C++ in hot-reloadable modules.** No scripting language before M8. | One language and one debugger. Lua is a contained addition later if modding becomes a goal. |
+| D-12 | **Offline asset cooking.** Runtime loads only cooked, versioned binary formats; source formats (glTF, PNG, WAV) are read only by the cooker and editor. | Required for load times, streaming, and for keeping untrusted parsers out of the shipped runtime. |
+| D-13 | **World coordinates are double precision at the scene level, camera-relative single precision on the GPU**, from M2. | Float jitter is visible past a few kilometres. Retrofitting this through physics, rendering, and netcode after M7 starts would touch everything. |
+
+---
+
+## 4. Target architecture
+
+```
+tools/        gecook (asset cooker) · geeditor (ImGui editor) · geserver launcher
+games/        demo · capstone_fps · capstone_world
+engine/
+  core/       memory, containers, jobs, log, assert, cvars+console, vfs, reflection, time
+  platform/   window, input (actions, raw mouse, gamepad), filesystem, crash handler
+  ecs/        registry, sparse-set storage, views, command buffers, system scheduler
+  scene/      transforms (double precision), hierarchy, prefabs, serialization, world partition
+  rhi/        device, resources, pipelines, command lists; backend: gl46
+  render/     frame graph, clustered forward+, materials, shadows, post, particles, UI, debug draw
+  assets/     database (GUIDs), cooked loaders, async streaming, hot reload
+  physics/    Jolt integration, character, vehicles, queries
+  animation/  ozz runtime, state machines, IK
+  audio/      miniaudio, 3D voices, mixer buses
+  net/        transport, replication, prediction, lag compensation, demo record
+  ai/         navmesh, behaviour trees, crowd and traffic simulation
+  gameplay/   game mode, player controller, damage, inventory, save
+```
+
+Layering rule, enforced by a CI include-graph check from M2: `core` depends on nothing; `platform`, `ecs` depend on `core`; nothing below `render` includes GL headers except `rhi/gl46`; nothing in `ecs`, `scene`, `physics`, `net`, `ai`, `gameplay` depends on `rhi`, `render`, `audio`, or the window (this is what makes D-10 hold).
+
+---
+
+## 5. M0 — Toolchain and first real build (2–3 days)
+
+**Goal:** the project configures, builds, and runs on the dev machine and in CI for the first time. Nothing else is trustworthy until this happens.
+
+| ID | Work | Detail |
+| --- | --- | --- |
+| M0-01 | Install the toolchain | Dev machine has `g++`, `clang++`, `clang-format`, `clang-tidy`, but no `cmake`, `ninja`, GLFW, or GLM. On Omarchy/Arch: `sudo pacman -S --needed cmake ninja glfw glm`. |
+| M0-02 | `CMakePresets.json` | Presets `dev-debug`, `dev-release`, `asan-ubsan`, `ci-*`, all Ninja, all with `GAMEENGINE_BUILD_TESTS=ON` and `CMAKE_EXPORT_COMPILE_COMMANDS=ON`. |
+| M0-03 | First configure and build | Run `cmake --preset dev-debug && cmake --build --preset dev-debug && ctest --preset dev-debug`. Fix what breaks. Expected breakage is listed below. |
+| M0-04 | First window | Run `demo` from the repo root. Record what happens (it should show three static quads; see M1-03). |
+| M0-05 | First CI run | Push a branch and read the Actions result. Fix the workflow until the existing Debug job is green. |
+
+**Breakage I expect at M0-03/05** (from reading the files; unconfirmed until run):
+
+- `tests/consumer/CMakeLists.txt:3` passes `.` as the binary directory for an out-of-tree `add_subdirectory`, which collides with the consumer's own binary directory. Use a named subdirectory such as `engine-build`.
+- `.github/workflows/ci.yml:12` uses `actions/setup-cmake@v1`. I could not confirm that action exists. GitHub's Ubuntu runners ship CMake; delete the step.
+- `engine/CMakeLists.txt:77` hard-codes `/usr/include/glm/glm.hpp` as the GLM fallback. Replace with `find_path`.
+- `GAMEENGINE_BUILD_TESTS` defaults to `OFF` (`CMakeLists.txt:12`). Default it to `ON` when the engine is the top-level project.
+
+**Exit gate:** a green CI run URL for Debug build + tests on Linux, and a screenshot of the demo window, both recorded in section 8.
+
+---
+
+## 6. M1 — Verified foundation (2–3 weeks)
+
+**Goal:** close the original M1 definition of done for real. Every defect from the November review is fixed with a failing-first test, and all seven validation gates pass in CI.
+
+### 6.1 Correctness defects
+
+| ID | Defect | Location | Fix | Test |
+| --- | --- | --- | --- | --- |
+| M1-01 | Vsync applied with no current context | `window.cpp:141`; context made current later at `Application.cpp:49` | `Window` makes its own context current immediately after `glfwCreateWindow`, then sets the swap interval. Remove the call from `Application`. | Real-context test: `glfwGetCurrentContext()` equals the window inside the constructor path; toggling vsync does not raise a GLFW error. |
+| M1-02 | Loop simulates before polling; focus loss never pauses | `Application.cpp:89-103`, `window.cpp:172-175` | Split `Window::update` into `pollEvents()` and `swapBuffers()`. Loop order: poll, clock, fixed updates, render, swap. Add iconify and focus callbacks; pause `FrameClock` while minimized or (configurably) unfocused; skip render when the framebuffer is 0×0. | Lifecycle test with an injected event source asserts a key event is visible to the `update` in the same frame; clock test asserts no catch-up burst after a pause. |
+| M1-03 | Demo spin system matches no entity | `games/demo/main.cpp:104-116`; `Scene.h:72-74` keeps transforms in its own maps | Make `Transform`, `HierarchyComponent`, and `NameComponent` real ECS components; `Scene` becomes a thin layer over the registry. Delete the demo's parallel `m_spinSpeeds` map. Draw `worldMatrix`, not `localMatrix` (`main.cpp:66`). | Scene test: a system with signature `{Transform, X}` sees entities created through `Scene`. Golden-image test (M1-14) shows rotation between two frames. |
+| M1-04 | Deferred `addComponent` constructs twice from forwarded args | `ECSManager.inl:18-20` | Construct once into the payload and return a reference to it (valid until the pass ends). Remove the `thread_local` placeholder and its default-constructible requirement. | Move-only component and counting-constructor component added inside `System::update`; assert one construction and an intact stored value. |
+| M1-05 | Pool insert leaves a dangling lookup entry if the constructor throws | `component_pool.h:45-47` | Emplace the component first, then record generation and lookup; roll back on exception. | Throwing-constructor test asserts pool size and lookup are unchanged. |
+| M1-06 | Swap-remove scans the whole lookup map | `component_pool.h:78-83` | Keep a dense-index → entity array. (Superseded by M2-05, but trivial and worth fixing now.) | Existing removal tests plus a 10k-entity removal timing sanity check. |
+| M1-07 | `ECSManager` is movable while every `Entity` holds its address | `ECSManager.h:38-39` | Delete the move operations. | `static_assert` in ownership tests. |
+| M1-08 | Context request is stricter than the renderer | `window.cpp:116-117` asks for 4.3; shaders are `#version 330` | Request 3.3 core. (Raised deliberately to 4.6 at M3, per D-02.) | Context-creation test under Mesa llvmpipe in CI. |
+| M1-09 | Runtime GL errors are never queried | `gl_loader.cpp` | Request a debug context in Debug builds; install a `KHR_debug` callback when the extension is present, otherwise check `glGetError` after each wrapper call in Debug. Route to the logger; errors fail tests. | Real-context test deliberately issues an invalid enum and asserts it is reported. |
+| M1-10 | Resize uses window size, not framebuffer size | `window.cpp:133` | Use `glfwSetFramebufferSizeCallback` for viewport/camera; keep window size as a separate event. | Covered by M1-14 on a scaled display where available; unit test on event routing. |
+| M1-11 | Raw owning pointer and ignored init result | `application.h:64`, `Application.cpp:41,58` | `std::unique_ptr<Window>`; throw if `Renderer::init()` returns false. | Init-failure test with a loader that fails to resolve. |
+| M1-12 | Asset cache and loader limits | `asset_manager.cpp:97,131` count expired entries toward the 256 cap; `readFileText` has no size cap; paths are used as given; `main.cpp:100` depends on the working directory | Purge expired entries on a miss; cap shader files (1 MiB); resolve all paths against an explicit asset root and reject anything that escapes it; resolve the asset root from the executable location with an override. | Adversarial tests: oversized shader, `../` traversal, truncated and lying TGA headers, cap behaviour after expiry. |
+| M1-13 | Input is polling-only with raw GLFW codes | `input.h`, `main.cpp:75` uses literal `256` | Add `ge::Key`/`ge::MouseButton` enums, per-frame pressed/released edges, text input events, cursor capture, and raw mouse motion. | Input tests driven by synthetic events: edges fire exactly once; capture toggles. |
+
+### 6.2 Build, packaging, CI
+
+| ID | Work | Detail |
+| --- | --- | --- |
+| M1-14 | Real-GL tests in CI | Run tests needing a context under `xvfb` with Mesa llvmpipe. Add `glReadPixels` to the loader and a golden-image test that renders two demo frames offscreen and compares them to references with a tolerance. Split CTest labels: `cpu`, `gl`. |
+| M1-15 | Missing test suites | `lifecycle_tests` (100 create/run/close cycles, each init-failure stage), `window_tests`, `input_tests`. These were named in the September plan and never written. |
+| M1-16 | Working install package | Add `cmake/GameEngineConfig.cmake.in` with `find_dependency(OpenGL)`, `glfw3`, `glm`; generate config and version files with `CMakePackageConfigHelpers`; add `$<INSTALL_INTERFACE:include>` at `engine/CMakeLists.txt:50`. Two further bugs: `CMakeLists.txt:54` installs only `*.h`, so `ecs/ECSManager.inl` is missing from the install tree and the installed `ECSManager.h` cannot compile; and the same rule installs the unsupported `deferred_renderer.h`, `ssr.h`, and friends. Install an explicit header list. |
+| M1-17 | Warnings actually applied | `gameengine_project_warnings` is created and never linked. Replace it with a `gameengine_set_warnings(target)` function that calls `target_compile_options(... PRIVATE ...)`; linking an INTERFACE target privately into an exported static library drags it into the export set. Apply to `engine`, `demo`, `engine_tests`. Turn on `-Werror` (GCC/Clang) and `/WX` (MSVC) in CI. |
+| M1-18 | CI matrix | Linux GCC and Clang × Debug and Release; Linux ASan+UBSan; Windows MSVC Debug and Release (GLFW/GLM via vcpkg for now); an install-then-`find_package` consumer job; an `add_subdirectory` consumer job. Format job installs a pinned `clang-format` and fails hard. `clang-tidy` job on a narrowed check set (the current `.clang-tidy` enables `hicpp-*`, `cppcoreguidelines-*`, and `readability-*` wholesale, which is too noisy to enforce). |
+| M1-19 | Fuzz the TGA and shader-file readers | libFuzzer target, 60 s per CI run, corpus checked in. |
+| M1-20 | Docs match reality | Rewrite `README.md` status and `docs/INTEGRATION.md` after M1-16 passes; point the README at this plan. Remove the stale `diagnostics/production-readiness-audit-20260915/` tree. |
+
+### 6.3 M1 exit gates
+
+All `Verified` under section 2, with CI URLs:
+
+1. Clean checkout configures and builds Debug and Release on Linux (GCC, Clang) and Windows (MSVC), warnings as errors.
+2. All test labels pass, including `gl` under llvmpipe; ASan+UBSan job is clean.
+3. Demo golden-image test passes and shows the quads rotating.
+4. Install → `find_package(GameEngine)` consumer builds and runs; `add_subdirectory` consumer builds and runs.
+5. Format and tidy jobs enforce and pass.
+6. Every row in 6.1 has a test that failed before its fix.
+7. README, INTEGRATION, and section 8 of this plan agree with the tree.
+
+---
+
+## 7. M2–M8 — Building the engine
+
+Each milestone lists work packages and exit gates. Break a milestone into file-level tasks (in the style of section 6) only when it starts; the design will have moved by then.
+
+**Reference machine:** pick one at M2 and write it down here; all performance gates are measured on it. I suggest a mid-range 2019-class desktop (6-core CPU, GTX 1660 / RX 580-class GPU, 16 GB RAM), because the reference games ran on far less.
+
+### M2 — Core for scale (2–3 months)
+
+Goal: the foundations every later system sits on. No new visible features.
+
+| ID | Work package |
+| --- | --- |
+| M2-01 | C++20 switch (D-01); CPM dependency management with pinned tags (D-08); delete the dead rendering stubs and empty shaders (D-05). |
+| M2-02 | Module split into the section 4 layout as separate CMake targets; include-graph check in CI; `GAMEENGINE_HEADLESS` build (D-10) with a headless test job. |
+| M2-03 | Memory: tagged allocators (linear frame, pool, general with tracking), per-system budgets, leak report at shutdown. |
+| M2-04 | Job system (enkiTS or equivalent work-stealing pool): parallel-for, task graphs, a main-thread queue. TSan CI job starts here. |
+| M2-05 | ECS v2 (D-06): paged sparse-set storage, growable entity and component-type counts, `view<A,B>` iteration, explicit command buffers for structural changes, a system scheduler with declared read/write sets so systems can run on the job system. |
+| M2-06 | Transforms v2: quaternion rotation, cached world matrices with dirty propagation, double-precision world position (D-13). The current Euler `Transform` recomputes the whole parent chain on every query. |
+| M2-07 | Diagnostics: thread-safe logger with sinks (console, file, in-engine), assert levels compiled out in release, crash handler writing minidumps/backtraces, Tracy zones across the frame. |
+| M2-08 | Config: typed cvars, a command console, config files, command-line overrides. |
+| M2-09 | Virtual file system with mount points (loose directory, pak archive); all file access goes through it. Reflection/type registry driving serialization (JSON for source assets, versioned binary for cooked). |
+| M2-10 | Test and benchmark infrastructure: move to Catch2, add a benchmark suite with results stored per commit, and a CI job that fails on a >10% regression. |
+
+**Exit gates:** 1,000,000 entities × 3 components iterate in under 5 ms single-threaded on the reference machine; create/destroy 100k entities per frame without allocation after warm-up; headless build links with no GL, GLFW, or audio symbols; TSan job clean; zero leaks reported on demo shutdown; all M1 gates still green.
+
+### M3 — Renderer v1 (3–4 months)
+
+Goal: a modern, measurable 3D renderer that can draw a real scene.
+
+| ID | Work package |
+| --- | --- |
+| M3-01 | RHI (D-03) and GL 4.6 backend with glad (D-02, D-04): DSA, immutable storage, persistent-mapped buffers, debug labels, a state cache. All existing wrappers (`Shader`, `Texture2D`, `VertexArray`, …) are replaced by RHI resources. |
+| M3-02 | Shader system: `#include` preprocessing, permutations, a uniform/UBO reflection cache (the current `Renderer::submit` looks uniforms up by string on every draw), hot reload. |
+| M3-03 | Mesh and material model; glTF 2.0 import (fastgltf, stb_image, MikkTSpace); PBR metallic-roughness; texture compression (BC7/BC5 via KTX/Basis), mipmaps, sRGB-correct pipeline. |
+| M3-04 | Frame graph: declared passes and transient resources, automatic resource lifetimes, per-pass GPU timers. |
+| M3-05 | Clustered forward+ (D-05): depth prepass, compute light clustering, point/spot/directional lights, MSAA. |
+| M3-06 | Shadows: cascaded shadow maps for the sun with stable cascades and PCF; a shadow atlas for local lights. |
+| M3-07 | HDR pipeline: image-based lighting, tone mapping with exposure, bloom, ambient occlusion, an anti-aliasing option beyond MSAA (SMAA or TAA), fog. |
+| M3-08 | Scene rendering: frustum culling on the job system, draw sorting and batching, instancing, LOD selection, a render-thread or extracted render-world design so simulation and rendering do not share mutable state. |
+| M3-09 | Tools: Dear ImGui integration, debug draw (lines, shapes, text), GPU/CPU frame stats overlay, RenderDoc-friendly labels, screenshot capture. |
+| M3-10 | Golden-image regression suite on llvmpipe (per-feature test scenes), plus perf captures on the reference machine. |
+
+**Exit gates:** the Khronos Sponza and a 10,000-instance stress scene render correctly (golden images) with 256 dynamic lights and sun shadows; ≥ 144 fps at 1080p on the reference machine for Sponza; zero GL debug-callback errors in a 10-minute soak; no GL symbol referenced outside `rhi/gl46`.
+
+### M4 — Asset pipeline and editor (3–4 months)
+
+Goal: content can be made, saved, and iterated without recompiling.
+
+| ID | Work package |
+| --- | --- |
+| M4-01 | Asset database: stable GUIDs, `.meta` sidecars, dependency graph, content-hashed cook cache. |
+| M4-02 | `gecook` (D-12): cooks meshes (meshoptimizer), textures, materials, shaders, audio, scenes into versioned binaries; incremental; deterministic output. |
+| M4-03 | Runtime asset system: handle-based, reference-counted, async loading on the job system with main-thread GPU finalization, hot reload from the cook cache, pak archives. Replaces `AssetManager`. |
+| M4-04 | Scene and prefab serialization with nested prefabs and overrides; format versioning with upgrade tests. |
+| M4-05 | `geeditor`: docked ImGui shell, viewport with picking and transform gizmos, hierarchy, reflected inspector, asset browser, undo/redo command stack, play-in-editor. |
+| M4-06 | Level authoring path: Blender → glTF with custom properties for entities, plus editor placement; collision and nav-mesh bake hooks (consumed in M5/M7). |
+| M4-07 | Fuzzing of every cooked-format loader; the cooker is the only code that parses third-party formats. |
+
+**Exit gates:** a level built entirely in the editor round-trips save/load bit-identically; a texture edit appears in the running game in under 2 s; a cold load of the M3 Sponza level from pak takes under 3 s; loaders survive 10 CPU-minutes of fuzzing each with no crash or sanitizer report.
+
+### M5 — Gameplay runtime (4–6 months)
+
+Goal: everything a single-player 3D action game needs.
+
+| ID | Work package |
+| --- | --- |
+| M5-01 | Physics (Jolt): rigid bodies, static mesh and convex colliders cooked offline, layers and filters, ray/shape queries, fixed-step integration with the frame clock, interpolation for rendering, debug draw. Deterministic stepping in headless builds. |
+| M5-02 | Character controller (Jolt `CharacterVirtual`): step-up, slopes, crouch, jump, air control, tuned for a responsive FPS feel. |
+| M5-03 | Input v2: action/axis mapping with rebinding, gamepad support, contexts, sensitivity curves. |
+| M5-04 | Skeletal animation (ozz): skinning on the GPU, clip blending, state machines, additive layers, root motion, two-bone and look-at IK, animation events; first-person arms plus third-person body. |
+| M5-05 | Audio (miniaudio): 3D voices, attenuation and occlusion via physics queries, mixer buses, streaming music, audio in the cooker. |
+| M5-06 | Effects: GPU particle system, projected decals, tracers, muzzle flashes, screen effects. |
+| M5-07 | Game UI (RmlUi): HUD, menus, settings screens with graphics/audio/input options, font rendering, localization tables. |
+| M5-08 | Gameplay framework: game mode and state, player controller and pawn, weapons (hitscan and projectile), damage and health, pickups, triggers, AI stub driven by simple state machines. C++ hot-reloadable game modules (D-11). |
+| M5-09 | Save system: versioned snapshots of reflected state. |
+
+**Exit gates (Capstone 0):** a single-player shooting-range level with a playable character, three weapons, moving targets, physics props, footsteps and weapon audio, HUD, pause and settings menus; 30-minute soak with no leak and no frame over 16 ms on the reference machine; mouse-to-photon input path adds no more than one frame of latency.
+
+### M6 — Networking and Capstone A (4–6 months)
+
+Goal: a competitive multiplayer shooter that plays correctly under real network conditions.
+
+| ID | Work package |
+| --- | --- |
+| M6-01 | Transport: ENet behind an `INetTransport` interface; connection handshake with challenge tokens; encryption; a network-condition simulator (latency, jitter, loss, reorder) usable in tests. |
+| M6-02 | Dedicated server: headless target (D-10), fixed 64 Hz tick with a 128 Hz option, server console and RCON, map rotation, graceful shutdown. |
+| M6-03 | Replication: reflected replicated properties, snapshot generation with delta compression against acked baselines, quantization, priority and relevance (visibility-based so clients are not sent data for players they cannot see), reliable RPC channel. |
+| M6-04 | Client prediction and reconciliation for movement and weapons; entity interpolation with an adaptive buffer; clock synchronization. |
+| M6-05 | Lag compensation: server-side history of hitboxes, rewind on shot validation, bounded rewind window. |
+| M6-06 | Server authority and abuse resistance: validate every client input, rate limits, movement sanity checks, packet fuzzing of the whole protocol. |
+| M6-07 | Demo recording and deterministic playback; spectator mode. Doubles as the netcode regression harness. |
+| M6-08 | Competitive game mode: rounds, teams, economy, objectives, scoreboard, bots sufficient to fill a server. One original map. |
+| M6-09 | Soak and load infrastructure: scripted bot clients in CI running full matches headless. |
+
+**Exit gates (Capstone A):** 10 clients complete a full match against a dedicated server at 100 ms latency and 2% loss with no desync; server tick under 2 ms at 64 Hz with 10 players; under 64 kbit/s downstream per client on average; client holds ≥ 240 fps at 1080p on the reference machine on the capstone map; 24-hour server soak with bots, no crash and flat memory; protocol fuzzing 1 CPU-hour clean.
+
+### M7 — Open world and Capstone B (6–9 months)
+
+Goal: a large world that streams around a fast-moving player.
+
+| ID | Work package |
+| --- | --- |
+| M7-01 | World partition: grid cells with per-cell cooked data, streaming volumes driven by position and velocity, async load and unload with strict per-frame main-thread budgets. |
+| M7-02 | Origin handling: camera-relative rendering and physics origin rebasing built on D-13. |
+| M7-03 | Terrain: heightfield with clipmap or quadtree LOD, material splatting, physics heightfield, editor sculpt and paint tools. |
+| M7-04 | HLOD and impostors: offline-generated merged proxies per cell cluster; foliage and prop instancing with GPU culling. |
+| M7-05 | GPU-driven rendering: multi-draw indirect, Hi-Z occlusion culling in compute, texture streaming with a VRAM budget, mesh LOD streaming. |
+| M7-06 | Sky and environment: physically based atmosphere, time of day, volumetric or layered clouds, weather states, large-distance shadowing. |
+| M7-07 | Vehicles (Jolt vehicle constraints): cars with tuned handling, enter/exit, camera, damage; engine and tyre audio. |
+| M7-08 | Navigation (Recast/Detour): tiled nav-mesh streamed with world cells; behaviour trees. |
+| M7-09 | Population: pedestrian crowd simulation and a lane-graph traffic system, with simulation LOD (full near the player, statistical far away); spawn and despawn budgets. |
+| M7-10 | Open-world game layer: missions/checkpoints framework, minimap and world map, full-world save/load. |
+| M7-11 | Streaming and memory telemetry: automated fly-through and drive-through captures in CI on a headless-plus-GPU runner or the reference machine. |
+
+**Exit gates (Capstone B):** a 4 × 4 km world; a scripted 200 km/h drive across it holds ≥ 60 fps at 1080p on the reference machine with no frame over 25 ms and no missing geometry in view; RAM under 6 GB and VRAM under 4 GB throughout; 200 pedestrians and 100 vehicles active near the player; a 2-hour scripted soak with flat memory; save anywhere, reload, and the world state matches.
+
+### M8 — Ship quality (3 months, plus ongoing)
+
+| ID | Work package |
+| --- | --- |
+| M8-01 | Packaging: release builds with LTO/PGO, symbol servers, Linux and Windows distributable packages, an installer or store-ready layout, a versioned SDK with semantic versioning and an API/ABI policy. |
+| M8-02 | Crash reporting pipeline with symbolication; opt-in telemetry for performance. |
+| M8-03 | Scalability: graphics quality presets validated on a low-end and a high-end machine; Steam Deck-class target. |
+| M8-04 | Accessibility and localization pass on the capstones' UI. |
+| M8-05 | Documentation: API reference, architecture guide, "make your first game" tutorial verified by someone who did not write it. |
+| M8-06 | Security review of the network protocol and all loaders; dependency licence audit and attribution file. |
+| M8-07 | Optional, only if wanted: Vulkan backend behind the RHI; Lua modding layer. |
+
+**Exit gates:** both capstones install and run from a packaged build on a clean Linux and a clean Windows machine; a newcomer completes the tutorial unaided; all earlier milestone gates still pass in CI; no open defect rated crash or data loss.
+
+---
+
+## 8. Status
+
+Update in the same PR as the work. Evidence column takes a CI URL or a commit containing the pasted command output.
+
+| Milestone | Status | Evidence |
+| --- | --- | --- |
+| M0 Toolchain and first real build | `Verified` (local) — CI unrun | CMake 3.31.6 first configure and build succeeded; demo opened a 1280x720 window on Mesa 26.2.5 (llvmpipe) and rendered for the full run. See 8.1. |
+| M1 Verified foundation | `Code-complete (unverified)` — 13/13 defects fixed with failing-first tests; 6/7 gates met locally | 93 CPU + 9 real-GL tests pass GCC Debug, Clang Release, Clang ASan+UBSan, and headless. Gate 1 (Windows MSVC) and CI URLs still outstanding. See 8.2. |
+| M2 Core for scale | `In progress` | C++20 on, headless split done, dead stubs deleted, transforms v2 with quaternions and doubles. ECS v2, jobs, memory, VFS and benchmarks not started. See 8.3. |
+| M3 Renderer v1 | `Not started` | — |
+| M4 Asset pipeline and editor | `Not started` | — |
+| M5 Gameplay runtime | `Not started` | — |
+| M6 Networking and Capstone A | `Not started` | — |
+| M7 Open world and Capstone B | `Not started` | — |
+| M8 Ship quality | `Not started` | — |
+
+Carried forward from the September plan as already `Verified` by the November review (re-run under ASan/UBSan with g++ 16.2): public headers compile in isolation; GL wrappers are move-only with exactly-once destruction; advanced rendering is excluded from the default build; `.gitignore` and MIT `LICENSE` are present. Everything else from that plan is reopened under M0/M1.
+
+### 8.1 M0 evidence
+
+Environment: Linux (Arch/Omarchy), GCC 16.2.1, Clang 22.1.0, CMake 3.31.6, Ninja 1.12.1, GLFW 3.4 (built from source, X11 + Wayland), GLM 1.0.1, Mesa 26.2.5.
+
+```
+$ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGAMEENGINE_BUILD_TESTS=ON \
+        -DGAMEENGINE_WARNINGS_AS_ERRORS=ON
+-- Found OpenGL: /usr/lib/libOpenGL.so
+-- Configuring done
+-- Generating done
+$ cmake --build build --parallel
+[30/30] Linking CXX executable tests/engine_tests
+```
+
+Predicted breakage, and what was actually wrong:
+
+- `tests/consumer/CMakeLists.txt` binary-dir collision: real. Fixed by using `engine-build` as the subdirectory.
+- `actions/setup-cmake@v1`: removed; the runner's CMake is used.
+- Hard-coded `/usr/include/glm/glm.hpp`: replaced with `find_path`.
+- `GAMEENGINE_BUILD_TESTS` defaulting to `OFF`: now defaults to `ON` at top level.
+- Not predicted, and found by running: the logger used `std::cout` without flushing, so redirected and killed runs lost every line.
+
+The demo window:
+
+```
+[INFO] Window created: GameEngine Demo (1280x720, framebuffer 1280x720)
+[INFO] GL loader: all required entry points resolved
+[INFO] OpenGL 4.6 (Core Profile) Mesa 26.2.5-arch1.1 (llvmpipe)
+[INFO] Renderer initialized (forward path, OpenGL backend)
+[INFO] Application initialized: GameEngine Demo
+[INFO] AssetManager: loaded shader shaders/demo.vert|shaders/demo.frag
+```
+
+### 8.2 M1 evidence
+
+Every defect in 6.1 has a test that fails against the old code. Suites and results:
+
+| Configuration | Result |
+| --- | --- |
+| GCC 16.2 Debug, `-Werror` | 93/93 CPU, 9/9 real-GL, consumer pass |
+| Clang 22.1 Release, `-Werror` | 93/93 CPU |
+| Clang 22.1 Debug, ASan + UBSan, `detect_leaks=1` | 93/93 CPU, 9/9 real-GL |
+| GCC 16.2 Debug headless (`GAMEENGINE_HEADLESS=ON`) | 50/50 CPU; `nm` on `libengine.a` shows zero `glX`/`glfw` references |
+
+Exit gates:
+
+1. Debug and Release on Linux GCC and Clang: met locally. Windows MSVC: **not met**, no Windows machine or green CI run.
+2. All labels pass, including `gl` under llvmpipe, ASan+UBSan clean: met locally.
+3. Demo golden-image test showing rotation: met. `demo_render_tests` renders the demo scene offscreen twice and asserts 596 of 16384 pixels change after one second of simulation, and that an unchanged scene is pixel-identical. This test also caught a real regression: the first camera-relative camera returned an identity view matrix (glm::lookAt with the eye at the origin), which drew nothing.
+4. Install then `find_package(GameEngine 0.2)` consumer builds and runs: met locally (`installed package consumer: ok`). `add_subdirectory` consumer passes as a CTest case.
+5. Format and tidy enforce and pass: format passes on 86+ files. `clang-tidy` reports zero findings in supported sources; remaining findings were in the dead stubs that were then deleted in M2-01.
+6. Every row in 6.1 has a failing-first test: met for M1-01 through M1-13, with these exceptions: M1-01 and M1-10 are covered at the loader/event level rather than by asserting on a live driver's swap interval, and M1-11 is asserted at the loader boundary rather than by constructing a failing Application.
+7. README, INTEGRATION and this section agree with the tree: met.
+
+Fuzzing: `fuzz_tga` ran 10.4M executions and `fuzz_shader_source` 551k
+executions under libFuzzer with ASan+UBSan, no findings, seeded from a checked-in
+corpus.
+
+What is still not proven: no CI run URL exists yet (the workflow has never executed), and no Windows or macOS build has been attempted. Under the rules of evidence in section 2, M1 is therefore `Code-complete (unverified)`, not `Verified`.
+
+### 8.3 M2 progress
+
+Done: C++20 (`D-01`); dead rendering stubs and empty shaders deleted (`D-05`); `GAMEENGINE_HEADLESS=ON` build with a symbol check (`D-10`); core/platform/render layer separation in the engine target, with core depending on neither GLFW nor GL; transforms v2 with quaternion rotation, cached world matrices with dirty propagation, and double-precision world position (`D-13`).
+
+Not started: CPM pinning (`D-08`), module-per-target split with the include-graph CI check, memory allocators, job system, ECS v2, logger sinks, cvars, VFS, Catch2 and the benchmark suite. The M2 exit gates are all unmet.
+
+
+---
+
+## 9. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Scope: this is a multi-year plan for one person. | Capstones define "enough". Cut M7 first. Re-estimate at every exit gate. |
+| Status drift, as happened in September. | Section 2. No `Verified` without an artifact. |
+| OpenGL's long-term future on Linux/Windows drivers. | RHI seam (D-03) keeps a Vulkan backend possible without touching `render/`. |
+| CI cannot measure GPU performance on hosted runners. | Golden images on llvmpipe for correctness; performance gates run on the reference machine with results committed. A self-hosted runner is worth adding at M3. |
+| Netcode and streaming bugs that only appear under load. | The network simulator (M6-01), demo replay (M6-07), bot soak (M6-09), and scripted drive captures (M7-11) are built as test infrastructure, not afterthoughts. |
+| Middleware churn. | Exact tag pins (D-08); each dependency wrapped behind an engine interface so it can be replaced. |
+
+---
+
+## 10. Next actions
+
+1. M0-01: install `cmake`, `ninja`, `glfw`, `glm`.
+2. M0-02/03: add presets, run the first configure, fix the consumer and GLM-fallback issues.
+3. M0-05: push and get the first green CI run.
+4. Start M1 with M1-01, M1-02, M1-03 (the three defects that make the demo wrong), then M1-16 and M1-17.

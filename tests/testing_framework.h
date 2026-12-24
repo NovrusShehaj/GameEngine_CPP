@@ -10,33 +10,41 @@
 #include <string>
 #include <vector>
 
-namespace testfw {
+namespace testfw
+{
 
 struct TestCaseRecord {
     const char* name;
     void (*fn)();
 };
 
-inline std::vector<TestCaseRecord>& records() {
+inline std::vector<TestCaseRecord>& records()
+{
     static std::vector<TestCaseRecord> s_records;
     return s_records;
 }
 
-inline int& failureCount() {
+inline int& failureCount()
+{
     static int s_failures = 0;
     return s_failures;
 }
 
-inline bool& currentFailed() {
+inline bool& currentFailed()
+{
     static bool s_failed = false;
     return s_failed;
 }
 
 struct Registrar {
-    Registrar(const char* name, void (*fn)()) { records().push_back({name, fn}); }
+    Registrar(const char* name, void (*fn)())
+    {
+        records().push_back({name, fn});
+    }
 };
 
-inline int runAll() {
+inline int runAll()
+{
     std::printf("[testing] running %zu test cases\n", records().size());
     int failingCases = 0;
     for (const auto& record : records()) {
@@ -58,19 +66,18 @@ inline int runAll() {
 #define TESTFW_CONCAT_INNER(a, b) a##b
 #define TESTFW_CONCAT(a, b) TESTFW_CONCAT_INNER(a, b)
 
-#define TEST_CASE(name)                                                       \
-    static void TESTFW_CONCAT(test_case_, __LINE__)();                        \
-    static const ::testfw::Registrar TESTFW_CONCAT(test_case_reg_, __LINE__){ \
-        name, &TESTFW_CONCAT(test_case_, __LINE__)};                          \
+#define TEST_CASE(name)                                                                            \
+    static void TESTFW_CONCAT(test_case_, __LINE__)();                                             \
+    static const ::testfw::Registrar TESTFW_CONCAT(test_case_reg_, __LINE__){                      \
+        name, &TESTFW_CONCAT(test_case_, __LINE__)};                                               \
     static void TESTFW_CONCAT(test_case_, __LINE__)()
 
-#define CHECK(condition)                                                      \
-    do {                                                                      \
-        if (!(condition)) {                                                   \
-            ::testfw::currentFailed() = true;                                 \
-            std::printf("  CHECK failed: %s (%s:%d)\n", #condition, __FILE__, \
-                        __LINE__);                                            \
-        }                                                                     \
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            ::testfw::currentFailed() = true;                                                      \
+            std::printf("  CHECK failed: %s (%s:%d)\n", #condition, __FILE__, __LINE__);           \
+        }                                                                                          \
     } while (false)
 
 #define REQUIRE(condition) CHECK(condition)

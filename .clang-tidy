@@ -1,23 +1,37 @@
+# Narrow, enforceable correctness set (M1-18).
+#
+# The previous configuration enabled cppcoreguidelines-*, hicpp-* and
+# readability-* wholesale. That produces thousands of opinions, not defects, and
+# cannot be kept green. This set targets real bugs: lifetime, ownership, UB-prone
+# conversions, and use-after-move. Style is clang-format's job, not tidy's.
 Checks: >
-  clang-analyzer-*,
-  modernize-*,
-  performance-*,
-  readability-*,
+  -*,
   bugprone-*,
-  cppcoreguidelines-*,
-  misc-*,
-  hicpp-*,
-  -clang-analyzer-security.insecureAPI.strcpy,
-  -modernize-use-trailing-return-type,
-  -readability-magic-numbers,
-  -cppcoreguidelines-avoid-magic-numbers
+  clang-analyzer-*,
+  performance-*,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-default-member-init,
+  cppcoreguidelines-pro-type-const-cast,
+  cppcoreguidelines-owning-memory,
+  cppcoreguidelines-special-member-functions,
+  misc-definitions-in-headers,
+  misc-redundant-expression,
+  misc-unused-parameters,
+  misc-unused-using-decls,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-macro-parentheses,
+  -bugprone-narrowing-conversions,
+  -performance-unnecessary-copy-initialization,
+  -modernize-use-default-member-init,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
 
 WarningsAsErrors: ''
 
-HeaderFilterRegex: '^(engine|games|tests)/'
+HeaderFilterRegex: '^(engine|games|tests)/.*\.(h|inl)$'
 
 CheckOptions:
-  - key: clang-analyzer-cplusplus.Move
-    value: 'true'
   - key: performance-unnecessary-value-param.MaxSize
     value: '64'
+  - key: bugprone-unchecked-optional-access.CheckMocks
+    value: 'false'

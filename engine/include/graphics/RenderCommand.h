@@ -11,9 +11,11 @@
 
 #include <cstdint>
 
-namespace ge {
+namespace ge
+{
 
-class RenderCommand {
+class RenderCommand
+{
 public:
     RenderCommand() = delete;
 

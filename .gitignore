@@ -54,3 +54,12 @@ Thumbs.db
 
 # Diagnostics output from audits
 diagnostics/*.log
+
+# Fuzzer artifacts
+fuzz/crash-*
+fuzz/leak-*
+fuzz/timeout-*
+fuzz/*.log
+
+# Preset build trees
+build*/

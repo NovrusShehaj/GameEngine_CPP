@@ -17,9 +17,11 @@
 #include <cmath>
 #include <cstdint>
 
-namespace ge {
+namespace ge
+{
 
-class FrameClock {
+class FrameClock
+{
 public:
     using Seconds = double;
 
@@ -30,16 +32,17 @@ public:
 
     FrameClock() = default;
 
-    explicit FrameClock(Seconds fixedStep, Seconds maxElapsed = 0.25,
-                        int maxStepsPerFrame = 8)
+    explicit FrameClock(Seconds fixedStep, Seconds maxElapsed = 0.25, int maxStepsPerFrame = 8)
         : m_fixedStep(fixedStep > 0.0 ? fixedStep : 1.0 / 60.0),
-          m_maxElapsed(m_maxElapsedOf(fixedStep > 0.0 ? fixedStep : 1.0 / 60.0,
-                                      maxElapsed)),
-          m_maxSteps(maxStepsPerFrame >= 1 ? maxStepsPerFrame : 1) {}
+          m_maxElapsed(m_maxElapsedOf(fixedStep > 0.0 ? fixedStep : 1.0 / 60.0, maxElapsed)),
+          m_maxSteps(maxStepsPerFrame >= 1 ? maxStepsPerFrame : 1)
+    {
+    }
 
     // Configuration. fixedStep must be > 0; maxElapsed is clamped to at least
     // one fixed step; maxStepsPerFrame is clamped to at least 1.
-    void setFixedStep(Seconds fixedStep) {
+    void setFixedStep(Seconds fixedStep)
+    {
         if (fixedStep > 0.0) {
             m_fixedStep = fixedStep;
             if (m_maxElapsed < m_fixedStep) {
@@ -47,19 +50,43 @@ public:
             }
         }
     }
-    void setMaxElapsed(Seconds maxElapsed) {
+    void setMaxElapsed(Seconds maxElapsed)
+    {
         m_maxElapsed = m_maxElapsedOf(m_fixedStep, maxElapsed);
     }
-    void setMaxStepsPerFrame(int maxSteps) {
+    void setMaxStepsPerFrame(int maxSteps)
+    {
         m_maxSteps = maxSteps >= 1 ? maxSteps : 1;
     }
 
-    Seconds fixedStep() const { return m_fixedStep; }
-    Seconds maxElapsed() const { return m_maxElapsed; }
-    int maxStepsPerFrame() const { return m_maxSteps; }
+    Seconds fixedStep() const
+    {
+        return m_fixedStep;
+    }
+    Seconds maxElapsed() const
+    {
+        return m_maxElapsed;
+    }
+    int maxStepsPerFrame() const
+    {
+        return m_maxSteps;
+    }
+
+    // Starts timing from `now`: the next beginFrame() measures from here, and
+    // any banked time is dropped. Application::run() calls this before its
+    // first frame. Without it the first frame measured from zero, which for a
+    // steady clock is its epoch (system uptime on Linux), so it clamped to
+    // maxElapsed and ran a full burst of fixed steps before anything was drawn.
+    void restart(Seconds now)
+    {
+        m_lastNow = std::isfinite(now) ? now : 0.0;
+        m_elapsed = 0.0;
+        m_accumulator = 0.0;
+    }
 
     // Call once at the top of the frame with the current monotonic time.
-    void beginFrame(Seconds now) {
+    void beginFrame(Seconds now)
+    {
         if (!std::isfinite(now) || now < m_lastNow) {
             // Invalid or non-monotonic sample: treat this frame as having no
             // elapsed time but keep lastNow coherent for the next frame.
@@ -80,7 +107,8 @@ public:
 
     // Call once per frame before rendering; returns how many fixed updates to
     // run and the interpolation alpha for rendering.
-    FrameStep endFrame() {
+    FrameStep endFrame()
+    {
         FrameStep step;
         while (m_accumulator >= m_fixedStep && step.steps < m_maxSteps) {
             m_accumulator -= m_fixedStep;
@@ -100,15 +128,31 @@ public:
 
     // Pause/resume: while paused, no simulation time advances (rendering
     // continues). Resume does not replay time that passed during the pause.
-    void pause() { m_paused = true; }
-    void resume() { m_paused = false; }
-    bool isPaused() const { return m_paused; }
+    void pause()
+    {
+        m_paused = true;
+    }
+    void resume()
+    {
+        m_paused = false;
+    }
+    bool isPaused() const
+    {
+        return m_paused;
+    }
 
-    std::uint64_t totalSteps() const { return m_totalSteps; }
-    std::uint64_t discardedSteps() const { return m_discardedSteps; }
+    std::uint64_t totalSteps() const
+    {
+        return m_totalSteps;
+    }
+    std::uint64_t discardedSteps() const
+    {
+        return m_discardedSteps;
+    }
 
 private:
-    static Seconds m_maxElapsedOf(Seconds fixedStep, Seconds requested) {
+    static Seconds m_maxElapsedOf(Seconds fixedStep, Seconds requested)
+    {
         if (!std::isfinite(requested) || requested < fixedStep) {
             return fixedStep;
         }

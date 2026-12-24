@@ -10,9 +10,11 @@
 #include <cstdint>
 #include <string>
 
-namespace ge {
+namespace ge
+{
 
-class Shader {
+class Shader
+{
 public:
     Shader() = default;
     // Compiles and links from in-memory sources; throws with the info log on
@@ -25,8 +27,14 @@ public:
     Shader(Shader&& other) noexcept;
     Shader& operator=(Shader&& other) noexcept;
 
-    bool valid() const { return m_program != 0; }
-    std::uint32_t handle() const { return m_program; }
+    bool valid() const
+    {
+        return m_program != 0;
+    }
+    std::uint32_t handle() const
+    {
+        return m_program;
+    }
 
     void bind() const;
     static void unbind();

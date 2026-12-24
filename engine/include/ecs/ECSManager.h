@@ -1,51 +1,75 @@
 // engine/include/ecs/ECSManager.h
-// ECSManager (PR-05): the sole ECS registry. Entity handles are validated
-// (index + generation + registry), component pools and systems are uniquely
-// owned, component type ids come from one shared allocator, and structural
-// edits during System::update are deferred until the update pass completes.
+// ECSManager: the sole ECS registry.
+//
+// Entity handles carry index, generation and a registry pointer, so the
+// registry must never move: moving it would leave every outstanding handle
+// pointing at a dead address (M1-07). It is neither copyable nor movable.
+//
+// Component type ids come from one shared allocator, pools and systems are
+// uniquely owned, and structural edits requested during a system update are
+// deferred until the pass ends.
 #pragma once
 
+#include "core/log.h"
 #include "ecs/Component.h"
 #include "ecs/Entity.h"
 #include "ecs/System.h"
 #include "ecs/component_pool.h"
-#include "core/log.h"
 
 #include <array>
-#include <functional>
-#include <type_traits>
 #include <bitset>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <queue>
 #include <set>
+#include <type_traits>
 #include <typeindex>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
-namespace ge {
+namespace ge
+{
 
 inline constexpr EntityIndex kMaxEntities = 5000;
 
-class ECSManager {
+class ECSManager
+{
 public:
     ECSManager() = default;
+    ~ECSManager() = default;
 
-    // Non-copyable (owns type-erased pools via unique_ptr). Movable for
-    // storage convenience.
+    // Non-copyable and non-movable: every live Entity stores `this`.
     ECSManager(const ECSManager&) = delete;
     ECSManager& operator=(const ECSManager&) = delete;
-    ECSManager(ECSManager&&) = default;
-    ECSManager& operator=(ECSManager&&) = default;
+    ECSManager(ECSManager&&) = delete;
+    ECSManager& operator=(ECSManager&&) = delete;
 
     // --- Entity lifecycle -------------------------------------------------
     // Throws std::runtime_error when the kMaxEntities capacity is exhausted.
     Entity createEntity();
-    // Destroying an unknown/stale handle is a no-op (idempotent by design).
+    // Destroying an unknown or stale handle is a no-op (idempotent by design).
     void destroyEntity(Entity entity);
     // True when the handle refers to a currently-live entity of this registry.
     bool isAlive(Entity entity) const;
-    std::size_t entityCount() const { return m_entityCount; }
+    std::size_t entityCount() const
+    {
+        return m_entityCount;
+    }
+
+    // Builds a live handle from a slot index (kInvalidEntityIndex yields an
+    // invalid handle). Used by hierarchy traversal, where only indices are
+    // stored. The returned handle is invalid if the slot is dead.
+    Entity findEntity(EntityIndex index) const;
+
+    // Number of entity slots ever allocated (a bound for index sweeps). Slots
+    // are reused, so this is an upper bound on live entity indices, not a count
+    // of live entities.
+    std::size_t capacity() const
+    {
+        return m_generations.size();
+    }
 
     // --- Components --------------------------------------------------------
     // Adding the same component type twice replaces the existing value.
@@ -64,8 +88,8 @@ public:
     std::size_t componentCount() const;
 
     // --- Systems -----------------------------------------------------------
-    // Registers a uniquely owned system; returns a raw pointer for event
-    // wiring (ownership stays with the manager).
+    // Registers a uniquely owned system; returns a borrowed pointer for event
+    // wiring. Ownership stays with the manager.
     template <typename T, typename... Args>
     T* registerSystem(Args&&... args);
 
@@ -73,45 +97,100 @@ public:
     template <typename T, typename... Components>
     void setSystemSignature();
 
+    // Registered (non-owning) system lookup.
+    template <typename T>
+    T* getSystem();
+
+    // Applies queued structural changes. Call once after the frame's systems
+    // have run so edits requested outside a system pass take effect.
+    void flushDeferred();
+
     void updateSystems(float deltaTime);
+
+    bool isUpdating() const
+    {
+        return m_inUpdatePass;
+    }
+
+    // Minimal move-only type-erased callable. std::function requires a
+    // copy-constructible target, and a deferred payload can hold a move-only
+    // component (M1-04), so the applier cannot be a std::function. Public
+    // because the template implementations in ECSManager.inl construct it.
+    class DeferredApply
+    {
+    public:
+        DeferredApply() = default;
+
+        template <typename Fn>
+        explicit DeferredApply(Fn&& fn)
+            : m_self(std::make_unique<Model<std::decay_t<Fn>>>(std::forward<Fn>(fn)))
+        {
+        }
+
+        DeferredApply(DeferredApply&&) noexcept = default;
+        DeferredApply& operator=(DeferredApply&&) noexcept = default;
+        DeferredApply(const DeferredApply&) = delete;
+        DeferredApply& operator=(const DeferredApply&) = delete;
+        ~DeferredApply() = default;
+
+        explicit operator bool() const
+        {
+            return m_self != nullptr;
+        }
+
+        void operator()(ECSManager& manager)
+        {
+            if (m_self) {
+                m_self->invoke(manager);
+            }
+        }
+
+    private:
+        struct Concept {
+            virtual ~Concept() = default;
+            virtual void invoke(ECSManager& manager) = 0;
+        };
+
+        template <typename Fn>
+        struct Model final : Concept {
+            explicit Model(Fn&& fn) : callable(std::forward<Fn>(fn)) {}
+            void invoke(ECSManager& manager) override
+            {
+                callable(manager);
+            }
+            Fn callable;
+        };
+
+        std::unique_ptr<Concept> m_self;
+    };
 
 private:
     friend class Entity; // Entity validity checks read the arrays below.
 
     struct PendingChange {
-        // Deferred structural edit (applied after the current update pass).
+        // Deferred structural edit, applied after the current update pass.
         enum class Kind { AddComponent, RemoveComponent, DestroyEntity } kind;
-        Entity entity;
+        Entity entity{};
         ComponentTypeId typeId = 0;
-        // For AddComponent: typed applier created at enqueue time; receives
-        // the manager so it stays correct even if the manager itself moved.
-        std::function<void(ECSManager&)> apply;
+        // Typed applier built at enqueue time; owns the constructed payload.
+        DeferredApply apply;
     };
 
     bool isValidHandle(Entity entity) const;
 
-    IComponentPool* pool(ComponentTypeId id) {
-        auto it = m_pools.find(id);
-        return it != m_pools.end() ? it->second.get() : nullptr;
-    }
-    const IComponentPool* pool(ComponentTypeId id) const {
-        auto it = m_pools.find(id);
-        return it != m_pools.end() ? it->second.get() : nullptr;
-    }
+    IComponentPool* poolForType(ComponentTypeId id);
+    const IComponentPool* poolForTypeConst(ComponentTypeId id) const;
 
-    System* system(std::type_index type) {
+    System* system(std::type_index type)
+    {
         auto it = m_systems.find(type);
         return it != m_systems.end() ? it->second.get() : nullptr;
     }
 
+    void refreshMembership(EntityIndex index);
     void syncSystemMembership(EntityIndex index, const Signature& signature);
     void applyDeferredChanges();
     void destroyEntityImmediate(Entity entity);
-
-    // Type-erased pool lookup used by the template implementations in
-    // ECSManager.inl (kept out-of-line to keep this header lean).
-    IComponentPool* poolForType(ComponentTypeId id);
-    const IComponentPool* poolForTypeConst(ComponentTypeId id) const;
     template <typename T>
     void applyRemoveComponent(EntityIndex index, ComponentTypeId typeId);
 
@@ -122,6 +201,10 @@ private:
 
     std::unordered_map<ComponentTypeId, std::unique_ptr<IComponentPool>> m_pools;
     std::unordered_map<std::type_index, std::unique_ptr<System>> m_systems;
+    // Registration order; updateSystems() runs systems in it. Iterating the
+    // hash map instead ran them in an order that could change between
+    // compilers, platforms and builds.
+    std::vector<std::type_index> m_systemOrder;
     std::unordered_map<std::type_index, Signature> m_systemSignatures;
     std::unordered_map<std::type_index, std::set<Entity>> m_systemEntities;
 

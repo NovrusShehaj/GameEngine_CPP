@@ -5,7 +5,8 @@
 
 #include <cstdio>
 
-int main() {
+int main()
+{
     const std::size_t alive = consumer_demo::createAndCountEntities();
     std::printf("consumer demo: %zu live entities\n", alive);
     return alive == 3 ? 0 : 1;

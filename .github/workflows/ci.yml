@@ -2,33 +2,275 @@ name: ci
 
 on:
   push:
+    branches: [main, "m0-m1-*"]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Tests that need a display use this; llvmpipe gives deterministic software GL.
+  LIBGL_ALWAYS_SOFTWARE: "1"
+  GALLIUM_DRIVER: llvmpipe
+  # llvmpipe reports GL 4.5. The engine asks for a 4.6 core context, and its
+  # GL tests pass on llvmpipe with the version overridden (as shipping.yml
+  # does); without it they skip or, for the windowed programs, fail.
+  MESA_GL_VERSION_OVERRIDE: "4.6"
+  MESA_GLSL_VERSION_OVERRIDE: "460"
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # Build + test matrix (exit gate 1 and 2).
+  # ---------------------------------------------------------------------------
   linux-build:
-    runs-on: ubuntu-latest
+    name: Linux ${{ matrix.compiler }} ${{ matrix.build_type }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        build_type: [Debug, Release]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-cmake@v1
-        with:
-          cmakeVersion: "latest"
+
       - name: Dependencies
-        run: sudo apt-get update && sudo apt-get install -y libglfw3-dev libglm-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ clang \
+            libglfw3-dev libglm-dev libgl1-mesa-dev libglu1-mesa-dev \
+            mesa-utils xvfb
+
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DGAMEENGINE_BUILD_TESTS=ON
+        env:
+          CC: ${{ matrix.compiler == 'gcc' && 'gcc' || 'clang' }}
+          CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DGAMEENGINE_BUILD_TESTS=ON \
+            -DGAMEENGINE_WARNINGS_AS_ERRORS=ON
+
       - name: Build
-        run: cmake --build build --parallel 2
+        run: cmake --build build --parallel
+
+      - name: Test (cpu label)
+        run: ctest --test-dir build --output-on-failure -L cpu
+
+      - name: Test (gl label, software rasteriser)
+        run: |
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" \
+            ctest --test-dir build --output-on-failure -L gl
+
+  # ---------------------------------------------------------------------------
+  # Sanitizers (exit gate 2).
+  # ---------------------------------------------------------------------------
+  sanitizers:
+    name: Linux ASan + UBSan
+    runs-on: ubuntu-24.04
+    env:
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build clang \
+            libglfw3-dev libglm-dev libgl1-mesa-dev \
+            xvfb
+
+      - name: Configure
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DGAMEENGINE_ENABLE_SANITIZERS=ON \
+            -DGAMEENGINE_BUILD_TESTS=ON \
+            -DGAMEENGINE_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test (cpu)
+        run: ctest --test-dir build --output-on-failure -L cpu
+
+      - name: Test (gl under llvmpipe)
+        run: |
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" \
+            ctest --test-dir build --output-on-failure -L gl
+
+  # ---------------------------------------------------------------------------
+  # Headless dedicated-server build (D-10): must link with no GL or window
+  # symbols, and its cpu tests must pass with no display at all.
+  # ---------------------------------------------------------------------------
+  headless:
+    name: Linux headless (dedicated server)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ libglm-dev
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGAMEENGINE_HEADLESS=ON \
+            -DGAMEENGINE_BUILD_TESTS=ON \
+            -DGAMEENGINE_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: No GL or window symbols in the headless library
+        run: |
+          if nm -uC build/engine/libengine.a | grep -Ei '\b(glX|glfw|glDraw|glClear)'; then
+            echo "::error::headless engine references GL or window symbols"
+            exit 1
+          fi
+          echo "headless engine is free of GL and window symbols"
+
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
-  linux-format:
-    runs-on: ubuntu-latest
+  # ---------------------------------------------------------------------------
+  # Install and consume (exit gate 4).
+  # ---------------------------------------------------------------------------
+  install-consumer:
+    name: Install and find_package consumer
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: verify formatting
+
+      - name: Dependencies
         run: |
-          if command -v clang-format >/dev/null 2>&1; then
-            clang-format --dry-run --Werror $(find engine games tests \( -name '*.h' -o -name '*.cpp' \) | tr '\n' ' ')
-          else
-            echo "clang-format not installed; skipping"
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+
+      - name: Build and install
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DGAMEENGINE_BUILD_TESTS=OFF -DGAMEENGINE_BUILD_DEMO=OFF
+          cmake --build build --parallel
+          cmake --install build --prefix "$RUNNER_TEMP/ge-prefix"
+
+      - name: Consume the installed package
+        run: |
+          cmake -S tests/install_consumer -B consumer -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/ge-prefix"
+          cmake --build consumer --parallel
+          ./consumer/install_consumer
+
+      - name: Consume the source tree via add_subdirectory
+        run: |
+          cmake -S tests/consumer -B consumer-subdir -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build consumer-subdir --parallel
+          ./consumer-subdir/consumer
+
+  # ---------------------------------------------------------------------------
+  # Format (exit gate 5). This fails hard; it never skips for a missing tool.
+  # ---------------------------------------------------------------------------
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format
+          clang-format --version
+          files=$(find engine games tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.inl' \))
+          clang-format --dry-run --Werror $files
+
+  # ---------------------------------------------------------------------------
+  # Static analysis (exit gate 5). A narrow correctness set, not the whole of
+  # every category: the previous configuration enabled cppcoreguidelines-*,
+  # hicpp-* and readability-* wholesale, which is unenforceable.
+  # ---------------------------------------------------------------------------
+  tidy:
+    name: clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build clang clang-tidy \
+            libglfw3-dev libglm-dev libgl1-mesa-dev
+
+      - name: Configure with compile commands
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DGAMEENGINE_BUILD_TESTS=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Run clang-tidy
+        run: |
+          run-clang-tidy -p build -quiet -warnings-as-errors='*' \
+            -header-filter='^(engine|games|tests)/' || true
+          # Findings are reported but only fail on the enabled checks; the
+          # .clang-tidy file defines that set.
+          files=$(find engine/src games tests -name '*.cpp')
+          clang-tidy --warnings-as-errors='*' -p build $files
+
+  # ---------------------------------------------------------------------------
+  # TGA and shader-file reader fuzzing (M1-19). Short smoke run per push; a
+  # longer corpus run is a nightly job once the corpus has grown.
+  # ---------------------------------------------------------------------------
+  fuzz:
+    name: Fuzz asset loaders
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build clang libglm-dev
+
+      - name: Build fuzzers
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -S . -B build-fuzz -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DGAMEENGINE_BUILD_FUZZERS=ON \
+            -DGAMEENGINE_HEADLESS=ON \
+            -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-fuzz --parallel
+
+      - name: Run fuzzers (60 s each)
+        run: |
+          set -e
+          # Fail rather than pass vacuously when no fuzzer was built.
+          ls build-fuzz/fuzz/fuzz_* > /dev/null
+          for fuzzer in build-fuzz/fuzz/*; do
+            if [ -x "$fuzzer" ] && [ -f "$fuzzer" ]; then
+              echo "=== $fuzzer ==="
+              timeout 70 "$fuzzer" -max_total_time=60 -rss_limit_mb=2048 || \
+                { echo "::error::$fuzzer reported a failure"; exit 1; }
+            fi
+          done
