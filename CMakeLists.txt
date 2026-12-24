@@ -1,9 +1,15 @@
-cmake_minimum_required(VERSION 3.25)
+# 3.30: ozz-animation 0.17.0 (cmake/Dependencies.cmake) requires it.
+cmake_minimum_required(VERSION 3.30)
 project(GameEngine VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# No C++20 modules are used. With 3.30 policies (CMP0155) Ninja would scan
+# every C++20 source for them, which slows the build and puts @<obj>.modmap
+# arguments into compile_commands.json that exist only after a build; the
+# clang-tidy job reads the database right after configuring.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # ---------------------------------------------------------------------------
 # Options
@@ -78,6 +84,13 @@ install(TARGETS engine
 # Explicit supported-header list: installed headers must compile on their own
 # without third-party vendor headers or OpenGL headers.
 set(GAMEENGINE_PUBLIC_HEADERS
+    gameplay/gameplay_types.h
+    gameplay/health.h
+    gameplay/weapons.h
+    physics/physics_layers.h
+    physics/physics_world.h
+    physics/character_controller.h
+    audio/audio.h
     assets/sha256.h
     assets/asset_guid.h
     assets/asset_meta.h
@@ -145,6 +158,14 @@ write_basic_package_version_file(
     COMPATIBILITY SameMajorVersion
     ARCH_INDEPENDENT)
 
+# A static library exports its PRIVATE link dependencies as $<LINK_ONLY:...>,
+# so the package config must find every one of them for consumers. FreeType
+# is one when RmlUi's font engine is compiled into the engine (M5-07).
+if(TARGET Freetype::Freetype AND TARGET rmlui_core)
+    set(GE_PACKAGE_NEEDS_FREETYPE TRUE)
+else()
+    set(GE_PACKAGE_NEEDS_FREETYPE FALSE)
+endif()
 configure_package_config_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GameEngineConfig.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/GameEngineConfig.cmake"

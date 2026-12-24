@@ -11,6 +11,7 @@ set(GE_CORE_SOURCES
     src/core/log.cpp
     src/core/events.cpp
     src/core/input.cpp
+    src/core/input_mapping.cpp
     src/core/Transform.cpp
     src/core/Camera.cpp
     src/core/Scene.cpp
@@ -43,6 +44,37 @@ set(GE_ASSETS_SOURCES
     src/assets/asset_system.cpp
 )
 
+# M5-01: Jolt-backed physics. Compiled in both windowed and headless builds:
+# the dedicated server simulates the same world (D-10).
+# M5-04: ozz-backed skeletal animation runtime.
+set(GE_ANIMATION_SOURCES
+    src/animation/skeleton.cpp
+    src/animation/animation_player.cpp
+)
+
+# M5-08: gameplay framework. Compiled headless too: a dedicated server runs the
+# same game mode, weapons, damage and AI (D-10).
+set(GE_GAMEPLAY_SOURCES
+    src/gameplay/gameplay_types.cpp
+    src/gameplay/health.cpp
+    src/gameplay/weapons.cpp
+    src/gameplay/ai.cpp
+    src/gameplay/game_mode.cpp
+    src/gameplay/game_module.cpp
+    src/gameplay/save_system.cpp
+)
+
+# M5-05: audio mixer. The backend is abstracted, so this compiles headless too.
+set(GE_AUDIO_SOURCES
+    src/audio/audio.cpp
+)
+
+set(GE_PHYSICS_SOURCES
+    src/physics/physics_layers.cpp
+    src/physics/physics_world.cpp
+    src/physics/character_controller.cpp
+)
+
 set(GE_PLATFORM_SOURCES
     src/core/window.cpp
     src/core/Application.cpp
@@ -51,6 +83,14 @@ set(GE_PLATFORM_SOURCES
 set(GE_RHI_SOURCES
     src/rhi/mock_device.cpp
     src/rhi/gl46/gl46_device.cpp
+)
+
+# M5-07: game UI. RmlUi needs a GPU and a window, so this is windowed-only
+# (D-10): a dedicated server has neither and never constructs a GameUI.
+set(GE_UI_SOURCES
+    src/ui/localization.cpp
+    src/ui/rmlui_render_interface.cpp
+    src/ui/game_ui.cpp
 )
 
 set(GE_RENDER_SOURCES
@@ -70,6 +110,8 @@ set(GE_RENDER_SOURCES
     src/render/debug_draw.cpp
     src/render/screenshot.cpp
     src/render/imgui_layer.cpp
+    src/render/particles.cpp
+    src/render/effects.cpp
 )
 
 # Meshoptimizer private OBJECT library (used in both headless and full builds)
@@ -111,6 +153,10 @@ if(GAMEENGINE_HEADLESS)
         ${GE_ECS_SOURCES}
         ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
+        ${GE_PHYSICS_SOURCES}
+        ${GE_ANIMATION_SOURCES}
+        ${GE_AUDIO_SOURCES}
+        ${GE_GAMEPLAY_SOURCES}
         src/rhi/mock_device.cpp
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
     )
@@ -191,9 +237,14 @@ else()
         ${GE_ECS_SOURCES}
         ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
+        ${GE_PHYSICS_SOURCES}
+        ${GE_ANIMATION_SOURCES}
+        ${GE_AUDIO_SOURCES}
+        ${GE_GAMEPLAY_SOURCES}
         ${GE_PLATFORM_SOURCES}
         ${GE_RHI_SOURCES}
         ${GE_RENDER_SOURCES}
+        ${GE_UI_SOURCES}
         $<TARGET_OBJECTS:ge_glad_obj>
         $<TARGET_OBJECTS:ge_vendor_objs>
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
@@ -227,6 +278,56 @@ elseif(GE_MESHOPTIMIZER_INCLUDE_DIR)
 endif()
 
 add_library(GameEngine::engine ALIAS engine)
+
+# Jolt is folded into libengine as object files, exactly like the other vendor
+# code (meshoptimizer, glad, ImGui). Linking it as a library, even PRIVATE,
+# would drag the `Jolt` target into the installed export set and break
+# `install(EXPORT GameEngineTargets)` for every consumer.
+# ozz is folded in the same way as Jolt: as object files, so the vendored
+# targets never enter the installed export set.
+foreach(_ozz_target ozz_base ozz_geometry ozz_animation)
+    if(TARGET ${_ozz_target})
+        target_sources(engine PRIVATE $<TARGET_OBJECTS:${_ozz_target}>)
+        target_include_directories(engine SYSTEM PRIVATE
+            $<TARGET_PROPERTY:${_ozz_target},INTERFACE_INCLUDE_DIRECTORIES>)
+        target_compile_definitions(engine PRIVATE
+            $<TARGET_PROPERTY:${_ozz_target},INTERFACE_COMPILE_DEFINITIONS>)
+    endif()
+endforeach()
+
+# RmlUi is folded in as object files too, for the same export-set reason.
+if(TARGET rmlui_core)
+    target_sources(engine PRIVATE $<TARGET_OBJECTS:rmlui_core>)
+    # The include path is added directly rather than through the target's
+    # INTERFACE_INCLUDE_DIRECTORIES: RmlUi declares it as a BUILD_INTERFACE
+    # generator expression, which does not resolve when read back through
+    # $<TARGET_PROPERTY:...>.
+    target_include_directories(engine SYSTEM PRIVATE "${GE_RMLUI_SOURCE_DIR}/Include")
+    # And RmlUi's own compile definitions, as the tests that include its
+    # headers already take them. RMLUI_STATIC_LIB is one: without it RmlUi's
+    # headers declare every API __declspec(dllimport) on Windows, and the
+    # engine's calls into the folded-in objects do not link (LNK2001
+    # __imp_Rml::...). Others change RmlUi's ABI, so they must match too.
+    target_compile_definitions(engine PRIVATE
+        $<TARGET_PROPERTY:rmlui_core,INTERFACE_COMPILE_DEFINITIONS>)
+    # RmlUi's FreeType font engine is compiled into rmlui_core, so the engine
+    # needs the FreeType library at link time. For a static library, PRIVATE
+    # still exports it as $<LINK_ONLY:Freetype::Freetype>; GameEngineConfig
+    # therefore finds FreeType for consumers (GE_PACKAGE_NEEDS_FREETYPE).
+    if(TARGET Freetype::Freetype)
+        target_link_libraries(engine PRIVATE Freetype::Freetype)
+    endif()
+endif()
+
+if(TARGET Jolt)
+    target_sources(engine PRIVATE $<TARGET_OBJECTS:Jolt>)
+    # SYSTEM: Jolt's own headers use old-style casts and narrowing conversions
+    # that this project's -Werror would otherwise reject. The warning flags
+    # belong to our code, not to vendored middleware.
+    target_include_directories(engine SYSTEM PRIVATE
+        $<TARGET_PROPERTY:Jolt,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_compile_definitions(engine PRIVATE $<TARGET_PROPERTY:Jolt,INTERFACE_COMPILE_DEFINITIONS>)
+endif()
 
 target_include_directories(engine PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

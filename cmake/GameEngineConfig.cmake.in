@@ -8,6 +8,7 @@
 
 include(CMakeFindDependencyMacro)
 
+if(NOT @GAMEENGINE_HEADLESS@)
 find_dependency(OpenGL)
 
 find_dependency(glfw3 3.3 QUIET)
@@ -18,6 +19,14 @@ if(NOT glfw3_FOUND)
     endif()
 endif()
 
+endif()
+
 find_dependency(glm QUIET)
+
+# RmlUi's FreeType font engine is compiled into the static engine library
+# (M5-07), so its link interface carries $<LINK_ONLY:Freetype::Freetype>.
+if(@GE_PACKAGE_NEEDS_FREETYPE@)
+    find_dependency(Freetype)
+endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/GameEngineTargets.cmake")

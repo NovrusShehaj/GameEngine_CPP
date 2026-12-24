@@ -4,7 +4,7 @@ Managed reproducibly via `cmake/CPM.cmake` (`v0.43.2`) and `cmake/Dependencies.c
 
 ## Toolchain
 
-- CMake 3.25+ and Ninja
+- CMake 3.30+ (ozz-animation 0.17.0 requires it) and Ninja
 - C++20 compiler (GCC 13+, Clang 17+, MSVC 19.38+)
 - OpenGL 4.6 Core driver (or Mesa `llvmpipe` for headless/CI software rasterization)
 
