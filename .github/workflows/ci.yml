@@ -186,6 +186,45 @@ jobs:
           ./consumer-subdir/consumer
 
   # ---------------------------------------------------------------------------
+  # M7-11: automated open-world fly-through and drive-through capture. The
+  # headless runner records streaming, frame-time and memory telemetry and
+  # fails --strict when a gate is missed. A GPU runner uses the same command.
+  # ---------------------------------------------------------------------------
+  open-world-capture:
+    name: Open-world capture (M7-11)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGAMEENGINE_BUILD_TESTS=ON \
+            -DGAMEENGINE_WARNINGS_AS_ERRORS=ON
+
+      - name: Build capture runner
+        run: cmake --build build --parallel --target m7_capture
+
+      - name: Fly-through and drive-through capture
+        run: |
+          ./build/tools/m7_capture/m7_capture \
+            --mode both --seconds 5 --warmup 2 \
+            --output build/captures/m7 --strict
+
+      - name: Upload telemetry artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: m7-capture-telemetry
+          path: build/captures/m7
+
+  # ---------------------------------------------------------------------------
   # Format (exit gate 5). This fails hard; it never skips for a missing tool.
   # ---------------------------------------------------------------------------
   format:

@@ -60,6 +60,7 @@ struct ShapeDesc {
         Capsule = 2,
         ConvexHull = 3,
         TriangleMesh = 4,
+        HeightField = 5, // M7-03 terrain
     };
 
     Kind kind = Kind::Box;
@@ -69,6 +70,12 @@ struct ShapeDesc {
     // ConvexHull: point cloud. TriangleMesh: triangle soup with `indices`.
     std::vector<glm::vec3> points;
     std::vector<std::uint32_t> indices;
+    // HeightField: sampleCount x sampleCount heights in row-major order.
+    // Local x = xIndex * heightSampleSpacing, local z = zIndex * spacing; the
+    // body position supplies the origin.
+    std::vector<float> heightSamples;
+    std::uint32_t heightSampleCount = 0;
+    float heightSampleSpacing = 1.0f;
 
     static ShapeDesc box(const glm::vec3& halfExtents);
     static ShapeDesc sphere(float radius);
@@ -78,6 +85,8 @@ struct ShapeDesc {
     static ShapeDesc convexHull(std::vector<glm::vec3> points);
     static ShapeDesc triangleMesh(std::vector<glm::vec3> points,
                                   std::vector<std::uint32_t> indices);
+    static ShapeDesc heightField(std::vector<float> samples, std::uint32_t sampleCount,
+                                 float sampleSpacing);
 };
 
 // Body creation parameters.
@@ -95,6 +104,10 @@ struct BodyDesc {
     float linearDamping = 0.05f;
     float angularDamping = 0.05f;
     float gravityFactor = 1.0f;
+    // Explicit mass in kg; 0 derives it from shape volume and density. Required
+    // for meshes and heightfields, and used by vehicles to keep a car's mass
+    // independent of its bounding box.
+    float mass = 0.0f;
     bool isSensor = false; // overlap events only, no contact response
     bool allowSleeping = true;
     bool startActive = true;
@@ -224,6 +237,24 @@ public:
     // does not smear across the jump.
     void setBodyTransform(std::uint32_t bodyId, const glm::dvec3& position,
                           const glm::quat& rotation);
+
+    // M7-02 origin rebasing. Subtracts `delta` from every body position and
+    // resets interpolation history, so the frame after a rebase has no visual
+    // smear. Velocities and constraint anchors are relative and stay unchanged.
+    // Returns the number of bodies moved. Character controllers and other
+    // external owners must be shifted separately (they hold their own Jolt
+    // objects); `ge::world::rebaseWorld` documents this.
+    std::size_t shiftOrigin(const glm::dvec3& delta);
+
+    // M7-03 terrain collision. Creates (or replaces) a static heightfield body.
+    // Returns 0 on failure. Updating rebuilds the Jolt shape in place so query
+    // caches and the body id stay valid.
+    std::uint32_t createHeightFieldBody(const glm::dvec3& origin, std::vector<float> heights,
+                                        std::uint32_t sampleCount, float sampleSpacing,
+                                        Entity entity = {},
+                                        ObjectLayer layer = ObjectLayer::Static);
+    bool updateHeightFieldBody(std::uint32_t bodyId, std::vector<float> heights);
+    bool isHeightFieldBody(std::uint32_t bodyId) const noexcept;
     void setBodyLinearVelocity(std::uint32_t bodyId, const glm::vec3& velocity);
     void setBodyAngularVelocity(std::uint32_t bodyId, const glm::vec3& velocity);
     glm::vec3 bodyLinearVelocity(std::uint32_t bodyId) const;
@@ -317,6 +348,7 @@ private:
     // PhysicsSystem. Exposed only to that one class through a friend so the
     // Jolt type never appears in this header.
     friend class CharacterController;
+    friend class Vehicle;
     void* joltSystemOpaque() const noexcept;
 
     PhysicsWorldConfig m_config;

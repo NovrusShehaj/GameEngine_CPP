@@ -342,3 +342,13 @@ find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
 CPMAddPackage(NAME enet GITHUB_REPOSITORY lsalzman/enet
     GIT_TAG 2662c0de09e36f2a2030ccc2c528a3e4c9e8138a DOWNLOAD_ONLY YES)
 set(GE_ENET_SOURCE_DIR "${enet_SOURCE_DIR}")
+
+# M7-08: Recast/Detour v1.6.0 (Zlib). The runtime only uses Detour queries;
+# Recast is linked too because the cooker/editor bakes tiles in-process. The
+# sources are compiled into a private OBJECT library below, so the vendored
+# targets never enter the installed export set.
+CPMAddPackage(NAME recastnavigation GITHUB_REPOSITORY recastnavigation/recastnavigation
+    GIT_TAG v1.6.0 GIT_SHALLOW TRUE DOWNLOAD_ONLY YES)
+if(recastnavigation_SOURCE_DIR)
+    set(GE_RECAST_SOURCE_DIR "${recastnavigation_SOURCE_DIR}" CACHE INTERNAL "Recast/Detour source root")
+endif()

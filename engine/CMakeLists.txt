@@ -30,6 +30,22 @@ set(GE_SCENE_SOURCES
     src/scene/behaviours.cpp
 )
 
+# M7 open-world CPU systems. These compile in headless builds too: a dedicated
+# server streams cells, simulates terrain, population and traffic without a
+# renderer (D-10).
+set(GE_WORLD_SOURCES
+    src/world/world_partition.cpp
+    src/world/origin.cpp
+    src/world/terrain.cpp
+    src/world/terrain_tool.cpp
+    src/world/environment.cpp
+    src/world/hlod.cpp
+    src/world/foliage.cpp
+    src/world/population.cpp
+    src/world/world_map.cpp
+    src/world/streaming_telemetry.cpp
+)
+
 set(GE_ECS_SOURCES
     src/ecs/ecs_manager.cpp
 )
@@ -62,18 +78,50 @@ set(GE_GAMEPLAY_SOURCES
     src/gameplay/game_mode.cpp
     src/gameplay/game_module.cpp
     src/gameplay/save_system.cpp
+    src/gameplay/mission.cpp
+    src/gameplay/open_world_save.cpp
 )
 
 # M5-05: audio mixer. The backend is abstracted, so this compiles headless too.
 set(GE_AUDIO_SOURCES
     src/audio/audio.cpp
+    src/audio/vehicle_audio.cpp
 )
 
 set(GE_PHYSICS_SOURCES
     src/physics/physics_layers.cpp
     src/physics/physics_world.cpp
     src/physics/character_controller.cpp
+    src/physics/vehicle.cpp
 )
+
+# M7-08 navigation and behaviour trees. Compiled headless: the dedicated
+# server runs the same agents and paths.
+set(GE_AI_SOURCES
+    src/ai/navmesh.cpp
+    src/ai/behaviour_tree.cpp
+)
+
+# Recast/Detour are vendored as a private OBJECT library, like Jolt and ozz, so
+# their CMake targets never enter the installed export set.
+if(GE_RECAST_SOURCE_DIR)
+    file(GLOB GE_RECAST_SOURCES "${GE_RECAST_SOURCE_DIR}/Recast/Source/*.cpp")
+    file(GLOB GE_DETOUR_SOURCES "${GE_RECAST_SOURCE_DIR}/Detour/Source/*.cpp")
+    add_library(ge_recast_objs OBJECT ${GE_RECAST_SOURCES} ${GE_DETOUR_SOURCES})
+    target_include_directories(ge_recast_objs SYSTEM PRIVATE
+        "${GE_RECAST_SOURCE_DIR}/Recast/Include"
+        "${GE_RECAST_SOURCE_DIR}/Detour/Include")
+    set_target_properties(ge_recast_objs PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        C_CLANG_TIDY ""
+        CXX_CLANG_TIDY "")
+    if(NOT MSVC)
+        target_compile_options(ge_recast_objs PRIVATE -w)
+    endif()
+endif()
 
 set(GE_PLATFORM_SOURCES
     src/core/window.cpp
@@ -112,6 +160,10 @@ set(GE_RENDER_SOURCES
     src/render/imgui_layer.cpp
     src/render/particles.cpp
     src/render/effects.cpp
+    src/render/gpu_driven.cpp
+    src/render/streaming.cpp
+    src/render/terrain_renderer.cpp
+    src/render/environment_renderer.cpp
 )
 
 # Meshoptimizer private OBJECT library (used in both headless and full builds)
@@ -153,12 +205,15 @@ if(GAMEENGINE_HEADLESS)
         ${GE_ECS_SOURCES}
         ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
+        ${GE_WORLD_SOURCES}
         ${GE_PHYSICS_SOURCES}
+        ${GE_AI_SOURCES}
         ${GE_ANIMATION_SOURCES}
         ${GE_AUDIO_SOURCES}
         ${GE_GAMEPLAY_SOURCES}
         src/rhi/mock_device.cpp
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
+        $<$<BOOL:${GE_RECAST_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_recast_objs>>
     )
     target_compile_definitions(engine PUBLIC GE_HEADLESS=1)
 else()
@@ -237,7 +292,9 @@ else()
         ${GE_ECS_SOURCES}
         ${GE_SCENE_SOURCES}
         ${GE_ASSETS_SOURCES}
+        ${GE_WORLD_SOURCES}
         ${GE_PHYSICS_SOURCES}
+        ${GE_AI_SOURCES}
         ${GE_ANIMATION_SOURCES}
         ${GE_AUDIO_SOURCES}
         ${GE_GAMEPLAY_SOURCES}
@@ -248,6 +305,7 @@ else()
         $<TARGET_OBJECTS:ge_glad_obj>
         $<TARGET_OBJECTS:ge_vendor_objs>
         $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
+        $<$<BOOL:${GE_RECAST_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_recast_objs>>
     )
     target_compile_definitions(engine PUBLIC GE_HEADLESS=0)
     target_compile_definitions(engine PRIVATE
@@ -268,6 +326,12 @@ else()
         target_include_directories(engine SYSTEM PRIVATE "${GE_MIKKTSPACE_INCLUDE_DIR}")
         target_link_libraries(engine PRIVATE mikktspace)
     endif()
+endif()
+
+if(GE_RECAST_SOURCE_DIR)
+    target_include_directories(engine SYSTEM PRIVATE
+        "${GE_RECAST_SOURCE_DIR}/Recast/Include"
+        "${GE_RECAST_SOURCE_DIR}/Detour/Include")
 endif()
 
 if(GE_MESHOPTIMIZER_SOURCE_DIR)

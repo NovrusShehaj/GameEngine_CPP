@@ -1,0 +1,38 @@
+{
+  "paths": [
+    {
+      "path": "drive-through",
+      "passed": true,
+      "distanceMeters": 400000.31432679784,
+      "wallSeconds": 124.151386693,
+      "telemetry": {
+        "averageFrameMs": 0.010338844696038733,
+        "durationSeconds": 0.6775665259996134,
+        "failures": [],
+        "frames": 432000,
+        "framesOverBudget": 0,
+        "framesOverTarget": 0,
+        "maxFrameMs": 0.054301,
+        "maxFullSimulationAgents": 33,
+        "maxMainThreadMs": 0,
+        "maxMissingGeometry": 0,
+        "maxPedestrians": 240,
+        "maxResidentCells": 64,
+        "maxVehicles": 120,
+        "medianFrameMs": 0.01,
+        "memorySlopeBytesPerFrame": -0.05627192726429585,
+        "minPedestrians": 237,
+        "minResidentCells": 56,
+        "minVehicles": 117,
+        "missingGeometryFrames": 0,
+        "p95FrameMs": 0.011789,
+        "p99FrameMs": 0.016012200000000015,
+        "passed": true,
+        "peakRamBytes": 17616896,
+        "peakResidentCellBytes": 9344,
+        "peakVramBytes": 0
+      }
+    }
+  ],
+  "passed": true
+}

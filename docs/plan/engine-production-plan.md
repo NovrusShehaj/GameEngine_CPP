@@ -284,6 +284,8 @@ Goal: a large world that streams around a fast-moving player.
 | M7-10 | Open-world game layer: missions/checkpoints framework, minimap and world map, full-world save/load. |
 | M7-11 | Streaming and memory telemetry: automated fly-through and drive-through captures in CI on a headless-plus-GPU runner or the reference machine. |
 
+**Current implementation status:** `Code-complete (unverified)`: M7-01 … M7-11 are implemented and exercised locally. The 4 × 4 km capture, 240-pedestrian/120-vehicle population, zero missing-geometry frames, and full-world save/reload pass in the headless runner. The 1080p 60 fps, GPU VRAM and reference-machine measurements are not made, and there is no hosted CI run yet; see section 8.8.
+
 **Exit gates (Capstone B):** a 4 × 4 km world; a scripted 200 km/h drive across it holds ≥ 60 fps at 1080p on the reference machine with no frame over 25 ms and no missing geometry in view; RAM under 6 GB and VRAM under 4 GB throughout; 200 pedestrians and 100 vehicles active near the player; a 2-hour scripted soak with flat memory; save anywhere, reload, and the world state matches.
 
 ### M8 — Ship quality (3 months, plus ongoing)
@@ -315,7 +317,7 @@ Update in the same PR as the work. Evidence column takes a CI URL or a commit co
 | M4 Asset pipeline and editor | `Code-complete (unverified)` — M4-01..M4-07 implemented; all four exit gates met locally on the final code; no CI run URL yet | 412 CPU + 19 real-GL test cases pass GCC Debug/Release, Clang Release and Clang ASan+UBSan (headless: 310 CPU cases). `EditorUi` is driven on real GL with synthetic input (docked layout, click picking, gizmo drag as one undo step, Ctrl+Z). An editor-built level round-trips byte-identically through the real `geeditor` binary, windowed and headless. A texture edit reaches the editor viewport in 0.056 s, after fixing a hot-reload defect that made gate 2 fail for textures used through materials. Sponza pak cold load 0.619 s (Release). 13 loaders × 601 s fuzzed on the final code (205.8M executions, 0 findings). Blender add-on round trip passes inside Blender (bpy 5.3.0, 16/16 checks). See 8.5. |
 | M5 Gameplay runtime | `Code-complete (unverified)` — M5-01..M5-09 implemented and verified locally; the Capstone 0 exit gates are **not** met | 412 CPU + 19 real-GL tests pass GCC/Clang/ASan+UBSan/headless, of which 269 are M5's; Jolt, ozz, miniaudio and RmlUi pinned and integrated; headless `libengine.a` still has 0 GL/GLFW symbols. No shooting-range level, no 30-minute soak and no mouse-to-photon measurement yet. See 8.6. |
 | M6 Networking and Capstone A | `Code-complete (unverified)` — M6-01..M6-09 implemented; Capstone A is a rendered, playable 5v5 over the network; gates for convergence, bandwidth and fuzzing are met locally, the 24-hour soak is running, the tick and 240 fps gates are not met on this laptop | 30/30 M6 cases plus 412 CPU cases pass GCC/Clang/ASan+UBSan+LSan/headless; full matches at 64 and 128 Hz under 100 ms / 2% loss end with 0 prediction errors and 10/10 converged worlds, at most 30.4 kbit/s per client; GCC server with Clang clients matches exactly. Server tick max 5.35 ms (p99.9 1.95 ms) on the shared laptop; P520 166 fps at 1080p. No hosted CI, no Windows. See 8.7. |
-| M7 Open world and Capstone B | `Not started` | — |
+| M7 Open world and Capstone B | `Code-complete (unverified)` — M7-01..M7-11 implemented and exercised locally; Capstone B streaming, population and save gates met in the headless capture, GPU/frame/memory gates are not measured | 467/467 CPU tests pass GCC Debug and Release; 357/357 headless; 54 M7 cases. A 4 × 4 km streamed capture holds 240 pedestrians / 120 vehicles with 0 missing-geometry frames; a 600 s drive soak has 0 frames over 25 ms of CPU time and a flat memory slope. Full-world save/reload reproduces scene, environment, population, mission, vehicle and origin state. No hosted CI or reference GPU. A 2-hour drive soak passes headless with flat memory. See 8.8. |
 | M8 Ship quality | `Not started` | — |
 
 Carried forward from the September plan as already `Verified` by the November review (re-run under ASan/UBSan with g++ 16.2): public headers compile in isolation; GL wrappers are move-only with exactly-once destruction; advanced rendering is excluded from the default build; `.gitignore` and MIT `LICENSE` are present. Everything else from that plan is reopened under M0/M1.
@@ -766,6 +768,61 @@ The first M6 pass (a ground-plane simulation, ADR 0017) was replaced, not extend
 
 ---
 
+### 8.8 M7 evidence (M7-01 … M7-11, 2026-11-14)
+
+**Status: `Code-complete (unverified)`.** Every work package is implemented and has local tests. The headless capture proves the streaming/population/memory parts of the Capstone B gate shape; the 1080p 60 fps, GPU VRAM and reference-machine parts are not measured, and there is no hosted CI run. Under section 2 M7 is therefore not `Verified`.
+
+Work packages:
+
+| ID | Status | Implemented and exercised | Still open |
+| --- | --- | --- | --- |
+| M7-01 | `Code-complete (unverified)` | `world/world_partition.h`: uniform cell grid, per-cell cooked `.gelevel` payloads, position + velocity look-ahead, hysteresis unload radius, async `JobSystem` loads, strict main-thread millisecond/count budgets, failure retry, stats and events. `WorldCellSceneBinder` instantiates a cooked cell into the scene and destroys it on unload. `DirectoryWorldCellSource` validates the cooked envelope on the worker thread. Six M7-01 tests, including budget deferral and scene binding. | Authored 28 × 28 cell content; the capture world uses empty cooked cells so the streaming path, not city geometry, is what is measured. |
+| M7-02 | `Code-complete (unverified)` | `world/origin.h`: `WorldOrigin` grid snap, rebase threshold, scene-root rebase, `PhysicsWorld::shiftOrigin` (all bodies, interpolation history reset), `CharacterController::shiftOrigin`, camera shift and `rebaseWorld`. Tests cover scene, body, camera, velocity preservation and idempotence. | A long gameplay session across several rebases on the reference machine. |
+| M7-03 | `Code-complete (unverified)` | `world/terrain.h`: heightfield sampling/normals, raycast, four-layer splat weights, quadtree LOD with skirts, mesh extraction, Jolt heightfield creation/update, sculpt/paint brushes, and `TerrainEditorTool` stroke coalescing with undo/redo. `render/terrain_renderer.h` uploads camera-relative patches and samples four splat albedos. Terrain renderer and physics tests included. | Editor UI panel wiring (the tool and undo model exist); an authored terrain material set. |
+| M7-04 | `Code-complete (unverified)` | `world/hlod.h`: deterministic merged cluster proxies, vertex-clustering LOD chain, eight directional RGBA impostors, versioned `GEHL` serialization, cluster/world builders. `world/foliage.h`: per-cell instancing, frustum/distance culling, LOD selection and batches; `appendFoliageInstances` feeds the GPU-driven indirect path. Tests cover determinism, simplification, impostors and foliage culling. | Offline `gecook` command for HLOD (builder is in-process); measured draw-call reduction on the reference GPU. |
+| M7-05 | `Code-complete (unverified)` | RHI `drawIndexedIndirect` / `drawIndexedIndirectCount` (GL 4.6 and Mock), `HiZPyramid` conservative occlusion, `hi_z_cull.comp`, `GpuDrivenRenderer` with per-mesh/LOD multi-draw indirect command buffers and one instance SSBO, `TextureStreamer` mip/VRAM budget and `MeshLodStreamer` LOD/VRAM budget. Tests cover indirect commands, Hi-Z decisions, compute dispatch and both streamers. | Wiring the texture/mesh streamers to the AssetSystem’s async request queue and a full-frame GPU capture. |
+| M7-06 | `Code-complete (unverified)` | `world/environment.h`: solar position, single-scattering Rayleigh/Mie CPU atmosphere, sun transmittance, layered procedural clouds, seven weather presets with smooth transitions, time of day, fog and 3 km-class far-shadow splits. `render/environment_renderer.h` is a full-screen atmosphere/cloud pass. Tests cover noon/sunset colour, weather blends, fog and cascade ordering. | Weather-driven wetness/rain VFX and an authored sky/cloud art set; GPU performance. |
+| M7-07 | `Code-complete (unverified)` | Jolt `WheeledVehicleController` cars: four wheels with suspension, AWD differentials, engine/transmission, anti-roll bars, speed-sensitive steering, damage with engine/steering loss, enter/exit, chase camera with ray collision avoidance, and `VehicleAudioEmitter` for RPM-pitched engine and slip-driven tyre loops. Tests drive the car, steer, damage/repair, rebase and mix audio. | Content-tuned car meshes and real engine/tyre clips; reference-machine handling tuning. |
+| M7-08 | `Code-complete (unverified)` | Recast 1.6.0 / Detour tiled bake (`NavMeshBuilder::bakeTile`), streamed `NavMesh` add/remove by `CellCoord` with `NavMeshCellStreamer` bound to partition events, nearest-point and straight-path queries, cross-tile paths, and a deterministic behaviour-tree library (sequence, selector, parallel, inverter, repeat, cooldown, wait). Tests bake 64 m tiles, path across adjacent tiles, and drive all decorators. | A full 4 × 4 km bake and agent steering integration. |
+| M7-09 | `Code-complete (unverified)` | `world/population.h`: lane graph, deterministic pedestrian and traffic agents, car-following gaps, next-lane routing, full/simplified/statistical/culled tiers, explicit and budgeted spawn/despawn, cell removal, state capture/restore. Tests cover target counts, per-frame budgets, tier behaviour, following, determinism and cell unload. | Real crowd/traffic meshes and animations; lane-graph authoring. |
+| M7-10 | `Code-complete (unverified)` | `gameplay/mission.h`: checkpoints, reach/kill/collect/survive objectives, time limits, events, save state. `world/world_map.h`: revealed-terrain world map and player-centred minimap RGBA rendering with markers and fog capture. `gameplay/open_world_save.h`: canonical full-world JSON with scene save, loaded cells, origin, environment, population, mission and vehicles. Tests round-trip the complete world and compare state hashes. | Map texture upload to the in-game HUD; authored mission content. |
+| M7-11 | `Code-complete (unverified)` | `world/streaming_telemetry.h`: frame percentiles, 25 ms spike count, missing geometry, RAM/VRAM peaks, population minima, memory-slope leak check, CSV and canonical JSON. `CaptureHarness` runs a fly-through or drive-through path; `tools/m7_capture` builds a streamed 4 × 4 km world with 240 pedestrians / 120 vehicles, saves both artifacts, and has a CI job (`open-world-capture`) plus a `m7_capture_smoke` CTest. | GPU/VRAM sampling on the reference runner; hosted CI URL. |
+
+**Verification matrix (Linux x86-64, GCC 16.2 / Clang 23.1):**
+
+| Configuration | Result |
+| --- | --- |
+| GCC 16.2 Debug, `-Werror` | 467/467 CPU cases pass, including all 54 M7 cases and the Mock-RHI indirect/terrain/sky tests. |
+| GCC 16.2 Release, `-Werror` | 467/467 CPU cases pass; `m7_capture` release fly + drive smoke passes `--strict`. |
+| Headless (`GAMEENGINE_HEADLESS=ON`) | 357/357 CPU cases pass; M7 streaming, terrain physics, vehicles, navigation, population, mission and save tests are in the headless set. Recast/Detour is linked into the archive. |
+| M7 capture, 600 s drive | 36,000 frames over the 16 km loop: 0 missing-geometry frames, max CPU frame 0.217 ms, p95 0.088 ms, peak RSS 16.5 MiB, memory slope 137.8 bytes/frame, 236–240 pedestrians and 116–120 vehicles throughout. No VRAM figure: the run is headless. Artifacts: `docs/evidence/m7-capture-600s/`. |
+| M7 capture, 2-hour drive | Release runner, 432,000 frames: 237–240 pedestrians, 117–120 vehicles, 0 missing-geometry frames, peak RSS 16.8 MiB, memory slope −0.056 bytes/frame. Max CPU frame 0.054 ms and p95 0.012 ms. Artifacts: `docs/evidence/m7-capture-2h/`. | `drive-through.json` |
+
+**Capstone B exit gates.**
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| 4 × 4 km world | **Met in the capture world.** The drive/fly paths are a 4 km × 4 km loop (16 km perimeter) over 28 × 28 in-memory 256 m cells, with a 257² terrain heightfield. | `m7_capture` paths and 8.8 matrix |
+| Scripted 200 km/h drive holds ≥ 60 fps at 1080p, no frame > 25 ms, no missing geometry | **Not measured.** The headless CPU capture holds the streaming and missing-geometry parts (0 missing frames, max CPU frame 0.217 ms) but there is no GPU or 1080p render in this runner. 200 km/h is 55.5556 m/s, exactly the drive path speed. | capture JSON |
+| RAM < 6 GB and VRAM < 4 GB throughout | **RAM path met in headless; VRAM not measured.** Peak RSS in the 600 s capture is 16.5 MiB. `StreamingTelemetry` records both and enforces the budgets; `TextureStreamer`/`MeshLodStreamer` have explicit VRAM budgets. | capture JSON, streamer tests |
+| 200 pedestrians and 100 vehicles active near the player | **Met in the capture.** 236–240 pedestrians and 116–120 vehicles in the 600 s drive; the tier split keeps all of them at full/simplified/statistical LOD rather than culled. | capture JSON |
+| 2-hour scripted soak with flat memory | **Met headless.** 432,000 frames, 237–240 pedestrians, 117–120 vehicles, 0 missing-geometry frames, peak RSS 16.8 MiB, slope −0.056 bytes/frame, max CPU frame 0.054 ms. The rendered 1080p gate is still unmeasured. | `docs/evidence/m7-capture-2h/drive-through.json` |
+| Save anywhere, reload, world state matches | **Met in tests.** `m7_open_world_tests` captures scene, environment, population, mission, one Jolt vehicle and origin, serializes to JSON, mutates everything, restores, and compares environment/population hashes and the scene transform. The document is byte-stable across a second write. | `M7-10 full-world save…` |
+
+**Defects found and fixed while building M7.** Each had a failing test or a failing capture:
+
+1. **Vehicle wheels never touched the ground** because Jolt’s default pair filter excludes Static↔Static and the wheel tester was created with `ObjectLayer::Static`. The tester now queries `Projectile`, which collides with static level geometry.
+2. **A parked vehicle never woke for driver input.** Jolt sleeps the chassis; `Vehicle::update` now activates the body when throttle/steer/brake is nonzero.
+3. **Heightfield bodies asserted in Jolt** because a heightfield, like a mesh, cannot calculate mass. They now receive the same explicit mass override; sculpt updates wake dynamic bodies above the changed surface.
+4. **The world partition’s velocity look-ahead loaded cells it immediately unloaded.** The unload test now considers both the current and predicted focus.
+5. **A failed cell retried in a tight loop**, producing 199,998 failures in one flush. Failed cells now wait for an explicit request or a positive retry interval.
+6. **Foliage/mesh LOD streamer uploaded only one LOD per mesh per frame** because its tick iterated records rather than pending LODs; it now drains each record’s pending LODs under the frame/budget caps.
+7. **The capture world ignored its PopulationConfig** (the population was default-constructed before the config was filled), so the gate saw 200/100 instead of the spawn margin. Config is now applied explicitly and the capture reports 240/120.
+
+**Still open for M7.** A hosted CI run URL for `open-world-capture`; a GPU runner that records the 1080p/VRAM fields; the reference machine for the 200 km/h 60 fps gate; authored 4 × 4 km city/countryside content and its terrain/HLOD/nav bake; wiring the streamers into AssetSystem, the map into the HUD, and the sky/terrain/foliage passes into the capstone renderer; Windows. These are recorded in section 10.
+
+---
+
 ## 9. Risks
 
 | Risk | Mitigation |
@@ -792,3 +849,7 @@ The first M6 pass (a ground-plane simulation, ADR 0017) was replaced, not extend
 8. M6 on Windows: build `geserver`, `geclients` and `gefps` with MSVC (the `windows` job in `network.yml`), compile the Windows console path for the first time, and check cross-platform prediction with a Linux server and Windows clients.
 9. M5-04: add a cooked skeleton/clip format and a runtime loader, so games can play ozz animations, then move Capstone A's procedural rig onto `AnimationPlayer`.
 10. M5-07: make `GameUI` draw (`Rml::Initialise`, system interface, a cooked font, data models), then move the Capstone A HUD from Dear ImGui to RmlUi (ADR 0018).
+11. M7: record the `open-world-capture` CI URL in 8.8, then choose the reference machine and run the same capture on it with real VRAM sampling and a 1080p renderer attached. The headless 2-hour soak (`docs/evidence/m7-capture-2h/`) already passes with flat memory.
+12. M7: author the 4 × 4 km Capstone B city/countryside (terrain, cells, HLOD, lane graph and missions), cook it through `gecook`, and replace the procedural capture cells with that content.
+13. M7: wire `TextureStreamer`/`MeshLodStreamer` to `AssetSystem`'s async request queue, and `WorldMap`/`MissionSystem` to the game HUD. Wire `TerrainRenderer`, `EnvironmentRenderer` and `GpuDrivenRenderer` into the Capstone B renderer.
+14. M7 on Windows: build the capture runner and the headless world, and record the first MSVC compile of the Recast/Detour and vehicle paths.

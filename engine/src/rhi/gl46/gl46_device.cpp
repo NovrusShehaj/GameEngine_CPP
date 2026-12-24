@@ -1488,6 +1488,42 @@ public:
         checkGlError("drawIndexed");
     }
 
+    void drawIndexedIndirect(const IBuffer* indirectBuffer, std::size_t byteOffset,
+                             std::uint32_t drawCount, std::uint32_t stride) override
+    {
+        if (indirectBuffer == nullptr || drawCount == 0) {
+            return;
+        }
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirectBuffer->nativeHandle());
+        // NOLINTNEXTLINE(performance-no-int-to-ptr)
+        const void* offsetPtr = reinterpret_cast<const void*>(byteOffset);
+        glMultiDrawElementsIndirect(
+            m_topology, m_indexType, offsetPtr, static_cast<GLsizei>(drawCount),
+            static_cast<GLsizei>(stride == 0 ? sizeof(DrawIndexedIndirectCommand) : stride));
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+        checkGlError("drawIndexedIndirect");
+    }
+
+    void drawIndexedIndirectCount(const IBuffer* indirectBuffer, std::size_t byteOffset,
+                                  const IBuffer* countBuffer, std::size_t countByteOffset,
+                                  std::uint32_t maxDrawCount, std::uint32_t stride) override
+    {
+        if (indirectBuffer == nullptr || countBuffer == nullptr || maxDrawCount == 0) {
+            return;
+        }
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirectBuffer->nativeHandle());
+        glBindBuffer(GL_PARAMETER_BUFFER, countBuffer->nativeHandle());
+        // NOLINTNEXTLINE(performance-no-int-to-ptr)
+        const void* offsetPtr = reinterpret_cast<const void*>(byteOffset);
+        glMultiDrawElementsIndirectCount(
+            m_topology, m_indexType, offsetPtr, static_cast<GLintptr>(countByteOffset),
+            static_cast<GLsizei>(maxDrawCount),
+            static_cast<GLsizei>(stride == 0 ? sizeof(DrawIndexedIndirectCommand) : stride));
+        glBindBuffer(GL_PARAMETER_BUFFER, 0);
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+        checkGlError("drawIndexedIndirectCount");
+    }
+
     void dispatchCompute(std::uint32_t groupsX, std::uint32_t groupsY,
                          std::uint32_t groupsZ) override
     {

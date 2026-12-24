@@ -748,6 +748,32 @@ public:
         record("drawIndexed");
     }
 
+    void drawIndexedIndirect(const IBuffer* indirectBuffer, std::size_t /*byteOffset*/,
+                             std::uint32_t drawCount, std::uint32_t /*stride*/) override
+    {
+        if (indirectBuffer == nullptr || drawCount == 0 || m_boundPipeline == 0) {
+            return;
+        }
+        if (m_state != nullptr) {
+            ++m_state->drawCalls;
+        }
+        record("drawIndexedIndirect");
+    }
+
+    void drawIndexedIndirectCount(const IBuffer* indirectBuffer, std::size_t /*byteOffset*/,
+                                  const IBuffer* countBuffer, std::size_t /*countByteOffset*/,
+                                  std::uint32_t maxDrawCount, std::uint32_t /*stride*/) override
+    {
+        if (indirectBuffer == nullptr || countBuffer == nullptr || maxDrawCount == 0 ||
+            m_boundPipeline == 0) {
+            return;
+        }
+        if (m_state != nullptr) {
+            ++m_state->drawCalls;
+        }
+        record("drawIndexedIndirectCount");
+    }
+
     void dispatchCompute(std::uint32_t groupsX, std::uint32_t groupsY,
                          std::uint32_t groupsZ) override
     {

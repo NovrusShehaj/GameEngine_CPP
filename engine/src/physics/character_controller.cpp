@@ -296,6 +296,21 @@ void CharacterController::teleport(const glm::dvec3& feetPosition, bool keepVelo
                                        JPH::ShapeFilter(), m_impl->tempAllocator);
 }
 
+void CharacterController::shiftOrigin(const glm::dvec3& delta)
+{
+    if (!m_spawned || m_impl == nullptr || m_impl->character == nullptr ||
+        delta == glm::dvec3(0.0)) {
+        return;
+    }
+    const JPH::RVec3 current = m_impl->character->GetPosition();
+    const glm::dvec3 shifted = glm::dvec3(current.GetX(), current.GetY(), current.GetZ()) - delta;
+    m_impl->character->SetPosition(toJoltR(shifted));
+    m_state.position = shifted;
+    const CharacterObjectLayerFilter layerFilter(m_collisionMask);
+    m_impl->character->RefreshContacts(m_impl->broadPhaseFilter, layerFilter, m_impl->bodyFilter,
+                                       JPH::ShapeFilter(), m_impl->tempAllocator);
+}
+
 bool bitwiseEqual(const CharacterMotion& a, const CharacterMotion& b) noexcept
 {
     const auto same = [](float x, float y) {

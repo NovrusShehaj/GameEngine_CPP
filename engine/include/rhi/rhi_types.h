@@ -141,6 +141,16 @@ struct BufferDesc {
     std::string debugName;
 };
 
+// Packed exactly like GL's DrawElementsIndirectCommand (20 bytes).
+struct DrawIndexedIndirectCommand {
+    std::uint32_t indexCount = 0;
+    std::uint32_t instanceCount = 0;
+    std::uint32_t firstIndex = 0;
+    std::int32_t baseVertex = 0;
+    std::uint32_t firstInstance = 0;
+};
+static_assert(sizeof(DrawIndexedIndirectCommand) == 20);
+
 enum class FilterMode : std::uint8_t { Nearest, Linear };
 
 enum class WrapMode : std::uint8_t { Repeat, ClampToEdge, ClampToBorder, MirroredRepeat };
