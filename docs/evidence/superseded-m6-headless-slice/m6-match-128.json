@@ -1,0 +1,86 @@
+{
+  "ok": true,
+  "clients": 10,
+  "desyncs": 0,
+  "tick_rate": 128,
+  "round_trip_ms": 100,
+  "loss": 0.02,
+  "jitter_ms": 10,
+  "reorder": 0.05,
+  "dropped_datagrams": 341,
+  "seed": 61,
+  "max_tick_ms": 0.417954,
+  "downstream_kbit_per_second": 43.244,
+  "max_client_downstream_kbit_per_second": 49.139,
+  "wire_downstream_bytes": 649088,
+  "server_peak_rss_kib": 10316,
+  "rss_samples": [
+    [
+      0.01,
+      6084
+    ],
+    [
+      1.01,
+      9476
+    ],
+    [
+      2.01,
+      9732
+    ],
+    [
+      3.01,
+      9848
+    ],
+    [
+      4.01,
+      10096
+    ],
+    [
+      5.01,
+      10216
+    ],
+    [
+      6.01,
+      10308
+    ],
+    [
+      7.01,
+      10308
+    ],
+    [
+      8.02,
+      10312
+    ],
+    [
+      9.02,
+      10312
+    ],
+    [
+      10.02,
+      10312
+    ],
+    [
+      11.02,
+      10312
+    ],
+    [
+      12.02,
+      10312
+    ],
+    [
+      13.02,
+      10316
+    ],
+    [
+      14.02,
+      10316
+    ]
+  ],
+  "wall_seconds": 14.081,
+  "server": {
+    "ticks": 1537,
+    "max_tick_ms": 0.417954,
+    "sent_bytes": 669407,
+    "rejected": 7
+  }
+}

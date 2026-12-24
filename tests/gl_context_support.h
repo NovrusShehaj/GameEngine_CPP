@@ -13,6 +13,9 @@ bool createContext();
 void destroyContext();
 bool hasContext();
 ge::rhi::IDevice& device();
+// The context's GL loader, for a test that needs a second device (and so a
+// second, fresh RHI state cache) on the same context.
+ge::rhi::ProcAddressFn procAddress();
 
 int runAll();
 

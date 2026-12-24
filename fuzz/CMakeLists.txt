@@ -102,3 +102,20 @@ add_test(NAME fuzz_scratch_dirs
                  ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_tga
                  ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_shader_source)
 set_tests_properties(fuzz_scratch_dirs PROPERTIES FIXTURES_SETUP fuzz_scratch LABELS "fuzz")
+
+# M6-06: raw and authenticated application protocol + server state machine.
+add_executable(fuzz_network_protocol fuzz_network_protocol.cpp fuzz_enet_driver.c)
+target_include_directories(fuzz_network_protocol SYSTEM PRIVATE "${GE_ENET_SOURCE_DIR}/include")
+target_include_directories(fuzz_network_protocol PRIVATE "${CMAKE_BINARY_DIR}/engine")
+# This translation unit contains upstream C, with the same private platform defines.
+if(NOT WIN32)
+    set_source_files_properties(fuzz_enet_driver.c PROPERTIES COMPILE_OPTIONS "-w")
+endif()
+target_link_libraries(fuzz_network_protocol PRIVATE ge_fuzz_targets)
+gameengine_set_warnings(fuzz_network_protocol)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_network_protocol")
+add_test(NAME fuzz_network_protocol_smoke COMMAND fuzz_network_protocol
+    -max_total_time=20 -rss_limit_mb=2048 -timeout=10
+    "${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_network_protocol"
+    "${FUZZ_CORPORA_DIR}/fuzz_network_protocol")
+set_tests_properties(fuzz_network_protocol_smoke PROPERTIES LABELS "fuzz;network" TIMEOUT 120)

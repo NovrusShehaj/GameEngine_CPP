@@ -42,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libfreetype-dev g++ clang \
+            cmake ninja-build libssl-dev libfreetype-dev g++ clang \
             libglfw3-dev libglm-dev libgl1-mesa-dev libglu1-mesa-dev \
             mesa-utils xvfb
 
@@ -84,7 +84,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libfreetype-dev clang \
+            cmake ninja-build libssl-dev libfreetype-dev clang \
             libglfw3-dev libglm-dev libgl1-mesa-dev \
             xvfb
 
@@ -124,7 +124,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libfreetype-dev g++ libglm-dev
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglm-dev
 
       - name: Configure
         run: |
@@ -161,7 +161,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Build and install
         run: |
@@ -217,7 +217,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libfreetype-dev clang clang-tidy \
+            cmake ninja-build libssl-dev libfreetype-dev clang clang-tidy \
             libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Configure with compile commands
@@ -252,7 +252,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libfreetype-dev clang libglfw3-dev libglm-dev libgl1-mesa-dev
+            cmake ninja-build libssl-dev libfreetype-dev clang libglfw3-dev libglm-dev libgl1-mesa-dev
 
       # The fuzz preset, which the campaign runner expects: a windowed build
       # (GPU hydration runs on the mock device, and the shader preprocessor
@@ -298,7 +298,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev
 
       - name: Build engine and tools (including geeditor)
         run: |
@@ -371,7 +371,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev \
+            cmake ninja-build libssl-dev libfreetype-dev g++ libglfw3-dev libglm-dev libgl1-mesa-dev \
             libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6
 
       - name: Install bpy (pinned, D-08)

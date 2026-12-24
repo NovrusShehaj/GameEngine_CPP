@@ -1,0 +1,18 @@
+# GameEngine Asset Metadata (M4-01)
+meta_version = 1
+guid = b0bc6531-5dd8-58bb-92d0-2477bea32de7
+asset_type = Material
+importer_version = 1
+source_sha256 = eafe8fd2d761cd5384e121f766e799b9020677f40d37c3b5128f771f5c2c2bac
+mesh.optimize = true
+mesh.generate_lods = true
+mesh.lod_count = 3
+mesh.lod_target_error = 0.02
+mesh.uniform_scale = 1
+texture.color_space = srgb
+texture.compress_bc = true
+texture.generate_mipmaps = true
+shader.stage = auto
+audio.stream = false
+audio.normalize = false
+audio.loop = false

@@ -36,7 +36,10 @@ third-party code (`glad`, `stb_image_write`, `MikkTSpace`, `meshoptimizer`,
 `Dear ImGui`, and the M5 middleware: Jolt, ozz-animation, RmlUi) is compiled as
 private object libraries into `libengine.a` and never appears in public headers.
 The installed `GameEngineConfig.cmake` finds the system libraries the static
-library still links against: OpenGL, GLFW, glm and FreeType (RmlUi's font engine).
+library still links against: OpenSSL 3 (`libcrypto`, for the M6 network
+handshake and records), OpenGL, GLFW, glm, and FreeType (RmlUi's font engine).
+ENet 1.3.18 (M6 transport) is compiled into `libengine.a` like the other
+private third-party code; no ENet header is installed.
 
 Source-format parsers (`fastgltf`, `stb_image`, Basis Universal, zstd, the TGA and
 WAV readers) are not in `libengine.a` at all (`D-12`). They live in the tools'
@@ -52,13 +55,19 @@ target_link_libraries(myserver PRIVATE GameEngine::engine)
 
 Defines `GE_HEADLESS=1` and excludes windowing, `rhi/gl46`, and `render/`,
 producing a binary with zero OpenGL or GLFW symbol references while keeping
-`core`, `ecs`, `Scene`, `JobSystem` and `rhi::createMockDevice()` available.
+`core`, `ecs`, `Scene`, `JobSystem`, `rhi::createMockDevice()`, physics,
+gameplay and the whole `net/` layer available. A dedicated server is built this
+way: the Capstone A `geserver` links exactly this library (see
+[`NETWORKING.md`](NETWORKING.md)). The headless package requires OpenSSL 3 but
+not OpenGL or GLFW.
 
 ## What is installed
 
 - `bin/gecook` (when `GAMEENGINE_BUILD_TOOLS=ON`)
+- `bin/{geserver,geclients,gedemo}`, plus `bin/gefps` in a windowed build, and
+  `bin/capstone.gepak` when the tools are built to cook it (Capstone A)
 - `lib/libengine.a`
-- `include/{assets,core,ecs,rhi,render,scene}` (including
-  `ecs/ECSManager.inl`; zero OpenGL or third-party vendor
+- `include/{assets,core,ecs,gameplay,net,physics,rhi,render,scene}` (including
+  `ecs/ECSManager.inl`; zero OpenGL, ENet, OpenSSL or other third-party vendor
   header dependencies)
 - `lib/cmake/GameEngine/{GameEngineConfig.cmake,GameEngineConfigVersion.cmake,GameEngineTargets.cmake}`

@@ -8,6 +8,8 @@
 
 include(CMakeFindDependencyMacro)
 
+find_dependency(OpenSSL 3.0 COMPONENTS Crypto)
+
 if(NOT @GAMEENGINE_HEADLESS@)
 find_dependency(OpenGL)
 

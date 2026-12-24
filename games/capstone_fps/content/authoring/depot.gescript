@@ -1,0 +1,260 @@
+# Depot: a compact second Capstone A map for server rotation (M6-02).
+# Same conventions as switchyard.gescript.
+new_level Depot
+
+# Lighting
+create Sun with=Light
+set $last Light.type "Directional"
+set $last Light.direction [0.3995, -0.799, -0.4494]
+set $last Light.color [0.95, 0.97, 1]
+set $last Light.intensity 3
+set $last Light.castsShadows true
+
+# Ground and perimeter
+create Ground with=MeshRenderer,Collider
+set $last Transform.position [0, -0.25, 0]
+set $last Transform.scale [56, 0.5, 40]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["765b4a67-b2f9-5798-8fe4-9d3fb534595c"]
+set $last Collider.halfExtents [28, 0.25, 20]
+create WallNorth with=MeshRenderer,Collider
+set $last Transform.position [0, 3, -20.5]
+set $last Transform.scale [58, 6, 1]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["3aff32b5-8f1b-557a-a788-6b477dd2b047"]
+set $last Collider.halfExtents [29, 3, 0.5]
+create WallSouth with=MeshRenderer,Collider
+set $last Transform.position [0, 3, 20.5]
+set $last Transform.scale [58, 6, 1]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["3aff32b5-8f1b-557a-a788-6b477dd2b047"]
+set $last Collider.halfExtents [29, 3, 0.5]
+create WallWest with=MeshRenderer,Collider
+set $last Transform.position [-28.5, 3, 0]
+set $last Transform.scale [1, 6, 40]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["3aff32b5-8f1b-557a-a788-6b477dd2b047"]
+set $last Collider.halfExtents [0.5, 3, 20]
+create WallEast with=MeshRenderer,Collider
+set $last Transform.position [28.5, 3, 0]
+set $last Transform.scale [1, 6, 40]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["3aff32b5-8f1b-557a-a788-6b477dd2b047"]
+set $last Collider.halfExtents [0.5, 3, 20]
+
+# Loading bays
+create BayNorth with=MeshRenderer,Collider
+set $last Transform.position [0, 2.5, -9]
+set $last Transform.scale [10, 5, 6]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["a4524710-f4ab-500c-ae19-e988f8a750d2"]
+set $last Collider.halfExtents [5, 2.5, 3]
+create BaySouth with=MeshRenderer,Collider
+set $last Transform.position [0, 2.5, 9]
+set $last Transform.scale [10, 5, 6]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["a4524710-f4ab-500c-ae19-e988f8a750d2"]
+set $last Collider.halfExtents [5, 2.5, 3]
+create ContainerW with=MeshRenderer,Collider
+set $last Transform.position [-12, 1.3, -4]
+set $last Transform.scale [2.5, 2.6, 6]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["ae760093-898c-59c3-ab4c-8697f972fd97"]
+set $last Collider.halfExtents [1.25, 1.3, 3]
+create ContainerE with=MeshRenderer,Collider
+set $last Transform.position [12, 1.3, 5]
+set $last Transform.scale [2.5, 2.6, 6]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["e21d5b85-3f54-5d04-9b61-ad71e2a77149"]
+set $last Collider.halfExtents [1.25, 1.3, 3]
+create ContainerNE with=MeshRenderer,Collider
+set $last Transform.position [11, 1.3, -13]
+set $last Transform.scale [6, 2.6, 2.5]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["466bc09e-470d-51a2-a01c-9686c426d3cb"]
+set $last Collider.halfExtents [3, 1.3, 1.25]
+create CrateMid with=MeshRenderer,Collider
+set $last Transform.position [0, 0.6, 0]
+set $last Transform.scale [1.2, 1.2, 1.2]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["cf27340e-2805-5cf2-9c5d-d460ea9b76b4"]
+set $last Collider.halfExtents [0.6, 0.6, 0.6]
+create CrateMid_2 with=MeshRenderer,Collider
+set $last Transform.position [0, 1.8, 0]
+set $last Transform.scale [1.2, 1.2, 1.2]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["cf27340e-2805-5cf2-9c5d-d460ea9b76b4"]
+set $last Collider.halfExtents [0.6, 0.6, 0.6]
+create CrateWest with=MeshRenderer,Collider
+set $last Transform.position [-17, 0.6, 9]
+set $last Transform.scale [1.2, 1.2, 1.2]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["cf27340e-2805-5cf2-9c5d-d460ea9b76b4"]
+set $last Collider.halfExtents [0.6, 0.6, 0.6]
+create CrateEast with=MeshRenderer,Collider
+set $last Transform.position [17, 0.6, -8]
+set $last Transform.scale [1.2, 1.2, 1.2]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["cf27340e-2805-5cf2-9c5d-d460ea9b76b4"]
+set $last Collider.halfExtents [0.6, 0.6, 0.6]
+create SitePad with=MeshRenderer
+set $last Transform.position [12, 0.01, -13]
+set $last Transform.scale [10, 0.02, 8]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["b0bc6531-5dd8-58bb-92d0-2477bea32de7"]
+set $last MeshRenderer.castsShadows false
+create SiteWall with=MeshRenderer,Collider
+set $last Transform.position [12, 0.6, -17.5]
+set $last Transform.scale [6, 1.2, 0.6]
+set $last MeshRenderer.mesh "050110f3-9d87-55dc-87cb-c65ab7bd7a37"
+set $last MeshRenderer.materials ["765b4a67-b2f9-5798-8fe4-9d3fb534595c"]
+set $last Collider.halfExtents [3, 0.6, 0.3]
+create BombsiteA with=TriggerVolume
+set $last Transform.position [12, 1.5, -13]
+set $last TriggerVolume.halfExtents [5, 1.5, 4]
+set $last TriggerVolume.tag "bombsite"
+
+# Spawns
+create AttackerSpawn1 with=SpawnPoint
+set $last Transform.position [-24, 0, -4]
+set $last Transform.rotation [0, -0.7071, 0, 0.7071]
+set $last SpawnPoint.team 1
+set $last SpawnPoint.tag "spawn"
+create AttackerSpawn2 with=SpawnPoint
+set $last Transform.position [-24, 0, -2]
+set $last Transform.rotation [0, -0.7071, 0, 0.7071]
+set $last SpawnPoint.team 1
+set $last SpawnPoint.tag "spawn"
+create AttackerSpawn3 with=SpawnPoint
+set $last Transform.position [-24, 0, 0]
+set $last Transform.rotation [0, -0.7071, 0, 0.7071]
+set $last SpawnPoint.team 1
+set $last SpawnPoint.tag "spawn"
+create AttackerSpawn4 with=SpawnPoint
+set $last Transform.position [-24, 0, 2]
+set $last Transform.rotation [0, -0.7071, 0, 0.7071]
+set $last SpawnPoint.team 1
+set $last SpawnPoint.tag "spawn"
+create AttackerSpawn5 with=SpawnPoint
+set $last Transform.position [-24, 0, 4]
+set $last Transform.rotation [0, -0.7071, 0, 0.7071]
+set $last SpawnPoint.team 1
+set $last SpawnPoint.tag "spawn"
+create DefenderSpawn1 with=SpawnPoint
+set $last Transform.position [24, 0, -4]
+set $last Transform.rotation [0, 0.7071, 0, 0.7071]
+set $last SpawnPoint.team 2
+set $last SpawnPoint.tag "spawn"
+create DefenderSpawn2 with=SpawnPoint
+set $last Transform.position [24, 0, -2]
+set $last Transform.rotation [0, 0.7071, 0, 0.7071]
+set $last SpawnPoint.team 2
+set $last SpawnPoint.tag "spawn"
+create DefenderSpawn3 with=SpawnPoint
+set $last Transform.position [24, 0, 0]
+set $last Transform.rotation [0, 0.7071, 0, 0.7071]
+set $last SpawnPoint.team 2
+set $last SpawnPoint.tag "spawn"
+create DefenderSpawn4 with=SpawnPoint
+set $last Transform.position [24, 0, 2]
+set $last Transform.rotation [0, 0.7071, 0, 0.7071]
+set $last SpawnPoint.team 2
+set $last SpawnPoint.tag "spawn"
+create DefenderSpawn5 with=SpawnPoint
+set $last Transform.position [24, 0, 4]
+set $last Transform.rotation [0, 0.7071, 0, 0.7071]
+set $last SpawnPoint.team 2
+set $last SpawnPoint.tag "spawn"
+
+# Bot navigation waypoints
+create Waypoint00 with=SpawnPoint
+set $last Transform.position [-24, 0, 0]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint01 with=SpawnPoint
+set $last Transform.position [-19, 0, -6]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint02 with=SpawnPoint
+set $last Transform.position [-19, 0, 4]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint03 with=SpawnPoint
+set $last Transform.position [-12, 0, -12]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint04 with=SpawnPoint
+set $last Transform.position [-12, 0, 6]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint05 with=SpawnPoint
+set $last Transform.position [-7, 0, -14]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint06 with=SpawnPoint
+set $last Transform.position [-7, 0, 0]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint07 with=SpawnPoint
+set $last Transform.position [-6, 0, 14]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint08 with=SpawnPoint
+set $last Transform.position [0, 0, -15]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint09 with=SpawnPoint
+set $last Transform.position [0, 0, 15]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint10 with=SpawnPoint
+set $last Transform.position [6, 0, 0]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint11 with=SpawnPoint
+set $last Transform.position [6, 0, -15]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint12 with=SpawnPoint
+set $last Transform.position [7, 0, 14]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint13 with=SpawnPoint
+set $last Transform.position [12, 0, -8]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint14 with=SpawnPoint
+set $last Transform.position [16, 0, -14]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint15 with=SpawnPoint
+set $last Transform.position [8, 0, -9]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint16 with=SpawnPoint
+set $last Transform.position [17, 0, 0]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint17 with=SpawnPoint
+set $last Transform.position [17, 0, 12]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint18 with=SpawnPoint
+set $last Transform.position [24, 0, 0]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint19 with=SpawnPoint
+set $last Transform.position [22, 0, -9]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint20 with=SpawnPoint
+set $last Transform.position [6, 0, -5]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+create Waypoint21 with=SpawnPoint
+set $last Transform.position [-6, 0, 5]
+set $last SpawnPoint.team 0
+set $last SpawnPoint.tag "waypoint"
+
+save maps/depot.level
+echo depot authored

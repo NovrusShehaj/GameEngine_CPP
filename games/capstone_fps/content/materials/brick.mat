@@ -1,0 +1,5 @@
+# Capstone A blockout material (original content).
+name = brick
+base_color = 0.52, 0.27, 0.2, 1
+roughness = 0.85
+metallic = 0.0

@@ -1,0 +1,159 @@
+name: network
+# Capstone A gates (M6). The main ci workflow builds everything and runs the
+# cpu and gl labels, which include m6_network_tests and capstone_client_smoke;
+# this workflow runs the long, real-UDP and adversarial checks.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      full_soak:
+        description: 'Run the 24-hour soak on the engine-soak self-hosted runner'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '30 7 * * *'
+
+# The server's slowest tick must stay under 2 ms (the run_network_match.py
+# default, the target on dedicated hardware). Shared hosted runners measured
+# 2.0 to 4.0 ms on unchanged code, and the same commit passed in one run and
+# failed in another, so the hosted match jobs use a looser limit. 5 ms is still
+# well inside the 7.8 ms tick at 128 Hz, so a genuinely slow tick fails.
+env:
+  CI_MAX_TICK_MS: "5"
+
+jobs:
+  # Ten encrypted clients play a match against the dedicated server through a
+  # UDP proxy below ENet (100 ms round trip, 2% loss, jitter, reordering). Fails
+  # on any prediction error, unconverged world, a slow tick (CI_MAX_TICK_MS
+  # above) or 64 kbit/s. The
+  # server gets CPU 0 and the clients and proxy the rest (hosted runners have 4).
+  match:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        tick_rate: [64, 128]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ libglm-dev libssl-dev
+      - run: >-
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DGAMEENGINE_HEADLESS=ON -DGAMEENGINE_WARNINGS_AS_ERRORS=ON
+      - run: cmake --build build --parallel 4 --target geserver geclients gedemo m6_network_tests capstone_content
+      - run: ctest --test-dir build -L network --output-on-failure
+      # A full match (first to five) nightly; first to two on every push.
+      - run: >-
+          python3 scripts/run_network_match.py --build build
+          --tick-rate ${{ matrix.tick_rate }}
+          --rounds ${{ github.event_name == 'schedule' && 5 || 2 }}
+          --round-seconds ${{ github.event_name == 'schedule' && 105 || 60 }}
+          --server-cpus 0 --load-cpus 1-3 --max-tick-ms ${{ env.CI_MAX_TICK_MS }}
+          --record match-demo --json match.json --logs match-logs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: network-${{ matrix.tick_rate }}
+          path: |
+            match.json
+            match-logs
+
+  # The same gate with the server built by GCC and the clients by Clang:
+  # prediction must stay exact between differently compiled endpoints.
+  cross-compiler:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ clang libglm-dev libssl-dev
+      - run: >-
+          cmake -S . -B build-gcc -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMEENGINE_HEADLESS=ON
+          -DGAMEENGINE_BUILD_TESTS=OFF
+      - run: >-
+          CC=clang CXX=clang++ cmake -S . -B build-clang -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DGAMEENGINE_HEADLESS=ON -DGAMEENGINE_BUILD_TESTS=OFF
+      - run: cmake --build build-gcc --parallel 4 --target geserver capstone_content
+      - run: cmake --build build-clang --parallel 4 --target geclients capstone_content
+      - run: >-
+          python3 scripts/run_network_match.py --build build-gcc --client-build build-clang
+          --rounds 2 --round-seconds 60 --server-cpus 0 --load-cpus 1-3
+          --max-tick-ms ${{ env.CI_MAX_TICK_MS }} --json cross.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-compiler
+          path: cross.json
+
+  protocol-fuzz:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang libglm-dev libssl-dev
+      - run: >-
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          -DGAMEENGINE_HEADLESS=ON -DGAMEENGINE_BUILD_FUZZERS=ON
+          -DGAMEENGINE_BUILD_TESTS=OFF -DGAMEENGINE_BUILD_TOOLS=OFF
+      - run: cmake --build build --parallel 4 --target fuzz_network_protocol
+      # One measured CPU-hour nightly; a short smoke on every push.
+      - run: >-
+          python3 scripts/run_protocol_fuzz.py --build build --jobs 2
+          --cpu-seconds ${{ github.event_name == 'schedule' && 3600 || 60 }} --json protocol-fuzz.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: protocol-fuzz
+          path: |
+            protocol-fuzz.json
+            protocol-fuzz.artifacts
+
+  soak:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ libglm-dev libssl-dev
+      - run: >-
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DGAMEENGINE_HEADLESS=ON -DGAMEENGINE_BUILD_TESTS=OFF
+      - run: cmake --build build --parallel 4 --target geserver geclients capstone_content
+      - run: >-
+          python3 scripts/run_server_soak.py --build build --clients 4
+          --seconds ${{ github.event_name == 'schedule' && 1800 || 180 }}
+          --warmup ${{ github.event_name == 'schedule' && 300 || 60 }}
+          --json soak.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak
+          path: soak.json
+
+  full-soak:
+    if: github.event_name == 'workflow_dispatch' && inputs.full_soak
+    runs-on: [self-hosted, linux, engine-soak]
+    timeout-minutes: 1560
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          cmake -S . -B build-soak -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DGAMEENGINE_HEADLESS=ON -DGAMEENGINE_BUILD_TESTS=OFF
+      - run: cmake --build build-soak --parallel 4 --target geserver geclients capstone_content
+      - run: python3 scripts/run_server_soak.py --build build-soak --clients 4 --seconds 86400 --json soak-24h.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-24h
+          path: soak-24h.json
+
+  # The dedicated server, bots and network tests built with MSVC. Not yet run:
+  # nothing in this repository has been compiled with MSVC.
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: vcpkg install glm:x64-windows openssl:x64-windows
+      - run: >-
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DGAMEENGINE_HEADLESS=ON
+          "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+      - run: cmake --build build --parallel 4 --target geserver geclients gedemo m6_network_tests capstone_content
+      - run: ctest --test-dir build -L network --output-on-failure

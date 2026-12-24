@@ -167,6 +167,97 @@ TEST_CASE("a quad draws into an RHI DSA framebuffer (M1-14, M3-01)")
     CHECK(pixels[centre + 1] < 60);
 }
 
+TEST_CASE("alpha blending is correct when a fresh state cache first binds an opaque pipeline "
+          "(M3-01 state cache; found by the M6 replay HUD)")
+{
+    // GL's default blend function is ONE/ZERO, but a fresh command list's
+    // cache started from BlendState{} (SrcAlpha/OneMinusSrcAlpha) and only
+    // wrote the factors while blending was enabled. If the first pipeline
+    // bound had blending off, the cached factors were never sent to GL, and a
+    // later standard alpha pipeline matched the stale cache: no
+    // glBlendFuncSeparate, so GL blended ONE/ZERO, i.e. not at all.
+    const char* halfRed = R"(#version 460 core
+in vec2 vUV;
+out vec4 FragColor;
+void main() {
+    FragColor = vec4(1.0, 0.0, 0.0, 0.5);
+}
+)";
+    // Leave the shared context's blend function at ONE/ZERO (GL's default).
+    {
+        rhi::IDevice& shared = ge_test::device();
+        auto t = makeOffscreenTarget(shared, 8, 8);
+        render::ShaderSystem s(shared);
+        auto sh = s.compileGraphicsFromSource("OneZero", kVertexShader, halfRed);
+        auto q = render::MeshBuilder::createQuad(shared, 0.5f);
+        rhi::GraphicsPipelineDesc pd;
+        pd.shader = sh->sharedProgram();
+        pd.vertexLayout = render::Vertex::layout();
+        pd.raster.cullMode = rhi::CullMode::None;
+        pd.depthStencil.depthTestEnable = false;
+        pd.blend.blendEnable = true;
+        pd.blend.srcColorFactor = rhi::BlendFactor::One;
+        pd.blend.dstColorFactor = rhi::BlendFactor::Zero;
+        pd.blend.srcAlphaFactor = rhi::BlendFactor::One;
+        pd.blend.dstAlphaFactor = rhi::BlendFactor::Zero;
+        auto p = shared.createGraphicsPipeline(pd);
+        rhi::ICommandList& c = shared.immediateCommandList();
+        rhi::RenderPassClearDesc rp;
+        rp.framebuffer = t.get();
+        rp.width = 8;
+        rp.height = 8;
+        c.beginRenderPass(rp);
+        c.bindPipeline(p.get());
+        c.bindVertexBuffer(0, q->lod(0).vertexBuffer.get(), 0, sizeof(render::Vertex));
+        c.bindIndexBuffer(q->lod(0).indexBuffer.get());
+        c.drawIndexed(q->lod(0).indexCount, 1);
+        c.endRenderPass();
+        shared.invalidateStateCache(); // the shared cache no longer knows what we leave behind
+    }
+
+    // A second device on the same context has a fresh state cache.
+    rhi::DeviceConfig cfg;
+    cfg.enableDebugCallback = false;
+    auto fresh = rhi::createGl46Device(ge_test::procAddress(), cfg);
+    auto target = makeOffscreenTarget(*fresh, 16, 16);
+    render::ShaderSystem shaders(*fresh);
+    auto opaqueShader = shaders.compileGraphicsFromSource("Opaque", kVertexShader, kFragmentShader);
+    auto blendShader = shaders.compileGraphicsFromSource("HalfRed", kVertexShader, halfRed);
+    auto quad = render::MeshBuilder::createQuad(*fresh, 0.5f);
+    rhi::GraphicsPipelineDesc opaque;
+    opaque.shader = opaqueShader->sharedProgram();
+    opaque.vertexLayout = render::Vertex::layout();
+    opaque.raster.cullMode = rhi::CullMode::None;
+    opaque.depthStencil.depthTestEnable = false;
+    rhi::GraphicsPipelineDesc blended = opaque;
+    blended.shader = blendShader->sharedProgram();
+    blended.blend.blendEnable = true; // the default factors: standard alpha blending
+    auto opaquePipe = fresh->createGraphicsPipeline(opaque);
+    auto blendPipe = fresh->createGraphicsPipeline(blended);
+
+    rhi::ICommandList& cmd = fresh->immediateCommandList();
+    rhi::RenderPassClearDesc rp;
+    rp.framebuffer = target.get();
+    rp.width = 16;
+    rp.height = 16;
+    rp.clearColor = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
+    cmd.beginRenderPass(rp);
+    cmd.bindPipeline(opaquePipe.get()); // first bind: blending off
+    cmd.bindPipeline(blendPipe.get());
+    cmd.bindVertexBuffer(0, quad->lod(0).vertexBuffer.get(), 0, sizeof(render::Vertex));
+    cmd.bindIndexBuffer(quad->lod(0).indexBuffer.get());
+    cmd.drawIndexed(quad->lod(0).indexCount, 1);
+    cmd.endRenderPass();
+    const auto pixels = target->readPixelsRGBA8(0);
+    const std::size_t centre = (std::size_t{8} * 16 + 8) * 4;
+    std::printf("  blended centre %u %u %u\n", pixels[centre], pixels[centre + 1],
+                pixels[centre + 2]);
+    // Half red over green: about (128, 128, 0). Unblended would be (255, 0, 0).
+    CHECK(pixels[centre + 0] > 100 && pixels[centre + 0] < 160);
+    CHECK(pixels[centre + 1] > 100 && pixels[centre + 1] < 160);
+    ge_test::device().invalidateStateCache(); // the fresh device changed shared GL state
+}
+
 TEST_CASE("two identical RHI frames produce identical pixels (M1-14)")
 {
     rhi::IDevice& dev = ge_test::device();

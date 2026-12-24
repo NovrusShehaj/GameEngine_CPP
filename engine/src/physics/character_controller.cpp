@@ -30,7 +30,11 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 
 #include <algorithm>
+#include <bit>
+#include <cfloat>
 #include <cmath>
+#include <cstdint>
+#include <utility>
 
 JPH_SUPPRESS_WARNINGS
 
@@ -38,6 +42,15 @@ namespace ge::physics
 {
 namespace
 {
+
+// Jolt objects are intrusively reference counted: the returned Ref owns the
+// new object and frees it when the last reference goes.
+template <class T, class... Args>
+JPH::Ref<T> makeRef(Args&&... args)
+{
+    return JPH::Ref<T>(
+        new T(std::forward<Args>(args)...)); // NOLINT(cppcoreguidelines-owning-memory)
+}
 
 // The character's object layer filter: it collides with everything its mask
 // allows. Triggers are included so a trigger volume can detect the character;
@@ -161,12 +174,9 @@ CharacterController::CharacterController(PhysicsWorld& world, const CharacterCon
     m_config.crouchedHeight = glm::clamp(m_config.crouchedHeight, m_config.radius * 2.0f + 0.05f,
                                          m_config.standingHeight);
 
-    // Jolt shapes and characters are reference counted; the Refs own them.
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
-    m_impl->standingShape = new JPH::CapsuleShape(
+    m_impl->standingShape = makeRef<JPH::CapsuleShape>(
         capsuleHalfHeightOf(m_config.standingHeight, m_config.radius), m_config.radius);
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
-    m_impl->crouchedShape = new JPH::CapsuleShape(
+    m_impl->crouchedShape = makeRef<JPH::CapsuleShape>(
         capsuleHalfHeightOf(m_config.crouchedHeight, m_config.radius), m_config.radius);
 
     m_state.eyeHeight = m_config.standingEyeHeight;
@@ -196,10 +206,10 @@ bool CharacterController::spawn(const glm::dvec3& feetPosition, float yawRadians
     const glm::dvec3 centre =
         feetPosition + glm::dvec3(0.0, static_cast<double>(m_config.standingHeight) * 0.5, 0.0);
 
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
-    m_impl->character = new JPH::CharacterVirtual(&settings, toJoltR(centre), yawToQuat(yawRadians),
-                                                  m_impl->system);
+    m_impl->character = makeRef<JPH::CharacterVirtual>(&settings, toJoltR(centre),
+                                                       yawToQuat(yawRadians), m_impl->system);
     m_spawned = true;
+    m_yaw = yawRadians;
     m_verticalVelocity = 0.0f;
     m_timeSinceGrounded = 0.0f;
     m_jumpBufferRemaining = 0.0f;
@@ -284,6 +294,104 @@ void CharacterController::teleport(const glm::dvec3& feetPosition, bool keepVelo
     const CharacterObjectLayerFilter layerFilter(m_collisionMask);
     m_impl->character->RefreshContacts(m_impl->broadPhaseFilter, layerFilter, m_impl->bodyFilter,
                                        JPH::ShapeFilter(), m_impl->tempAllocator);
+}
+
+bool bitwiseEqual(const CharacterMotion& a, const CharacterMotion& b) noexcept
+{
+    const auto same = [](float x, float y) {
+        return std::bit_cast<std::uint32_t>(x) == std::bit_cast<std::uint32_t>(y);
+    };
+    const auto same3 = [&](const glm::vec3& x, const glm::vec3& y) {
+        return same(x.x, y.x) && same(x.y, y.y) && same(x.z, y.z);
+    };
+    return same3(a.position, b.position) && same3(a.velocity, b.velocity) &&
+           same3(a.joltVelocity, b.joltVelocity) && same(a.verticalVelocity, b.verticalVelocity) &&
+           same(a.timeSinceGrounded, b.timeSinceGrounded) &&
+           same(a.jumpBufferRemaining, b.jumpBufferRemaining) &&
+           same(a.currentHeight, b.currentHeight) && same(a.eyeHeight, b.eyeHeight) &&
+           same(a.yaw, b.yaw) && a.onGround == b.onGround && a.onSteepSlope == b.onSteepSlope &&
+           a.crouching == b.crouching && a.jumping == b.jumping && a.sprinting == b.sprinting &&
+           a.jumpHeldLastStep == b.jumpHeldLastStep;
+}
+
+CharacterMotion CharacterController::captureMotion() const
+{
+    CharacterMotion m;
+    if (m_impl != nullptr && m_impl->character != nullptr) {
+        const JPH::RVec3 p = m_impl->character->GetPosition();
+        m.position = glm::vec3(static_cast<float>(p.GetX()), static_cast<float>(p.GetY()),
+                               static_cast<float>(p.GetZ()));
+        m.joltVelocity = toGlm(m_impl->character->GetLinearVelocity());
+    }
+    m.velocity = m_state.velocity;
+    m.verticalVelocity = m_verticalVelocity;
+    m.timeSinceGrounded = m_timeSinceGrounded;
+    m.jumpBufferRemaining = m_jumpBufferRemaining;
+    m.currentHeight = m_currentHeight;
+    m.eyeHeight = m_state.eyeHeight;
+    m.yaw = m_yaw;
+    m.onGround = m_state.onGround;
+    m.onSteepSlope = m_state.onSteepSlope;
+    m.crouching = m_state.crouching;
+    m.jumping = m_state.jumping;
+    m.sprinting = m_state.sprinting;
+    m.jumpHeldLastStep = m_jumpHeldLastStep;
+    return m;
+}
+
+bool CharacterController::restoreMotion(const CharacterMotion& m)
+{
+    if (!m_spawned || m_impl == nullptr || m_impl->character == nullptr) {
+        return false;
+    }
+    const auto finite3 = [](const glm::vec3& v) {
+        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    };
+    if (!finite3(m.position) || !finite3(m.velocity) || !finite3(m.joltVelocity) ||
+        !std::isfinite(m.verticalVelocity) || !std::isfinite(m.timeSinceGrounded) ||
+        !std::isfinite(m.jumpBufferRemaining) || !std::isfinite(m.eyeHeight) ||
+        !std::isfinite(m.yaw)) {
+        return false;
+    }
+    // The height is one of the two stance heights, matching the shape.
+    const float expectedHeight = m.crouching ? m_config.crouchedHeight : m_config.standingHeight;
+    if (std::bit_cast<std::uint32_t>(m.currentHeight) !=
+        std::bit_cast<std::uint32_t>(expectedHeight)) {
+        return false;
+    }
+
+    // FLT_MAX skips the penetration test: this is a restore, not a transition,
+    // and the state was produced by a step that already validated it.
+    const CharacterObjectLayerFilter layerFilter(m_collisionMask);
+    m_impl->character->SetShape(m.crouching ? m_impl->crouchedShape : m_impl->standingShape,
+                                FLT_MAX, m_impl->broadPhaseFilter, layerFilter, m_impl->bodyFilter,
+                                JPH::ShapeFilter(), m_impl->tempAllocator);
+    m_impl->character->SetPosition(JPH::RVec3(m.position.x, m.position.y, m.position.z));
+    m_impl->character->SetRotation(yawToQuat(m.yaw));
+    m_impl->character->SetLinearVelocity(toJolt(m.joltVelocity));
+    // The contact set drives CancelVelocityTowardsSteepSlopes and the ground
+    // test at the start of the next step, so it is rebuilt here from the
+    // restored position on both endpoints.
+    m_impl->character->RefreshContacts(m_impl->broadPhaseFilter, layerFilter, m_impl->bodyFilter,
+                                       JPH::ShapeFilter(), m_impl->tempAllocator);
+
+    m_verticalVelocity = m.verticalVelocity;
+    m_timeSinceGrounded = m.timeSinceGrounded;
+    m_jumpBufferRemaining = m.jumpBufferRemaining;
+    m_currentHeight = m.currentHeight;
+    m_jumpHeldLastStep = m.jumpHeldLastStep;
+    m_yaw = m.yaw;
+    m_state.position = glm::dvec3(m.position);
+    m_state.rotation = glm::quat(glm::vec3(0.0f, m.yaw, 0.0f));
+    m_state.velocity = m.velocity;
+    m_state.eyeHeight = m.eyeHeight;
+    m_state.onGround = m.onGround;
+    m_state.onSteepSlope = m.onSteepSlope;
+    m_state.crouching = m.crouching;
+    m_state.jumping = m.jumping;
+    m_state.sprinting = m.sprinting;
+    m_state.horizontalSpeed = std::sqrt(m.velocity.x * m.velocity.x + m.velocity.z * m.velocity.z);
+    return true;
 }
 
 bool CharacterController::canStandUp() const
@@ -511,6 +619,7 @@ void CharacterController::update(const CharacterInput& input, float fixedDelta)
 
     // Yaw comes from the look input; the capsule itself stays upright, which is
     // what keeps a first-person character from tipping over.
+    m_yaw = input.yaw;
     m_state.rotation = glm::quat(glm::vec3(0.0f, input.yaw, 0.0f));
     m_impl->character->SetRotation(yawToQuat(input.yaw));
 }
