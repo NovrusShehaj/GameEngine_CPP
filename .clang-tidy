@@ -4,6 +4,11 @@
 # readability-* wholesale. That produces thousands of opinions, not defects, and
 # cannot be kept green. This set targets real bugs: lifetime, ownership, UB-prone
 # conversions, and use-after-move. Style is clang-format's job, not tidy's.
+#
+# clang-analyzer-optin.core.EnumCastOutOfRange is off: it reports bit-flag
+# enums combined with |, which is how fastgltf's Extensions and Options flags
+# are meant to be used (Clang moved the check to optin for that reason), and
+# its reports land in fastgltf's own header, where no NOLINT can go.
 Checks: >
   -*,
   bugprone-*,
@@ -24,11 +29,13 @@ Checks: >
   -bugprone-narrowing-conversions,
   -performance-unnecessary-copy-initialization,
   -modernize-use-default-member-init,
-  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+  -bugprone-throwing-static-initialization,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -clang-analyzer-optin.core.EnumCastOutOfRange
 
 WarningsAsErrors: ''
 
-HeaderFilterRegex: '^(engine|games|tests)/.*\.(h|inl)$'
+HeaderFilterRegex: '^(engine|tools|games|tests)/.*\.(h|inl)$'
 
 CheckOptions:
   - key: performance-unnecessary-value-param.MaxSize

@@ -127,13 +127,13 @@ const std::filesystem::path& AssetRoot::get()
 bool AssetRoot::resolve(const std::string& relative, std::filesystem::path& out)
 {
     if (relative.empty()) {
-        GE_LOG_ERROR("AssetManager: empty asset path");
+        GE_LOG_ERROR("AssetRoot: empty asset path");
         return false;
     }
 
     const std::filesystem::path given(relative);
     if (given.is_absolute()) {
-        GE_LOG_ERROR("AssetManager: absolute asset path rejected: " << relative);
+        GE_LOG_ERROR("AssetRoot: absolute asset path rejected: " << relative);
         return false;
     }
 
@@ -141,7 +141,7 @@ bool AssetRoot::resolve(const std::string& relative, std::filesystem::path& out)
     const std::filesystem::path candidate = (root / given).lexically_normal();
 
     if (!isWithin(root, candidate)) {
-        GE_LOG_ERROR("AssetManager: asset path escapes the asset root: " << relative);
+        GE_LOG_ERROR("AssetRoot: asset path escapes the asset root: " << relative);
         return false;
     }
 
@@ -155,7 +155,7 @@ bool AssetRoot::resolve(const std::string& relative, std::filesystem::path& out)
         std::filesystem::weakly_canonical(candidate, ec);
     if (!ec && !canonicalRoot.empty() && !canonicalCandidate.empty() &&
         !isWithin(canonicalRoot, canonicalCandidate)) {
-        GE_LOG_ERROR("AssetManager: asset path escapes the asset root via a link: " << relative);
+        GE_LOG_ERROR("AssetRoot: asset path escapes the asset root via a link: " << relative);
         return false;
     }
 

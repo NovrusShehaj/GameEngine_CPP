@@ -1,12 +1,8 @@
-# Test suite. Builds against the engine exactly as a consumer would.
+# Test suite (M1-14, M3-01..M3-10).
 #
-# CTest labels (M1-14):
+# CTest labels:
 #   cpu  - no GL context, no window, no display required
-#   gl   - needs a display and a real OpenGL driver (Xvfb + Mesa llvmpipe in CI)
-#
-# Headless builds (D-10) have no graphics sources at all, so GPU-backed and
-# GL-loader suites are omitted rather than stubbed. What remains must still
-# pass, which is what proves the core is renderer-independent.
+#   gl   - needs a display and an OpenGL 4.6 Core driver (Xvfb + Mesa llvmpipe in CI)
 
 set(GE_CPU_TEST_SOURCES
     test_main.cpp
@@ -21,27 +17,61 @@ set(GE_CPU_TEST_SOURCES
     input_tests.cpp
     lifecycle_tests.cpp
     regression_tests.cpp
-    demo_scene_tests.cpp
+    m4_review_core_tests.cpp
+    m4_scene_serialization_tests.cpp
 )
 
-set(GE_GL_BACKED_TEST_SOURCES
+set(GE_RENDER_CPU_TEST_SOURCES
     ownership_tests.cpp
     render_smoke_tests.cpp
     asset_tests.cpp
-    asset_policy_tests.cpp
     gl_error_tests.cpp
+    m3_cpu_renderer_tests.cpp
 )
 
 if(NOT GAMEENGINE_HEADLESS)
-    list(APPEND GE_CPU_TEST_SOURCES ${GE_GL_BACKED_TEST_SOURCES})
+    list(APPEND GE_CPU_TEST_SOURCES ${GE_RENDER_CPU_TEST_SOURCES})
+endif()
+if(TARGET GameEngine::gecook_lib)
+    list(APPEND GE_CPU_TEST_SOURCES
+        m4_asset_pipeline_tests.cpp
+        m4_runtime_asset_system_tests.cpp
+    )
+    if(NOT GAMEENGINE_HEADLESS)
+        list(APPEND GE_CPU_TEST_SOURCES asset_policy_tests.cpp m4_level_authoring_tests.cpp
+             m4_review_tests.cpp)
+    endif()
 endif()
 
 add_executable(engine_tests ${GE_CPU_TEST_SOURCES})
-target_link_libraries(engine_tests PRIVATE GameEngine::engine)
-# games/demo is on the path so the demo's scene code is tested, not copied.
-target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
-                                                ${CMAKE_CURRENT_SOURCE_DIR}/../games/demo)
+target_link_libraries(engine_tests PRIVATE GameEngine::engine GameEngine::importers)
+if(TARGET GameEngine::gecook_lib)
+    target_link_libraries(engine_tests PRIVATE GameEngine::gecook_lib)
+endif()
+if(TARGET GameEngine::geeditor_core)
+    target_sources(engine_tests PRIVATE m4_editor_tests.cpp m4_review_editor_tests.cpp)
+    target_link_libraries(engine_tests PRIVATE GameEngine::geeditor_core)
+endif()
+if(TARGET gecook)
+    add_dependencies(engine_tests gecook)
+    target_compile_definitions(engine_tests PRIVATE
+        GECOOK_EXECUTABLE_PATH="$<TARGET_FILE:gecook>"
+    )
+endif()
+target_include_directories(engine_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(engine_tests PRIVATE
+    GE_SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
+)
 gameengine_set_warnings(engine_tests)
+# GCC 16's -Wnull-dereference reports false positives on std::span construction
+# from a std::vector inside the M4 level-authoring tests (it cannot prove the
+# vector is non-empty across an inlined ranges::size call). The warning is a
+# Release-only analysis artefact, not a real defect: the same code is clean
+# under Clang and under ASan+UBSan. Scoped to this target rather than disabled
+# project-wide.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16)
+    target_compile_options(engine_tests PRIVATE -Wno-null-dereference)
+endif()
 
 add_test(NAME engine_tests COMMAND engine_tests)
 set_tests_properties(engine_tests PROPERTIES LABELS "cpu" TIMEOUT 120)
@@ -56,27 +86,127 @@ add_test(NAME pool_failure_tests COMMAND pool_failure_tests)
 set_tests_properties(pool_failure_tests PROPERTIES LABELS "cpu" TIMEOUT 60)
 
 if(NOT GAMEENGINE_HEADLESS)
-    # Real-context suite: opens a window and issues real GL calls.
+    # Real OpenGL 4.6 Core context & M3-10 golden-image regression suite.
     add_executable(gl_context_tests
         gl_context_main.cpp
         gl_context_support.cpp
         gl_context_tests.cpp
         demo_render_tests.cpp
+        m3_golden_renderer_tests.cpp
     )
-    target_link_libraries(gl_context_tests PRIVATE GameEngine::engine)
-    target_include_directories(gl_context_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
-                                                        ${CMAKE_CURRENT_SOURCE_DIR}/../games/demo)
+    target_link_libraries(gl_context_tests PRIVATE GameEngine::engine GameEngine::importers)
+    if(TARGET GameEngine::gecook_lib)
+        target_link_libraries(gl_context_tests PRIVATE GameEngine::gecook_lib)
+    endif()
+    # M4-05: the geeditor UI driven by synthetic ImGui input on a real context.
+    if(TARGET geeditor_ui)
+        target_sources(gl_context_tests PRIVATE m4_editor_gl_tests.cpp)
+        target_link_libraries(gl_context_tests PRIVATE geeditor_ui)
+    endif()
+    # The GL context tests create a real window, so they include GLFW directly.
+    # The engine links GLFW privately (it is an implementation detail of the
+    # window layer), so the test target resolves it itself.
+    if(TARGET glfw)
+        target_link_libraries(gl_context_tests PRIVATE glfw)
+    elseif(TARGET glfw::glfw)
+        target_link_libraries(gl_context_tests PRIVATE glfw::glfw)
+    elseif(GLFW3_LIBRARIES)
+        target_include_directories(gl_context_tests SYSTEM PRIVATE ${GLFW3_INCLUDE_DIRS})
+        target_link_libraries(gl_context_tests PRIVATE ${GLFW3_LIBRARIES})
+    endif()
+    target_include_directories(gl_context_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(gl_context_tests PRIVATE
+        GE_SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
+    )
     gameengine_set_warnings(gl_context_tests)
 
     add_test(NAME gl_context_tests COMMAND gl_context_tests)
-    # A runner with no display returns 77, which CTest records as SKIPPED
-    # rather than a silent pass.
     set_tests_properties(gl_context_tests PROPERTIES
         LABELS "gl"
-        TIMEOUT 180
+        TIMEOUT 360
         SKIP_RETURN_CODE 77)
 
-    # The real Application loop with a window, driven by a counting clock.
+    # Standalone 1080p Sponza + 10k-instance benchmark & KHR_debug soak runner.
+    add_executable(m3_sponza_perf_soak
+        m3_sponza_perf_soak.cpp
+    )
+    target_link_libraries(m3_sponza_perf_soak PRIVATE GameEngine::engine GameEngine::importers)
+    if(TARGET glfw)
+        target_link_libraries(m3_sponza_perf_soak PRIVATE glfw)
+    elseif(TARGET glfw::glfw)
+        target_link_libraries(m3_sponza_perf_soak PRIVATE glfw::glfw)
+    elseif(GLFW3_LIBRARIES)
+        target_include_directories(m3_sponza_perf_soak SYSTEM PRIVATE ${GLFW3_INCLUDE_DIRS})
+        target_link_libraries(m3_sponza_perf_soak PRIVATE ${GLFW3_LIBRARIES})
+    endif()
+    gameengine_set_warnings(m3_sponza_perf_soak)
+
+    # Automated binary symbol check enforcing "no GL symbol referenced outside rhi/gl46"
+    if(UNIX AND NOT APPLE)
+        add_test(NAME gl_symbol_isolation
+                 COMMAND ${CMAKE_COMMAND}
+                         -DENGINE_BUILD_DIR=${CMAKE_BINARY_DIR}/engine
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_gl_isolation.cmake)
+        set_tests_properties(gl_symbol_isolation PROPERTIES LABELS "cpu" TIMEOUT 60)
+    endif()
+endif()
+
+# M4-06: Blender -> glTF -> gecook round trip through the GameEngine add-on.
+# Needs Blender: either a Python with the `bpy` module (pip install bpy) or a
+# Blender executable. CI installs bpy; locally, point one of these at it.
+set(GE_BLENDER_PYTHON "" CACHE FILEPATH "Python interpreter that can import bpy")
+set(GE_BLENDER_EXECUTABLE "" CACHE FILEPATH "Blender executable")
+if(TARGET gecook AND (GE_BLENDER_PYTHON OR GE_BLENDER_EXECUTABLE))
+    set(_ge_blender_script ${CMAKE_CURRENT_SOURCE_DIR}/blender/blender_level_roundtrip.py)
+    set(_ge_blender_args --gecook $<TARGET_FILE:gecook> --work ${CMAKE_CURRENT_BINARY_DIR}/blender_roundtrip)
+    if(GE_BLENDER_PYTHON)
+        add_test(NAME blender_level_roundtrip
+                 COMMAND ${GE_BLENDER_PYTHON} ${_ge_blender_script} ${_ge_blender_args})
+    else()
+        add_test(NAME blender_level_roundtrip
+                 COMMAND ${GE_BLENDER_EXECUTABLE} -b --factory-startup -P ${_ge_blender_script}
+                         -- ${_ge_blender_args})
+    endif()
+    set_tests_properties(blender_level_roundtrip PROPERTIES LABELS "blender" TIMEOUT 300)
+endif()
+
+# M4-05: the real geeditor binary builds, saves and re-saves a level from a script.
+# The windowed run renders every frame (needs a display, like the gl label);
+# --headless runs the same script without a window.
+if(TARGET geeditor)
+    set(_ge_editor_fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/editor_project)
+    foreach(_ge_mode windowed headless)
+        set(_ge_headless OFF)
+        set(_ge_label gl)
+        if(_ge_mode STREQUAL "headless")
+            set(_ge_headless ON)
+            set(_ge_label cpu)
+        endif()
+        add_test(NAME geeditor_script_${_ge_mode}
+                 COMMAND ${CMAKE_COMMAND}
+                         -DGEEDITOR=$<TARGET_FILE:geeditor>
+                         -DFIXTURE=${_ge_editor_fixture}
+                         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/geeditor_script_${_ge_mode}
+                         -DSCRIPT=${_ge_editor_fixture}/build_arena.gescript
+                         -DHEADLESS=${_ge_headless}
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_geeditor_script.cmake)
+        set_tests_properties(geeditor_script_${_ge_mode} PROPERTIES LABELS "${_ge_label}" TIMEOUT 300)
+    endforeach()
+endif()
+
+# M4-07 / D-12: no third-party source-format parser in the runtime library.
+if(UNIX AND NOT APPLE)
+    add_test(NAME runtime_parser_isolation
+             COMMAND ${CMAKE_COMMAND}
+                     -DENGINE_LIBRARY=$<TARGET_FILE:engine>
+                     -DENGINE_SOURCE_DIR=${CMAKE_SOURCE_DIR}/engine
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_runtime_parsers.cmake)
+    set_tests_properties(runtime_parser_isolation PROPERTIES LABELS "cpu" TIMEOUT 120)
+endif()
+
+# The real Application loop with a window, driven by a counting clock. Headless
+# builds have no Application.
+if(NOT GAMEENGINE_HEADLESS)
     add_executable(application_loop_tests application_loop_tests.cpp)
     target_link_libraries(application_loop_tests PRIVATE GameEngine::engine)
     target_include_directories(application_loop_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -96,5 +226,6 @@ add_test(NAME consumer_subdirectory
                  -G "${CMAKE_GENERATOR}"
                  -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
                  -DCMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}
+                 -DCPM_SOURCE_CACHE=${CPM_SOURCE_CACHE}
                  -DGAMEENGINE_HEADLESS=${GAMEENGINE_HEADLESS})
-set_tests_properties(consumer_subdirectory PROPERTIES LABELS "cpu" TIMEOUT 180)
+set_tests_properties(consumer_subdirectory PROPERTIES LABELS "cpu" TIMEOUT 240)

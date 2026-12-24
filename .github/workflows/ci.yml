@@ -2,9 +2,12 @@ name: ci
 
 on:
   push:
-    branches: [main, "m0-m1-*"]
+    branches: [main, "m0-m1-*", "m3-*", "m4-*", "m5-*", "m6-*", "m7-*"]
   pull_request:
   workflow_dispatch:
+  # Nightly: the full M4-07 fuzz budget (10 CPU-minutes per loader).
+  schedule:
+    - cron: "0 7 * * *"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -72,6 +75,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+      LSAN_OPTIONS: suppressions=${{ github.workspace }}/cmake/lsan.supp
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
     steps:
       - uses: actions/checkout@v4
@@ -135,7 +139,7 @@ jobs:
 
       - name: No GL or window symbols in the headless library
         run: |
-          if nm -uC build/engine/libengine.a | grep -Ei '\b(glX|glfw|glDraw|glClear)'; then
+          if nm -uC build/engine/libengine.a | grep -Ei '\b(glX|glfw|glDraw|glClear|glad_)'; then
             echo "::error::headless engine references GL or window symbols"
             exit 1
           fi
@@ -195,7 +199,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-format
           clang-format --version
-          files=$(find engine games tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.inl' \))
+          files=$(find engine tools games tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.inl' \) ! -path 'engine/src/rhi/gl46/glad/*' ! -path 'engine/src/third_party/*')
           clang-format --dry-run --Werror $files
 
   # ---------------------------------------------------------------------------
@@ -228,10 +232,10 @@ jobs:
       - name: Run clang-tidy
         run: |
           run-clang-tidy -p build -quiet -warnings-as-errors='*' \
-            -header-filter='^(engine|games|tests)/' || true
+            -header-filter='^(engine|tools|games|tests)/' || true
           # Findings are reported but only fail on the enabled checks; the
           # .clang-tidy file defines that set.
-          files=$(find engine/src games tests -name '*.cpp')
+          files=$(find engine/src tools games tests -name '*.cpp' ! -path 'engine/src/third_party/*' ! -path 'tests/consumer*' ! -path 'tests/install_consumer*')
           clang-tidy --warnings-as-errors='*' -p build $files
 
   # ---------------------------------------------------------------------------
@@ -248,29 +252,137 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build clang libglm-dev
+            cmake ninja-build clang libglfw3-dev libglm-dev libgl1-mesa-dev
 
+      # The fuzz preset, which the campaign runner expects: a windowed build
+      # (GPU hydration runs on the mock device, and the shader preprocessor
+      # is in the renderer, which a headless build leaves out).
       - name: Build fuzzers
         env:
           CC: clang
           CXX: clang++
         run: |
-          cmake -S . -B build-fuzz -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DGAMEENGINE_BUILD_FUZZERS=ON \
-            -DGAMEENGINE_HEADLESS=ON \
-            -DCMAKE_CXX_COMPILER=clang++
-          cmake --build build-fuzz --parallel
+          cmake --preset fuzz
+          cmake --build --preset fuzz --parallel
 
-      - name: Run fuzzers (60 s each)
+      # M4-07: every cooked-format loader is fuzzed, not only the two M1 readers.
+      # The campaign runner runs each fuzzer for a fixed wall time, fails on a
+      # non-zero exit, a crash/leak/timeout artifact, or any sanitizer report.
+      # 60 s per loader on every push; the nightly schedule runs the exit-gate
+      # budget of 600 s per loader (about 35 minutes on a 4-vCPU runner).
+      - name: Run fuzz campaign
+        run: |
+          python3 scripts/run_fuzz_campaign.py \
+            --build build/fuzz \
+            --seconds ${{ github.event_name == 'schedule' && 600 || 60 }} --jobs 4 \
+            --json fuzz-results.json
+
+      - name: Upload fuzz results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-results
+          path: fuzz-results.json
+
+  # ---------------------------------------------------------------------------
+  # Editor (M4-05) and level authoring (M4-06): the tools must build, and the
+  # editor must survive a scripted editing session with no display.
+  # ---------------------------------------------------------------------------
+  editor:
+    name: Editor build and headless automation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ libglfw3-dev libglm-dev libgl1-mesa-dev
+
+      - name: Build engine and tools (including geeditor)
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGAMEENGINE_ENABLE_EDITOR=ON \
+            -DGAMEENGINE_WARNINGS_AS_ERRORS=ON
+          cmake --build build --parallel
+
+      # Drives the same EditorContext API the UI panels use: create entities,
+      # edit properties, save, reload from disk, author a prefab, play, undo.
+      - name: Headless editing session
         run: |
           set -e
-          # Fail rather than pass vacuously when no fuzzer was built.
-          ls build-fuzz/fuzz/fuzz_* > /dev/null
-          for fuzzer in build-fuzz/fuzz/*; do
-            if [ -x "$fuzzer" ] && [ -f "$fuzzer" ]; then
-              echo "=== $fuzzer ==="
-              timeout 70 "$fuzzer" -max_total_time=60 -rss_limit_mb=2048 || \
-                { echo "::error::$fuzzer reported a failure"; exit 1; }
-            fi
-          done
+          project="$RUNNER_TEMP/editor_project"
+          mkdir -p "$project/src/scenes"
+          cat > "$RUNNER_TEMP/session.edscript" <<'SCRIPT'
+          new_level main
+          create Root
+          create Box parent=$last
+          set $last Transform.position [2.0, 0.0, 0.0]
+          create Lamp with=Light
+          set $last Light.intensity 2.5
+          save src/scenes/main.scene
+          assert_dirty 0
+          open src/scenes/main.scene
+          assert_dirty 0
+          create Turret
+          add $last MeshRenderer
+          make_prefab $last prefabs/turret.prefab
+          save src/scenes/main.scene
+          assert_dirty 0
+          play
+          tick 0.5
+          stop
+          undo 3
+          redo 3
+          SCRIPT
+          cd "$project"
+          "$GITHUB_WORKSPACE/build/tools/geeditor/geeditor" \
+            --project "$project" --headless --script "$RUNNER_TEMP/session.edscript"
+
+      # M4-05 exit gate through the real binary: a script builds a prefab and a
+      # level from nothing, saves, reopens, re-saves, and the files must match
+      # byte for byte (the windowed variant runs in the gl job under Xvfb).
+      - name: Editor-built level round trip
+        run: ctest --test-dir build --output-on-failure -R geeditor_script_headless
+
+      # M4-06: the glTF ge_* custom-property contract the Blender add-on writes
+      # is cooked and asserted by the CPU suite.
+      - name: Level authoring tests
+        run: ctest --test-dir build --output-on-failure -L cpu -R engine_tests
+
+  # ---------------------------------------------------------------------------
+  # M4-06: the Blender add-on itself, run inside Blender (the bpy module):
+  # build a level in Blender, export it with the add-on, cook it with gecook,
+  # and check every ge_* property arrived.
+  # ---------------------------------------------------------------------------
+  blender:
+    name: Blender level authoring round trip (bpy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ libglfw3-dev libglm-dev libgl1-mesa-dev \
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6
+
+      - name: Install bpy (pinned, D-08)
+        run: python -m pip install bpy==5.3.0
+
+      - name: Build gecook
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGE_BLENDER_PYTHON="$(command -v python)"
+          cmake --build build --parallel --target gecook
+
+      - name: Blender round trip
+        run: ctest --test-dir build --output-on-failure -L blender

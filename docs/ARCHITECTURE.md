@@ -1,137 +1,82 @@
 # Architecture
 
-Current structure and the invariants that keep it honest. Milestone-level plans
-live in [`docs/plan/engine-production-plan.md`](plan/engine-production-plan.md).
+Current engine structure and invariants through **M3 (Renderer v1)**, **M4 (asset pipeline and editor: M4-01..M4-07)**. Milestone
+plans and status live in
+[`docs/plan/engine-production-plan.md`](plan/engine-production-plan.md), and
+architecture decision records live in [`docs/adr/`](adr/).
 
-## Layers
-
-```
-core/        log, clock, frame clock, events, input state, asset paths,
-             transforms, camera, scene           (no GLFW, no OpenGL)
-ecs/         registry, component pools, systems  (depends on core only)
-graphics/    gl loader, shader, texture, buffers, render commands, renderer
-resources/   asset manager, TGA decoder
-platform     window.cpp (GLFW), Application (loop + context ownership)
-```
-
-The split is enforced by the build rather than by convention:
-`GAMEENGINE_HEADLESS=ON` omits `graphics/`, `platform/` and the application, and
-CI fails if the resulting library references any GL or window symbol. Anything
-that drifts into the wrong layer breaks that job.
-
-## Lifecycle
-
-`Application` owns the GLFW session, the single `Window`, the GL loader state and
-the renderer.
-
-Construction: logger, GLFW init, window creation (which makes its own context
-current and applies vsync), loader, renderer, then loop configuration.
-
-Destruction: derived-class resources first (their destructors run before
-`~Application`), then renderer shutdown, then the window (which releases the
-context), then the loader state, then GLFW termination.
-
-Init failures throw. A loader or renderer failure is fatal rather than logged
-and ignored, because continuing would issue GL calls through null entry points.
-
-## Frame loop
+## Layers and Binary Isolation
 
 ```
-poll events -> sample clock -> 0..8 fixed updates -> one interpolated render -> swap
+core/        log, clock, frame clock, events, input, asset paths, job_system,
+             transforms (double + quat), camera, scene       (no GLFW, no OpenGL)
+ecs/         registry, component pools, deferred edits       (depends on core only)
+assets/      SHA-256, 128-bit AssetGuid, .meta sidecars, AssetDatabase,
+             CookCache, GECK binary codecs, PakArchive (.gepak), async AssetSystem
+rhi/         IDevice, ICommandList, resources, MockDevice;
+             rhi/gl46: OpenGL 4.6 Core + generated glad      (SOLE OpenGL boundary)
+render/      ShaderSystem, Mesh, Material, KTX2/BC7/BC5, GltfImporter, FrameGraph,
+             ClusteredLightManager, ShadowRenderer, IblGenerator, PostProcessor,
+             RenderWorld, SceneRenderer, DebugDraw, Screenshot, ImGuiLayer
+scene/       reflection registry, canonical JSON documents (levels, prefabs,
+             nested overrides), cooked entity tables, model instantiation
+platform     window.cpp (GLFW 4.6 Core), Application (loop + RHI + JobSystem)
+
+tools/importers  every source-format parser (fastgltf, simdjson, Basis, zstd,
+                 stb_image, TGA, WAV); linked by tools and tests, never by the engine
+tools/gecook     offline incremental deterministic cooker (meshoptimizer, BC7/BC5/HDR,
+                 glTF/OBJ, shaders, PCM16, levels/prefabs, collision + nav bake hooks)
+tools/geeditor   geeditor_core (document, undo/redo, picking, gizmos, play-in-editor,
+                 script console) + geeditor_ui (Dear ImGui docking shell)
 ```
 
-Polling happens before the update so this frame's input is visible to this
-frame's simulation. That ordering is asserted by a test against a harness that
-mirrors the loop.
+Three build-enforced invariants keep the boundaries honest:
+1. **`GAMEENGINE_HEADLESS=ON` (`D-10`)** omits platform, `rhi/gl46`, and `render/`, producing a `libengine.a` verified by `nm` to reference **zero** OpenGL or window symbols.
+2. **RHI Isolation (`D-03`, `gl_symbol_isolation` CTest + source include scan)** inspects every compiled `.o` object outside `engine/src/rhi/gl46/` with `nm -u` and scans all `.h/.cpp/.inl` files to guarantee **zero `<GL/...>` / `glad.h` includes and zero `gl*` / `glad_*` symbol references outside `rhi/gl46`**. Even `window.cpp`, `Application.cpp`, and `imgui_layer.cpp` compile with `GLFW_INCLUDE_NONE` and `ImGui_ImplGlfw_InitForOther`.
+3. **Cooker-only parsing (`D-12`, `runtime_parser_isolation` CTest)** fails if `libengine.a` defines or references any fastgltf, simdjson, simdutf, Basis, zstd, `stb_image`, TGA or WAV symbol, or if any engine source includes their headers. The runtime loads only cooked GECK data ([ADR 0016](adr/0016-level-authoring-and-cooker-only-parsing.md)).
 
-Suspension: a minimized window, or an unfocused one when configured, pauses the
-clock, skips rendering, and does not replay the paused interval on resume.
-`FrameClock` clamps elapsed time to 250 ms and discards backlog beyond eight
-steps per frame, counted in `discardedSteps()`.
+## RHI (`ge::rhi` & `rhi/gl46`)
 
-## Events and input
+- **OpenGL 4.6 Core (`D-02`, `D-04`)** loaded via generated `glad` (`engine/src/rhi/gl46/glad/`).
+- **Direct State Access & Immutable Storage**: `glCreateBuffers` + `glNamedBufferStorage` (including `GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT` for persistent CPU->GPU buffers), `glCreateTextures` + `glTextureStorage2D/3D/2DMultisample`, `glCreateSamplers`, `glCreateVertexArrays`, `glCreateFramebuffers`.
+- **Monotonic 64-bit Resource UIDs & State Cache**: every `RhiResource` receives a non-recycling 64-bit `resourceUid()`, allowing `Gl46CommandList` to skip redundant FBO, pipeline, program, VAO, VBO/IBO, UBO/SSBO, and texture/sampler binds without aliasing driver-recycled `GLuint` handles.
+- **Link-Time Reflection**: `GL_PROGRAM_INTERFACE_QUERY` populates `ShaderReflection` (uniform locations, UBO bindings/sizes, SSBO bindings) once at link time — zero per-draw uniform string lookups.
+- **Diagnostics**: `GL_KHR_debug` labels every GPU object (`glObjectLabel`), emits RenderDoc pass scopes (`glPushDebugGroup`/`glPopDebugGroup`), and counts high-severity/API errors via `glDebugMessageCallback`.
 
-GLFW callbacks translate native codes into engine enums (`Key`, `MouseButton`)
-at the boundary, so no game code references GLFW constants. Events are delivered
-to one subscriber; input state is updated from the same callbacks.
+## FrameGraph (`M3-04`)
 
-`Input` is a window-owned value, not a global. It exposes both polling
-(`isKeyDown`) and edges (`wasKeyPressed`), with edges cleared once per frame by
-`newFrame()`. Focus loss resets held state, because a released key would
-otherwise stay down forever.
+`FrameGraph` compiles each frame's pass DAG, culls unreferenced passes, computes exact `[firstPass, lastPass]` transient resource lifetimes, aliases physical GPU textures/buffers and cached `IFramebuffer`s through `TransientResourcePool`, and records per-pass CPU + double-buffered non-stalling `GL_TIME_ELAPSED` GPU timings.
 
-## ECS
+## Clustered Forward+ Pipeline (`M3-05`..`M3-08`)
 
-`ECSManager` is the only registry, and it is neither copyable nor movable because
-every `Entity` handle stores its address.
+Per-frame execution order inside `SceneRenderer::renderFrame(const RenderWorld&)`:
 
-`Entity` is index + generation + registry pointer. Destroying an entity bumps the
-generation, so stale handles are rejected rather than aliasing a recycled slot.
+1. **Snapshot & Parallel Culling (`M3-08`, `D-13`)**: `RenderWorldExtractor` snapshots camera, lights, and renderables from `Scene`, converting double-precision world coordinates into camera-relative single-precision matrices. `JobSystem::parallelFor` frustum-culls objects/submeshes, selects mesh LODs, sorts draws, and coalesces identical `(mesh, lod, subMesh, material)` runs into single `drawIndexedInstanced` batches backed by `SSBO:Instances`.
+2. **`ShadowCascades` & `ShadowAtlas` (`M3-06`)**: 4 directional cascades (`DEPTH32F` 2D array) using practical logarithmic/uniform splits, quantized bounding spheres, and absolute double-precision light-space texel snapping (eliminating camera-pan shadow shimmer) + 4-tap rotated Poisson hardware PCF; plus a `2048x2048` tiled local shadow atlas for shadow-casting spot/point lights.
+3. **`ClusterLightCull` (`M3-05`)**: OpenGL 4.6 compute shader subdivides the view frustum into `16 x 9 x 24 = 3,456` logarithmic-depth clusters and assigns up to 1,024 dynamic point & spot lights.
+4. **`DepthPrepass` -> `MsaaDepthResolve` -> `SSAO` + `SSAOBlur`**: lays down exact geometry depth (`invariant gl_Position`) and computes current-frame half-resolution hemisphere SSAO with depth-preserving bilateral blur before color shading.
+5. **`ForwardPlusPBR` -> `MsaaColorResolve`**: shades Cook-Torrance GGX metallic-roughness (`layout(early_fragment_tests) in;` on the opaque permutation; `ALPHA_MASK` permutation for foliage), normal maps (RGBA8 and 2-channel BC5 RG with Z reconstruction), split-sum IBL (diffuse irradiance cubemap + 5-mip GGX prefiltered specular cubemap + 2D BRDF LUT), CSM + local atlas shadows, and exponential height/distance fog with sun inscattering.
+6. **`BloomDown0..3` -> `BloomUp2..0` -> `ToneMap` -> `SMAA` / `TAA` (`M3-07`)**: 13-tap Karis firefly-suppressed progressive HDR bloom, ACES Filmic / AgX / Reinhard tone mapping with EV100 exposure, and selectable SMAA edge AA or 8-sample Halton(2,3) depth-reprojected YCoCg-clipped Temporal AA.
+7. **`PresentAndDebugDraw` + `ImGuiLayer` (`M3-09`)**: presents final sRGB LDR output, flushes batched 3D/2D `DebugDraw` primitives/bitmap labels, and renders the RHI-backed Dear ImGui frame profiler & live controls HUD.
 
-Components live in `ComponentPool<T>`: a dense array with parallel slot and
-generation arrays plus a sparse index. Removal is swap-and-pop and updates
-exactly one index entry. Insertion constructs before recording, so a throwing
-constructor leaves the pool unchanged.
+## Offline Asset Database, `gecook`, & Runtime `AssetSystem` (`M4-01..M4-03`, `D-12`)
 
-Structural edits made during `updateSystems` are deferred into a queue and
-applied at the end of the pass. The deferred payload is constructed exactly once
-at enqueue time; the applier is a move-only type-erased callable because a
-component may be move-only, which `std::function` cannot hold.
+- **Identity & Sidecars (`M4-01`)**: `AssetDatabase` assigns every source asset a stable 128-bit `AssetGuid` persisted in `<asset>.meta`, surviving renames/moves and rejecting duplicate GUID collisions or dependency cycles.
+- **Incremental Cascade Cache & `GECK` Binaries (`M4-01`, `M4-02`)**: `CookCache` computes recursive SHA-256 artifact keys over source bytes, canonical `.meta` settings, schema version, and upstream dependency keys, restoring reverted edits from `blobs/`. Every `.gemesh`, `.getex`, `.gemat`, `.geshader`, `.geaudio`, and `.gescene` carries a 68-byte SHA-256-authenticated header.
+- **`.gepak` Archives & Async Runtime `AssetSystem` (`M4-03`)**: `PakArchive` packs 64-byte-aligned `GECK` payloads behind a SHA-256-verified TOC with lock-free parallel `pread` support. `AssetSystem` (replacing `AssetManager`) returns reference-counted `AssetHandle<T>`s, decodes files/paks off-thread on `JobSystem`, finalizes RHI GPU uploads on the main thread via `processMainThreadQueue()`, evicts zero-ref slots via `collectGarbage()`, and hot-reloads updated cook-cache artifacts in place via `pollHotReload()` (propagating reloaded textures directly into live `Material`s).
 
-## Scene and transforms
+## Scenes, Prefabs, and Level Authoring (`M4-04`, `M4-06`)
 
-`Transform`, `Hierarchy` and `Name` are ordinary ECS components, so a system
-declared over `{Transform}` sees exactly the entities `Scene::createEntity`
-creates.
+- **One reflection registry** describes every component. JSON, the binary component stream, the editor inspector and prefab diffs all read it ([ADR 0014](adr/0014-scene-prefab-documents-and-overrides.md)).
+- **Documents are canonical JSON** (`ge.level` / `ge.prefab`, format 2, per-component `$version` with upgrade steps). A prefab instance stores only its diff against the prefab. Save → open → save is byte-identical.
+- **The runtime loads cooked entity tables** (`.gelevel`, `.geprefab`), flattened parents-first by `gecook`. Artifact keys are salted with the component-registry signature and the bake-hook signature.
+- **Blender → glTF extras (`ge_*`) → `gecook`** turns custom properties into components, colliders, nav input and prefab instances ([`LEVEL_AUTHORING.md`](LEVEL_AUTHORING.md)).
 
-Transform v2:
-- Rotation is a quaternion; Euler setters are authoring conveniences.
-- Position is double precision at the scene level (`glm::dvec3`).
-- World matrices are cached. A transform is stale when its own local data
-  changed or when the parent version it composed against is out of date.
+## Editor (`M4-05`)
 
-The version check is what makes caching correct without walking descendants on
-every mutation: bumping a parent's version invalidates its whole subtree in one
-comparison. `Scene::updateTransforms()` collects stale transforms, orders them by
-depth, and recomposes parents before children.
+`geeditor_core` owns all editor behaviour and is tested on the CPU. `geeditor_ui` is a Dear ImGui docking shell over it ([ADR 0015](adr/0015-geeditor-architecture.md)):
 
-## Camera and the coordinate pipeline
-
-Camera eye/target are double precision. Rendering is camera-relative (D-13): the
-model matrix's translation is replaced by `worldPosition - cameraPosition`,
-computed in double and only then narrowed to float. The view matrix is the
-camera basis applied to that relative space.
-
-`glm::lookAt` with the eye at the origin returns identity, so the view matrix is
-built explicitly from forward/right/up. A test asserts a point six units ahead
-has `clip.w == 6`; the identity form produced `w == 0` and drew nothing.
-
-## Rendering
-
-One forward path: `Shader`, `Texture2D`, `VertexBuffer`, `IndexBuffer`,
-`VertexArray`, `RenderCommand`, and a stateless `Renderer` facade.
-`Renderer::submit` binds, uploads matrices, and issues an indexed draw.
-
-The GL loader is hand-written and resolves an explicit 3.3 core subset, so the
-engine has no GL header dependency in its public API. Wrappers no-op with a
-diagnostic if called before loading, and query `glGetError` after mutating calls
-when error checking is enabled.
-
-## Assets
-
-Every load resolves against an explicit root (executable-relative `assets/`, or
-`GAMEENGINE_ASSET_ROOT`). Absolute paths, `..` traversal, and symlink escapes are
-rejected before a file is opened.
-
-The TGA decoder is separate from file handling so it can be fuzzed from memory.
-It validates every header field, cross-checks the declared pixel size against the
-actual buffer, and refuses to allocate based on unvalidated dimensions.
-
-Caches hold weak ownership and purge expired entries before enforcing their
-capacity, so dead entries never cause a refusal.
-
-## Diagnostics
-
-`log.h` provides levels, streaming macros, a fatal abort, and per-line flushing.
-Warning and error counts are queryable so tests can assert that a failure was
-reported rather than swallowed.
+- Entities are addressed by document path.
+- Structural edits are document snapshots. Property edits merge per drag.
+- Play-in-editor runs in a separate world.
+- The viewport is an offscreen `SceneRenderer` target fed by the same `AssetSystem` the game uses. A source watcher cooks edits in-process and hot-reloads them.

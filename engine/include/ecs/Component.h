@@ -15,8 +15,8 @@ namespace ge
 
 using ComponentTypeId = std::uint8_t;
 
-// M1 bound: at most 32 distinct component types (matches the signature width).
-inline constexpr ComponentTypeId kMaxComponentTypes = 32;
+// At most 64 distinct component types per process (matches the signature width).
+inline constexpr ComponentTypeId kMaxComponentTypes = 64;
 
 // Implemented in ecs_manager.cpp; allocates the next shared type id.
 // Throws std::runtime_error when the kMaxComponentTypes bound is exceeded.

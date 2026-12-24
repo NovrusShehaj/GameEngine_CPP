@@ -1,0 +1,9 @@
+# Tests inherit the engine's check set (M1-18) with one deliberate exception.
+#
+# testfw::RequirementFailed, thrown by REQUIRE, intentionally does NOT derive
+# from std::exception: a test that wraps code in catch (const std::exception&)
+# must not be able to swallow a failed REQUIRE and carry on as if it passed.
+# bugprone-std-exception-baseclass flags exactly that design at every REQUIRE.
+InheritParentConfig: true
+Checks: >
+  -bugprone-std-exception-baseclass

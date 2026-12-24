@@ -1,11 +1,11 @@
-# Engine static library.
+# Engine static library (M3-01..M3-09, M4-01, M4-02).
 #
-# Explicit source lists. No globs: new sources must be added here so the
-# supported build surface stays deliberate.
-#
-# GAMEENGINE_HEADLESS=ON (D-10) compiles the engine with no window, GLFW or
-# OpenGL. That is the dedicated-server shape: gameplay, ECS and scene code must
-# not depend on the renderer, and this target proves it by construction.
+# Layering invariants (enforced by CI symbol & include checks):
+#  - `core`, `ecs`, and `assets` depend on neither GLFW nor OpenGL.
+#  - `GAMEENGINE_HEADLESS=ON` (D-10) omits platform, GL46 RHI, and render
+#    sources so the dedicated-server archive contains zero GL or window symbols.
+#  - `src/rhi/gl46/` (plus generated `glad.c`) is the ONLY code in the engine
+#    permitted to include OpenGL headers or reference `gl*` symbols.
 
 set(GE_CORE_SOURCES
     src/core/log.cpp
@@ -16,62 +16,214 @@ set(GE_CORE_SOURCES
     src/core/Scene.cpp
     src/core/asset_path.cpp
     src/core/clock.cpp
+    src/core/job_system.cpp
+    src/core/json.cpp
+)
+
+set(GE_SCENE_SOURCES
+    src/scene/reflection.cpp
+    src/scene/scene_document.cpp
+    src/scene/scene_serializer.cpp
+    src/scene/cooked_scene.cpp
+    src/scene/model_instantiation.cpp
+    src/scene/behaviours.cpp
 )
 
 set(GE_ECS_SOURCES
     src/ecs/ecs_manager.cpp
 )
 
-set(GE_RESOURCES_SOURCES
-    src/resources/asset_manager.cpp
-    src/resources/tga_decoder.cpp
+set(GE_ASSETS_SOURCES
+    src/assets/sha256.cpp
+    src/assets/asset_guid.cpp
+    src/assets/asset_meta.cpp
+    src/assets/asset_database.cpp
+    src/assets/cooked_formats.cpp
+    src/assets/pak_archive.cpp
+    src/assets/asset_system.cpp
 )
 
 set(GE_PLATFORM_SOURCES
     src/core/window.cpp
-)
-
-set(GE_GRAPHICS_SOURCES
-    src/graphics/gl_loader.cpp
-    src/graphics/Shader.cpp
-    src/graphics/Texture2D.cpp
-    src/graphics/VertexBuffer.cpp
-    src/graphics/IndexBuffer.cpp
-    src/graphics/VertexArray.cpp
-    src/graphics/RenderCommand.cpp
-    src/graphics/renderer.cpp
-)
-
-set(GE_APP_SOURCES
     src/core/Application.cpp
 )
 
-# Unsupported experimental code is deliberately excluded from this build
-# (M2-01 deletes the files; until then they are not compiled and not
-# installed): deferred_renderer.cpp, post_processor.cpp, shawdow_map.cpp,
-# ssr.cpp and pbr_material.cpp.
+set(GE_RHI_SOURCES
+    src/rhi/mock_device.cpp
+    src/rhi/gl46/gl46_device.cpp
+)
+
+set(GE_RENDER_SOURCES
+    src/render/shader_system.cpp
+    src/render/mesh.cpp
+    src/render/material.cpp
+    src/render/texture_compression.cpp
+    src/render/model_asset.cpp
+    src/render/scene_asset_binder.cpp
+    src/render/frame_graph.cpp
+    src/render/clustered_lighting.cpp
+    src/render/shadow_renderer.cpp
+    src/render/ibl_generator.cpp
+    src/render/post_processor.cpp
+    src/render/render_world.cpp
+    src/render/scene_renderer.cpp
+    src/render/debug_draw.cpp
+    src/render/screenshot.cpp
+    src/render/imgui_layer.cpp
+)
+
+# Meshoptimizer private OBJECT library (used in both headless and full builds)
+if(GE_MESHOPTIMIZER_SOURCE_DIR)
+    add_library(ge_meshopt_objs OBJECT
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/allocator.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/clusterizer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/indexanalyzer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/indexcodec.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/indexgenerator.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/overdrawoptimizer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/partition.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/quantization.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/rasterizer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/simplifier.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/spatialorder.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/stripifier.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/vcacheoptimizer.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/vertexcodec.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/vertexfilter.cpp"
+        "${GE_MESHOPTIMIZER_SOURCE_DIR}/src/vfetchoptimizer.cpp"
+    )
+    target_include_directories(ge_meshopt_objs SYSTEM PRIVATE "${GE_MESHOPTIMIZER_SOURCE_DIR}/src")
+    set_target_properties(ge_meshopt_objs PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        POSITION_INDEPENDENT_CODE ON
+        C_CLANG_TIDY ""
+        CXX_CLANG_TIDY "")
+    if(NOT MSVC)
+        target_compile_options(ge_meshopt_objs PRIVATE -w)
+    endif()
+endif()
 
 if(GAMEENGINE_HEADLESS)
-    # D-10: the dedicated-server shape. No window, no GL, no GLFW. The window,
-    # input, application and graphics sources are excluded rather than stubbed,
-    # so "no GL symbols in the binary" is true by construction instead of by
-    # inspection. Tests then select only the CPU-labelled suites.
     add_library(engine STATIC
         ${GE_CORE_SOURCES}
         ${GE_ECS_SOURCES}
-        ${GE_RESOURCES_SOURCES}
+        ${GE_SCENE_SOURCES}
+        ${GE_ASSETS_SOURCES}
+        src/rhi/mock_device.cpp
+        $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
     )
     target_compile_definitions(engine PUBLIC GE_HEADLESS=1)
 else()
+    add_library(ge_glad_obj OBJECT
+        src/rhi/gl46/glad/glad.c
+    )
+    target_include_directories(ge_glad_obj PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/rhi/gl46/glad"
+    )
+    set_target_properties(ge_glad_obj PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        C_CLANG_TIDY ""
+        CXX_CLANG_TIDY "")
+    if(NOT MSVC)
+        target_compile_options(ge_glad_obj PRIVATE -w)
+    endif()
+
+    # Runtime vendor code only. Source-format parsers (fastgltf + simdjson +
+    # simdutf, Basis Universal + zstd, stb_image) live in tools/importers and
+    # are never linked into libengine (D-12, M4-07; enforced by the
+    # runtime_parser_isolation test). stb_image_write stays for screenshots.
+    set(GE_VENDOR_SOURCES
+        src/third_party/stb_write_impl.cpp
+        "${imgui_SOURCE_DIR}/imgui.cpp"
+        "${imgui_SOURCE_DIR}/imgui_draw.cpp"
+        "${imgui_SOURCE_DIR}/imgui_tables.cpp"
+        "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+        "${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp"
+    )
+    if(GE_MIKKTSPACE_SOURCE_DIR)
+        list(APPEND GE_VENDOR_SOURCES "${GE_MIKKTSPACE_SOURCE_DIR}/mikktspace.c")
+        if(GAMEENGINE_ENABLE_SANITIZERS AND NOT MSVC)
+            set_source_files_properties("${GE_MIKKTSPACE_SOURCE_DIR}/mikktspace.c"
+                PROPERTIES COMPILE_OPTIONS "-fno-sanitize=shift")
+        endif()
+    endif()
+
+    add_library(ge_vendor_objs OBJECT ${GE_VENDOR_SOURCES})
+    set_target_properties(ge_vendor_objs PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        POSITION_INDEPENDENT_CODE ON
+        C_CLANG_TIDY ""
+        CXX_CLANG_TIDY "")
+
+    target_include_directories(ge_vendor_objs SYSTEM PRIVATE
+        "${GE_STB_INCLUDE_DIR}"
+        "${imgui_SOURCE_DIR}"
+        "${imgui_SOURCE_DIR}/backends"
+    )
+    if(GE_MIKKTSPACE_SOURCE_DIR)
+        target_include_directories(ge_vendor_objs SYSTEM PRIVATE "${GE_MIKKTSPACE_SOURCE_DIR}")
+    elseif(GE_MIKKTSPACE_INCLUDE_DIR)
+        target_include_directories(ge_vendor_objs SYSTEM PRIVATE "${GE_MIKKTSPACE_INCLUDE_DIR}")
+    endif()
+
+    if(TARGET glfw)
+        target_link_libraries(ge_vendor_objs PRIVATE glfw)
+    elseif(TARGET glfw::glfw)
+        target_link_libraries(ge_vendor_objs PRIVATE glfw::glfw)
+    else()
+        target_include_directories(ge_vendor_objs SYSTEM PRIVATE ${GLFW3_INCLUDE_DIRS})
+    endif()
+
+    target_compile_definitions(ge_vendor_objs PRIVATE
+        GLFW_INCLUDE_NONE=1
+        IMGUI_DISABLE_OBSOLETE_FUNCTIONS=1
+    )
+    if(NOT MSVC)
+        target_compile_options(ge_vendor_objs PRIVATE -w)
+    endif()
+
     add_library(engine STATIC
         ${GE_CORE_SOURCES}
         ${GE_ECS_SOURCES}
-        ${GE_RESOURCES_SOURCES}
+        ${GE_SCENE_SOURCES}
+        ${GE_ASSETS_SOURCES}
         ${GE_PLATFORM_SOURCES}
-        ${GE_GRAPHICS_SOURCES}
-        ${GE_APP_SOURCES}
+        ${GE_RHI_SOURCES}
+        ${GE_RENDER_SOURCES}
+        $<TARGET_OBJECTS:ge_glad_obj>
+        $<TARGET_OBJECTS:ge_vendor_objs>
+        $<$<BOOL:${GE_MESHOPTIMIZER_SOURCE_DIR}>:$<TARGET_OBJECTS:ge_meshopt_objs>>
     )
     target_compile_definitions(engine PUBLIC GE_HEADLESS=0)
+    target_compile_definitions(engine PRIVATE
+        IMGUI_DISABLE_OBSOLETE_FUNCTIONS=1
+    )
+
+    target_include_directories(engine PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/rhi/gl46"
+    )
+    target_include_directories(engine SYSTEM PRIVATE
+        "${GE_STB_INCLUDE_DIR}"
+        "${imgui_SOURCE_DIR}"
+        "${imgui_SOURCE_DIR}/backends"
+    )
+    if(GE_MIKKTSPACE_SOURCE_DIR)
+        target_include_directories(engine SYSTEM PRIVATE "${GE_MIKKTSPACE_SOURCE_DIR}")
+    elseif(GE_MIKKTSPACE_INCLUDE_DIR)
+        target_include_directories(engine SYSTEM PRIVATE "${GE_MIKKTSPACE_INCLUDE_DIR}")
+        target_link_libraries(engine PRIVATE mikktspace)
+    endif()
+endif()
+
+if(GE_MESHOPTIMIZER_SOURCE_DIR)
+    target_include_directories(engine SYSTEM PRIVATE "${GE_MESHOPTIMIZER_SOURCE_DIR}/src")
+elseif(GE_MESHOPTIMIZER_INCLUDE_DIR)
+    target_include_directories(engine SYSTEM PRIVATE "${GE_MESHOPTIMIZER_INCLUDE_DIR}")
+    target_link_libraries(engine PRIVATE meshoptimizer)
 endif()
 
 add_library(GameEngine::engine ALIAS engine)
@@ -90,68 +242,83 @@ target_compile_features(engine PUBLIC cxx_std_20)
 
 gameengine_set_warnings(engine)
 
-# ---------------------------------------------------------------------------
-# Dependencies (M1-16/M2-01): explicit discovery with actionable messages.
-# M1 keeps system GLFW/GLM; CPM pinning arrives with M2.
-# ---------------------------------------------------------------------------
 if(NOT GAMEENGINE_HEADLESS)
-    find_package(OpenGL REQUIRED)
+    target_link_libraries(engine PUBLIC OpenGL::GL ${CMAKE_DL_LIBS})
 
-    find_package(glfw3 3.3 QUIET)
-    if(NOT glfw3_FOUND)
-        find_package(PkgConfig QUIET)
-        if(PkgConfig_FOUND)
-            pkg_check_modules(GLFW3 QUIET glfw3)
+    # GLFW is an implementation detail of the window layer: core/window.h
+    # forward-declares GLFWwindow, and only the platform sources include a GLFW
+    # header. It is therefore linked by *library path*, not by CMake target.
+    #
+    # Linking the target (even PRIVATE) does not work for a static library:
+    # CMake records the dependency in the export set and then fails with
+    # "requires target glfw that is not in any export set", because neither a
+    # system GLFW found through pkg-config nor a CPM-built one is exported. Using
+    # the resolved library paths keeps the export set clean and still links.
+    # GLFW is linked by its resolved library path, never by target. Two cases:
+    #
+    #  - A CPM-built GLFW is a real target with object files, so it is folded in
+    #    like the other vendor code.
+    #  - A system GLFW is an IMPORTED target (from glfw3Config.cmake) or a plain
+    #    pkg-config library. An imported target has no object files, so it is
+    #    linked through its IMPORTED_LOCATION, which is a path and therefore
+    #    carries no target dependency into the export set.
+    set(_ge_glfw_target "")
+    if(TARGET glfw)
+        set(_ge_glfw_target glfw)
+    elseif(TARGET glfw::glfw)
+        set(_ge_glfw_target glfw::glfw)
+    endif()
+
+    if(_ge_glfw_target)
+        get_target_property(_ge_glfw_imported ${_ge_glfw_target} IMPORTED)
+        if(_ge_glfw_imported)
+            # Imported: link the file a linker needs, and its include dirs.
+            # TARGET_LINKER_FILE is the library itself on Linux and macOS but
+            # the import library of a shared GLFW on Windows, chosen for the
+            # build's configuration. LOCATION there is the DLL, which the
+            # linker rejects (LNK1107), and with vcpkg's multi-config targets
+            # the debug one. The installed package keeps the resolved path.
+            get_target_property(_ge_glfw_location ${_ge_glfw_target} LOCATION)
+            if(NOT _ge_glfw_location)
+                get_target_property(_ge_glfw_location ${_ge_glfw_target} IMPORTED_LOCATION)
+            endif()
+            target_link_libraries(engine PRIVATE
+                "$<BUILD_INTERFACE:$<TARGET_LINKER_FILE:${_ge_glfw_target}>>")
+            if(_ge_glfw_location)
+                target_link_libraries(engine PRIVATE "$<INSTALL_INTERFACE:${_ge_glfw_location}>")
+            else()
+                target_link_libraries(engine PRIVATE "$<INSTALL_INTERFACE:glfw3>")
+            endif()
+            get_target_property(_ge_glfw_includes ${_ge_glfw_target} INTERFACE_INCLUDE_DIRECTORIES)
+            if(_ge_glfw_includes)
+                target_include_directories(engine SYSTEM PRIVATE ${_ge_glfw_includes})
+            endif()
+        else()
+            # A source-built target: fold its objects in.
+            target_sources(engine PRIVATE $<TARGET_OBJECTS:${_ge_glfw_target}>)
+            target_include_directories(engine SYSTEM PRIVATE
+                $<TARGET_PROPERTY:${_ge_glfw_target},INTERFACE_INCLUDE_DIRECTORIES>)
+            target_compile_definitions(engine PRIVATE
+                $<TARGET_PROPERTY:${_ge_glfw_target},INTERFACE_COMPILE_DEFINITIONS>)
+        endif()
+    else()
+        target_link_libraries(engine PRIVATE glfw3)
+        if(GLFW3_INCLUDE_DIRS)
+            target_include_directories(engine SYSTEM PRIVATE ${GLFW3_INCLUDE_DIRS})
         endif()
     endif()
-    if(NOT glfw3_FOUND AND NOT GLFW3_FOUND)
-        message(FATAL_ERROR
-            " GLFW3 was not found. Install the GLFW development package:\n"
-            "   Debian/Ubuntu: sudo apt install libglfw3-dev\n"
-            "   Fedora:        sudo dnf install glfw-devel\n"
-            "   Arch:          sudo pacman -S glfw\n"
-            "   macOS:         brew install glfw\n"
-            "   Windows:       set GLFW3_DIR to a GLFW CMake package or use vcpkg.")
-    endif()
 endif()
 
-# glm is header-only and always required: core/Transform.h and core/Camera.h
-# include it even in headless builds.
-find_package(glm 0.9.9 QUIET)
-if(NOT glm_FOUND AND NOT TARGET glm::glm)
-    find_path(GLM_INCLUDE_DIR glm/glm.hpp
-        HINTS ENV GLM_ROOT
-        PATH_SUFFIXES include)
-    if(NOT GLM_INCLUDE_DIR)
-        message(FATAL_ERROR
-            " glm was not found. Install the GLM headers:\n"
-            "   Debian/Ubuntu: sudo apt install libglm-dev\n"
-            "   Fedora:        sudo dnf install glm-devel\n"
-            "   Arch:          sudo pacman -S glm\n"
-            "   macOS:         brew install glm\n"
-            "   Windows:       vcpkg install glm, or vendor glm under third_party.")
-    endif()
-endif()
-
-if(NOT GAMEENGINE_HEADLESS)
-    target_link_libraries(engine PUBLIC OpenGL::GL)
-
-    if(TARGET glfw)
-        target_link_libraries(engine PUBLIC glfw)
-    elseif(TARGET glfw::glfw)
-        target_link_libraries(engine PUBLIC glfw::glfw)
-    else()
-        target_include_directories(engine SYSTEM PUBLIC ${GLFW3_INCLUDE_DIRS})
-        target_link_libraries(engine PUBLIC ${GLFW3_LIBRARIES})
-    endif()
-endif()
-
+# GLM is header-only and genuinely part of the public interface: core/Transform.h
+# includes <glm/glm.hpp>, so a consumer needs the include path. It is therefore
+# PUBLIC, but wrapped in a BUILD_INTERFACE so the path does not leak into the
+# installed export set. A consumer of the installed package supplies its own GLM
+# (find_package(glm) in GameEngineConfig.cmake.in), which is the correct
+# arrangement: the engine does not ship a vendored copy of a header-only library
+# it does not own.
 if(TARGET glm::glm)
     target_link_libraries(engine PUBLIC glm::glm)
-else()
-    target_include_directories(engine SYSTEM PUBLIC ${GLM_INCLUDE_DIR})
+elseif(GLM_INCLUDE_DIR)
+    target_include_directories(engine SYSTEM PUBLIC
+        $<BUILD_INTERFACE:${GLM_INCLUDE_DIR}>)
 endif()
-
-# GL loader (M1-09): the engine ships its own explicit OpenGL 3.3 core loader in
-# src/graphics/gl_loader.cpp. D-04 replaces it with generated glad at M3, when
-# the renderer needs several hundred entry points instead of ~45.

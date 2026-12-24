@@ -17,6 +17,8 @@ compile_commands.json
 # Compiled objects / binaries
 *.o
 *.obj
+# Test fixtures are source meshes, not compiled objects.
+!tests/fixtures/**/*.obj
 *.a
 *.lib
 *.so
@@ -63,3 +65,11 @@ fuzz/*.log
 
 # Preset build trees
 build*/
+
+# Dependency & external sample asset caches
+.cpmcache/
+assets/sponza/
+
+# Python bytecode (Blender add-on tooling)
+__pycache__/
+*.pyc

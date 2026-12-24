@@ -4,6 +4,9 @@
 // access to the source tree and no hand-added include paths. If the export
 // config, include directory or dependency discovery is wrong, this fails to
 // configure or link.
+#include "assets/asset_guid.h"
+#include "assets/cooked_formats.h"
+#include "assets/sha256.h"
 #include "core/frame_clock.h"
 #include "core/log.h"
 #include "ecs/ECSManager.h"
@@ -48,6 +51,11 @@ int main()
         return 1;
     }
 
+    const auto guid = ge::assets::AssetGuid::fromPathDeterministic("meshes/crate.obj");
+    if (!guid.valid() || ge::assets::AssetGuid::parse(guid.toString()) != guid) {
+        std::printf("FAIL: AssetGuid round-trip\n");
+        return 1;
+    }
     std::printf("installed package consumer: ok (%zu entities)\n", ecs.entityCount());
     return 0;
 }

@@ -16,6 +16,7 @@ namespace
 
 struct MoveOnly {
     explicit MoveOnly(int v = 0) : value(v) {}
+    ~MoveOnly() = default;
     MoveOnly(const MoveOnly&) = delete;
     MoveOnly& operator=(const MoveOnly&) = delete;
     MoveOnly(MoveOnly&& other) noexcept : value(other.value)
@@ -28,7 +29,6 @@ struct MoveOnly {
         other.value = -1;
         return *this;
     }
-    ~MoveOnly() = default;
     int value = 0;
 };
 
@@ -42,7 +42,6 @@ struct Counting {
     {
         ++intConstructions;
     }
-    ~Counting() = default;
     Counting(const Counting& other) : value(other.value)
     {
         ++copies;
@@ -54,6 +53,7 @@ struct Counting {
     }
     Counting& operator=(const Counting&) = default;
     Counting& operator=(Counting&&) = default;
+    ~Counting() = default;
     int value = 0;
 };
 int Counting::intConstructions = 0;

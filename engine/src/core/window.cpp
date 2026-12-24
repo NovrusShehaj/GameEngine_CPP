@@ -2,6 +2,7 @@
 #include "core/window.h"
 #include "core/log.h"
 
+#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
 #include <stdexcept>
@@ -13,11 +14,9 @@ namespace ge
 namespace
 {
 
-// M1-08: the engine's shaders are #version 330 and its loader resolves a 3.3
-// core subset, so 4.3 was a stricter request than anything that used it. A 3.3
-// request also creates a context on drivers that cap out below 4.3.
-constexpr int kContextVersionMajor = 3;
-constexpr int kContextVersionMinor = 3;
+// D-02 (M3-01): OpenGL 4.6 Core Profile behind ge::rhi; macOS is dropped.
+constexpr int kContextVersionMajor = 4;
+constexpr int kContextVersionMinor = 6;
 
 Window* windowFrom(GLFWwindow* window)
 {
@@ -33,12 +32,13 @@ Key translateKey(int key)
 
 std::uint8_t translateMods(int mods)
 {
-    const int shift = (mods & GLFW_MOD_SHIFT) != 0 ? 1 : 0;
-    const int control = (mods & GLFW_MOD_CONTROL) != 0 ? 1 : 0;
-    const int alt = (mods & GLFW_MOD_ALT) != 0 ? 1 : 0;
-    const int super = (mods & GLFW_MOD_SUPER) != 0 ? 1 : 0;
-    const int caps = (mods & GLFW_MOD_CAPS_LOCK) != 0 ? 1 : 0;
-    const int num = (mods & GLFW_MOD_NUM_LOCK) != 0 ? 1 : 0;
+    const auto umods = static_cast<unsigned int>(mods);
+    const int shift = (umods & static_cast<unsigned int>(GLFW_MOD_SHIFT)) != 0u ? 1 : 0;
+    const int control = (umods & static_cast<unsigned int>(GLFW_MOD_CONTROL)) != 0u ? 1 : 0;
+    const int alt = (umods & static_cast<unsigned int>(GLFW_MOD_ALT)) != 0u ? 1 : 0;
+    const int super = (umods & static_cast<unsigned int>(GLFW_MOD_SUPER)) != 0u ? 1 : 0;
+    const int caps = (umods & static_cast<unsigned int>(GLFW_MOD_CAPS_LOCK)) != 0u ? 1 : 0;
+    const int num = (umods & static_cast<unsigned int>(GLFW_MOD_NUM_LOCK)) != 0u ? 1 : 0;
     return modifiersFromNativeBits(shift, control, alt, super, caps, num);
 }
 
@@ -205,9 +205,7 @@ Window::Window(const Config& config)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, kContextVersionMajor);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, kContextVersionMinor);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-#ifdef __APPLE__
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
-#endif
+    // D-02: OpenGL 4.6 Core on Linux & Windows x86-64 (macOS dropped at M3).
 #ifndef NDEBUG
     if (config.debugContext) {
         glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);

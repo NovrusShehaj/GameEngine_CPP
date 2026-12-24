@@ -1,26 +1,26 @@
-// tests/asset_tests.cpp
-// Asset manager behaviour: cache sharing, failure modes, expiry.
+// tests/asset_tests.cpp (M1-12, M3-01..M3-03, M4-07)
 //
-// Files are written inside an explicit AssetRoot (M1-12). The previous version
-// wrote them relative to the process working directory, which is precisely the
-// dependency the asset path policy removes.
+// Since M4-07 the runtime AssetSystem loads cooked binaries only (D-12). These
+// tests build cooked `.getex` files directly and check handle reference counting
+// and eviction, and check that every source format is refused at runtime.
+#include "assets/asset_system.h"
+#include "assets/cooked_formats.h"
 #include "core/asset_path.h"
-#include "mock_gl.h"
-#include "resources/asset_manager.h"
+#include "importers/wav_import.h"
+#include "rhi/rhi_device.h"
 #include "testing_framework.h"
 
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 using namespace ge;
 
 namespace
 {
 
-// Writes a minimal uncompressed 32-bit TGA into the active asset root.
-bool writeTGA(const std::string& relativePath, std::uint16_t width, std::uint16_t height)
+bool writeBytes(const std::string& relativePath, const std::vector<std::uint8_t>& bytes)
 {
     std::filesystem::path resolved;
     if (!AssetRoot::resolve(relativePath, resolved)) {
@@ -28,41 +28,47 @@ bool writeTGA(const std::string& relativePath, std::uint16_t width, std::uint16_
     }
     std::error_code ec;
     std::filesystem::create_directories(resolved.parent_path(), ec);
-
     std::ofstream file(resolved, std::ios::binary);
-    if (!file) {
-        return false;
-    }
-
-    unsigned char header[18] = {};
-    header[2] = 2; // uncompressed true-colour
-    header[12] = static_cast<unsigned char>(width & 0xFF);
-    header[13] = static_cast<unsigned char>((width >> 8) & 0xFF);
-    header[14] = static_cast<unsigned char>(height & 0xFF);
-    header[15] = static_cast<unsigned char>((height >> 8) & 0xFF);
-    header[16] = 32; // bits per pixel
-    file.write(reinterpret_cast<const char*>(header), sizeof(header));
-
-    const std::size_t pixelCount =
-        static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    for (std::size_t i = 0; i < pixelCount; ++i) {
-        unsigned char bgra[4] = {0x11, 0x22, 0x33, 0x44};
-        file.write(reinterpret_cast<const char*>(bgra), 4);
-    }
-    return true;
+    file.write(reinterpret_cast<const char*>(bytes.data()),
+               static_cast<std::streamsize>(bytes.size()));
+    return static_cast<bool>(file);
 }
 
-// Points AssetRoot at a scratch directory for the lifetime of the test.
+// A cooked RGBA8 texture, exactly what gecook writes for an uncompressed source.
+bool writeCookedTexture(const std::string& relativePath, std::uint32_t width, std::uint32_t height)
+{
+    std::vector<std::uint8_t> rgba(std::size_t{width} * height * 4u, 0x7Fu);
+    const auto cooked = assets::buildCookedTextureFromRgba8(
+        assets::AssetGuid::fromPathDeterministic(relativePath), relativePath, rgba.data(), width,
+        height, 0u, false, true);
+    return writeBytes(relativePath, cooked.serialize());
+}
+
+std::vector<std::uint8_t> makeTga(std::uint16_t w, std::uint16_t h)
+{
+    std::vector<std::uint8_t> out(18, 0);
+    out[2] = 2;
+    out[12] = static_cast<std::uint8_t>(w & 0xFFu);
+    out[13] = static_cast<std::uint8_t>(w >> 8u);
+    out[14] = static_cast<std::uint8_t>(h & 0xFFu);
+    out[15] = static_cast<std::uint8_t>(h >> 8u);
+    out[16] = 32;
+    out.resize(18u + std::size_t{w} * h * 4u, 0x22u);
+    return out;
+}
+
+std::vector<std::uint8_t> asBytes(const std::string& s)
+{
+    return {s.begin(), s.end()};
+}
+
 struct ScratchRoot {
     std::filesystem::path path;
-    ScratchRoot(const ScratchRoot&) = delete;
-    ScratchRoot& operator=(const ScratchRoot&) = delete;
-    ScratchRoot(ScratchRoot&&) = delete;
-    ScratchRoot& operator=(ScratchRoot&&) = delete;
     ScratchRoot()
     {
         path = std::filesystem::temp_directory_path() / "ge_asset_tests";
         std::error_code ec;
+        std::filesystem::remove_all(path, ec);
         std::filesystem::create_directories(path, ec);
         AssetRoot::set(path);
     }
@@ -72,61 +78,103 @@ struct ScratchRoot {
         std::filesystem::remove_all(path, ec);
         AssetRoot::set({});
     }
+    ScratchRoot(const ScratchRoot&) = delete;
+    ScratchRoot& operator=(const ScratchRoot&) = delete;
+    ScratchRoot(ScratchRoot&&) = delete;
+    ScratchRoot& operator=(ScratchRoot&&) = delete;
 };
 
 } // namespace
 
-TEST_CASE("texture load failure is deterministic nullptr")
+TEST_CASE("texture load failure produces failed handle and zero resident count")
 {
-    mockgl::install();
+    auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets;
-    auto missing = assets.loadTexture("no/such/file.tga");
-    CHECK(missing == nullptr);
-    CHECK(assets.cachedTextureCount() == 0);
+    assets::AssetSystem sys(*device);
+    auto missing = sys.loadTexture("no/such/file.getex");
+    CHECK(!missing);
+    CHECK(missing.isFailed());
+    CHECK(sys.residentTextureCount() == 0);
 }
 
-TEST_CASE("texture loads, caches, and shares instances")
+TEST_CASE("texture loads, reference-counts handles, and shares underlying GPU instance")
 {
-    mockgl::install();
+    auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets;
-    const std::string path = "test_texture.tga";
-    CHECK(writeTGA(path, 2, 2));
+    assets::AssetSystem sys(*device);
+    const std::string path = "test_texture.getex";
+    CHECK(writeCookedTexture(path, 4, 4));
 
-    auto first = assets.loadTexture(path);
-    CHECK(first != nullptr);
-    CHECK(assets.cachedTextureCount() == 1);
+    auto first = sys.loadTexture(path);
+    CHECK(static_cast<bool>(first));
+    CHECK(first.refCount() == 1u);
+    CHECK(sys.residentTextureCount() == 1u);
 
-    auto second = assets.loadTexture(path); // cache hit, same instance
+    auto second = sys.loadTexture(path);
     CHECK(second == first);
-    CHECK(assets.cachedTextureCount() == 1); // no duplicate load
+    CHECK(second.get() == first.get());
+    CHECK(first.refCount() == 2u);
+    CHECK(sys.residentTextureCount() == 1u);
 }
 
-TEST_CASE("collectExpired drops unreferenced cache entries")
+TEST_CASE("collectGarbage evicts zero-ref asset handles deterministically")
 {
-    mockgl::install();
+    auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets;
-    const std::string path = "test_texture_expire.tga";
-    CHECK(writeTGA(path, 2, 2));
+    assets::AssetSystem sys(*device);
+    const std::string path = "test_texture_expire.getex";
+    CHECK(writeCookedTexture(path, 2, 2));
 
     {
-        auto texture = assets.loadTexture(path);
-        CHECK(assets.cachedTextureCount() == 1);
-        assets.collectExpired();
-        CHECK(assets.cachedTextureCount() == 1); // still referenced
+        auto texture = sys.loadTexture(path);
+        CHECK(static_cast<bool>(texture));
+        CHECK(texture.refCount() == 1u);
+        CHECK(sys.residentTextureCount() == 1u);
+        CHECK(sys.collectGarbage() == 0u);
+        CHECK(sys.residentTextureCount() == 1u);
     }
-    assets.collectExpired();
-    CHECK(assets.cachedTextureCount() == 0); // weak entry dropped
+    CHECK(sys.collectGarbage() == 1u);
+    CHECK(sys.residentTextureCount() == 0u);
 }
 
-TEST_CASE("shader load failure is deterministic nullptr")
+TEST_CASE("shader load failure produces failed handle and zero resident count")
 {
-    mockgl::install();
+    auto device = rhi::createMockDevice();
     ScratchRoot root;
-    AssetManager assets;
-    auto missing = assets.loadShader("no/vert.glsl", "no/frag.glsl");
-    CHECK(missing == nullptr);
-    CHECK(assets.cachedShaderCount() == 0);
+    assets::AssetSystem sys(*device);
+    auto missing = sys.loadShader("no/vert.glsl", "no/frag.glsl");
+    CHECK(!missing);
+    CHECK(missing.isFailed());
+    CHECK(sys.residentShaderCount() == 0u);
+}
+
+TEST_CASE("m4-07 runtime refuses every source format, valid or not (D-12)")
+{
+    auto device = rhi::createMockDevice();
+    ScratchRoot root;
+    assets::AssetSystem sys(*device);
+    // Perfectly valid source files that M4-03 used to decode at runtime.
+    CHECK(writeBytes("textures/ok.tga", makeTga(2, 2)));
+    CHECK(writeBytes("shaders/ok.vert", asBytes("#version 460 core\nvoid main(){}\n")));
+    CHECK(writeBytes("shaders/ok.frag", asBytes("#version 460 core\nvoid main(){}\n")));
+    const std::vector<std::int16_t> pcm(64, 100);
+    CHECK(writeBytes("audio/ok.wav", assets::encodePcm16ToWav(22050, 1, pcm)));
+    CHECK(writeBytes("models/ok.gltf",
+                     asBytes(R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[]}]})")));
+
+    auto tex = sys.loadTexture("textures/ok.tga");
+    CHECK(tex.isFailed());
+    CHECK(tex.error().find("not cooked") != std::string::npos);
+    auto shd = sys.loadShader("shaders/ok.vert", "shaders/ok.frag");
+    CHECK(shd.isFailed());
+    CHECK(shd.error().find("not cooked") != std::string::npos);
+    auto aud = sys.loadAudio("audio/ok.wav");
+    CHECK(aud.isFailed());
+    auto scn = sys.loadScene("models/ok.gltf");
+    CHECK(scn.isFailed());
+    CHECK(scn.error().find("not cooked") != std::string::npos);
+    CHECK(sys.residentTextureCount() == 0u);
+    CHECK(sys.residentShaderCount() == 0u);
+    CHECK(sys.residentAudioCount() == 0u);
+    CHECK(sys.residentSceneCount() == 0u);
 }

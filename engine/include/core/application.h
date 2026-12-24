@@ -1,25 +1,22 @@
 // engine/include/core/application.h
-// Application: owns the window library session, the single Window, the GL
-// loader and the renderer, and drives a fixed-step loop.
+// Application: owns the window library session, the single Window, the RHI
+// device, the job system, and drives a fixed-step loop (M1-02, M3-01, M3-08).
 //
-// Loop order (M1-02): poll events -> sample clock -> fixed updates -> render ->
-// swap. The previous order updated and rendered before polling, so every frame
-// acted on last frame's input.
-//
-// Destruction order is explicit and documented: derived-class resources first
-// (their destructors run before this one's body), then renderer GL state, then
-// the Window (which destroys the context), then the window library session.
-//
-// M1 scope: one window, one owning thread. run() is not re-entrant.
+// Destruction order is explicit: derived-class GPU/render resources first
+// (their destructors run before ~Application), then the RHI device, then the
+// Window (which destroys the context), then the window library session.
 #pragma once
 
 #include "core/clock.h"
 #include "core/events.h"
 #include "core/frame_clock.h"
+#include "core/job_system.h"
 #include "core/window.h"
+#include "rhi/rhi_device.h"
 
 #include <cstdint>
 #include <memory>
+#include <string>
 
 namespace ge
 {
@@ -32,16 +29,12 @@ public:
         std::uint32_t width = 1280;
         std::uint32_t height = 720;
         bool vsync = true;
-        bool debugContext = false; // GL debug context + KHR_debug (M1-09)
+        bool debugContext = false; // GL debug context + KHR_debug (M1-09, M3-01)
         FrameClock::Seconds fixedStep = 1.0 / 60.0;
-        // Pause simulation while the window is unfocused. Minimized always
-        // pauses; this covers alt-tab.
         bool pauseWhenUnfocused = false;
+        std::uint32_t workerThreads = 0;
     };
 
-    // Two constructors instead of `const Config& = Config{}`: a nested class's
-    // default member initializers are not complete until the enclosing class
-    // is, so a default argument of Config{} in this position is ill-formed.
     Application() : Application(Config{}) {}
     explicit Application(const Config& config);
     virtual ~Application();
@@ -51,11 +44,8 @@ public:
     Application(Application&&) = delete;
     Application& operator=(Application&&) = delete;
 
-    // Runs until the window closes. Throws std::runtime_error if the window,
-    // GL loader or renderer cannot be initialised.
     void run();
 
-    // Requests a clean exit after the current frame.
     void quit()
     {
         m_quitRequested = true;
@@ -81,13 +71,22 @@ public:
     {
         return m_window->input();
     }
+    rhi::IDevice& rhiDevice()
+    {
+        return *m_rhiDevice;
+    }
+    const rhi::IDevice& rhiDevice() const
+    {
+        return *m_rhiDevice;
+    }
+    JobSystem& jobSystem()
+    {
+        return m_jobSystem;
+    }
 
 protected:
-    // Fixed-rate simulation step. Called 0..maxStepsPerFrame times per frame.
     virtual void update(double stepDelta) = 0;
-    // One render pass per frame. `alpha` interpolates in [0, 1).
     virtual void render(double alpha) = 0;
-    // Called for every window/input event during the poll phase.
     virtual void onEvent(Event& event)
     {
         (void)event;
@@ -98,8 +97,6 @@ protected:
     // set.
     virtual bool isSuspended() const;
 
-    // Replaces the clock before the loop starts. Tests inject a scripted clock
-    // to drive the loop deterministically; the default is monotonic time.
     void setClock(Clock* clock)
     {
         m_clockSource = clock;
@@ -114,7 +111,9 @@ private:
     SteadyClock m_steadyClock;
     Clock* m_clockSource = nullptr;
 
+    JobSystem m_jobSystem;
     std::unique_ptr<Window> m_window;
+    std::unique_ptr<rhi::IDevice> m_rhiDevice;
     bool m_running = false;
     bool m_quitRequested = false;
     bool m_initialized = false;

@@ -1,148 +1,137 @@
-// tests/render_smoke_tests.cpp (PR-07)
-#include "graphics/RenderCommand.h"
-#include "graphics/Shader.h"
-#include "graphics/Texture2D.h"
-#include "graphics/VertexArray.h"
-#include "graphics/gl_loader.h"
-#include "graphics/renderer.h"
-#include "mock_gl.h"
+// tests/render_smoke_tests.cpp (PR-07, M3-01)
+#include "render/mesh.h"
+#include "render/shader_system.h"
+#include "rhi/rhi_device.h"
 #include "testing_framework.h"
 
 #include <stdexcept>
 
 using namespace ge;
 
-TEST_CASE("gl loader resolves through a proc resolver")
+TEST_CASE("gl46 device rejects a null proc resolver deterministically (M3-01)")
 {
-    mockgl::install();
-    CHECK(gl::isLoaded());
-    // A null resolver fails deterministically (PR-03/07: no silent continue).
-    bool ok = gl::loadGL(nullptr);
-    CHECK(!ok);
-}
-
-TEST_CASE("shader compiles, links and uniforms round-trip")
-{
-    mockgl::install();
-    Shader shader("vertex source", "fragment source");
-    CHECK(shader.valid());
-    shader.bind();
-    shader.setFloat("uValue", 1.0f);
-    shader.setMat4("uMatrix", glm::mat4(1.0f));
-    Shader::unbind();
-    CHECK(mockgl::log().count("glUniformMatrix4fv") == 1);
-}
-
-TEST_CASE("shader creation failure is a deterministic exception")
-{
-    mockgl::install();
-    mockgl::failNextShaderCompile() = true;
     bool threw = false;
     try {
-        Shader shader("bad", "source");
-        (void)shader;
-    } catch (const std::runtime_error&) {
-        threw = true;
-    }
-    CHECK(threw);
-    CHECK(mockgl::liveShaders().empty()); // failed construction cleaned up
-}
-
-TEST_CASE("shader link failure is a deterministic exception")
-{
-    mockgl::install();
-    mockgl::failNextLink() = true;
-    bool threw = false;
-    try {
-        Shader shader("vertex", "fragment");
-        (void)shader;
+        auto dev = rhi::createGl46Device(nullptr);
+        (void)dev;
     } catch (const std::runtime_error&) {
         threw = true;
     }
     CHECK(threw);
 }
 
-TEST_CASE("texture upload validates bounds")
+TEST_CASE("shader compiles, reflects uniforms, and state cache eliminates redundant binds")
 {
-    mockgl::install();
-    // Too large (PR-20 bound).
+    rhi::MockDeviceState state{};
+    auto device = rhi::createMockDevice(&state);
+    render::ShaderSystem shaders(*device);
+
+    auto variant = shaders.compileGraphicsFromSource(
+        "SmokeShader", "#version 460 core\nuniform mat4 uMatrix;\nvoid main() {}",
+        "#version 460 core\nuniform float uValue;\nvoid main() {}");
+    CHECK(variant != nullptr);
+    CHECK(variant->uniformLocation("uMatrix") >= 0);
+    CHECK(variant->uniformLocation("uValue") >= 0);
+    CHECK(variant->uniformLocation("uMissing") == -1);
+
+    rhi::GraphicsPipelineDesc pd;
+    pd.shader = variant->sharedProgram();
+    pd.vertexLayout = render::Vertex::layout();
+    pd.debugName = "SmokePipe";
+    auto pipe = device->createGraphicsPipeline(pd);
+
+    rhi::ICommandList& cmd = device->immediateCommandList();
+    cmd.bindPipeline(pipe.get());
+    cmd.bindPipeline(pipe.get()); // second bind hits state cache!
+    CHECK(device->stateCacheStats().pipelineBinds == 1);
+    CHECK(device->stateCacheStats().pipelineCacheHits == 1);
+}
+
+TEST_CASE("shader creation and link failures throw deterministic exceptions")
+{
+    rhi::MockDeviceState state{};
+    auto device = rhi::createMockDevice(&state);
+
+    state.failNextShaderCompile = true;
+    bool compileThrew = false;
+    try {
+        rhi::ShaderProgramDesc d{"v", "f", {}, {}, "BadCompile"};
+        (void)device->createShaderProgram(d);
+    } catch (const std::runtime_error&) {
+        compileThrew = true;
+    }
+    CHECK(compileThrew);
+    CHECK(state.liveShaders == 0);
+
+    state.failNextShaderLink = true;
+    bool linkThrew = false;
+    try {
+        rhi::ShaderProgramDesc d{"v", "f", {}, {}, "BadLink"};
+        (void)device->createShaderProgram(d);
+    } catch (const std::runtime_error&) {
+        linkThrew = true;
+    }
+    CHECK(linkThrew);
+    CHECK(state.liveShaders == 0);
+}
+
+TEST_CASE("texture creation validates dimension bounds")
+{
+    rhi::MockDeviceState state{};
+    auto device = rhi::createMockDevice(&state);
+
     bool threw = false;
     try {
-        Texture2D huge(Texture2D::kMaxDimension + 1, 1, nullptr);
-        (void)huge;
+        rhi::TextureDesc huge;
+        huge.width = rhi::ITexture::kMaxDimension + 1;
+        huge.height = 1;
+        (void)device->createTexture(huge);
     } catch (const std::runtime_error&) {
         threw = true;
     }
     CHECK(threw);
 
-    // Valid 2x2 RGBA upload.
     const std::uint8_t pixels[2 * 2 * 4] = {};
-    Texture2D texture(2, 2, pixels);
-    CHECK(texture.valid());
-    CHECK(texture.width() == 2);
-    CHECK(texture.height() == 2);
-    CHECK(mockgl::log().count("glTexImage2D") == 1);
+    rhi::TextureDesc ok;
+    ok.width = 2;
+    ok.height = 2;
+    auto tex = device->createTexture(ok, pixels, sizeof(pixels));
+    CHECK(tex != nullptr);
+    CHECK(tex->width() == 2);
+    CHECK(tex->height() == 2);
 }
 
-TEST_CASE("vertex array validates layout and derives stride")
+TEST_CASE("command list records indexed instanced draws and persistent buffer writes")
 {
-    mockgl::install();
-    const float vertices[8] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
-    const std::uint32_t indices[6] = {0, 1, 2, 0, 2, 3};
+    rhi::MockDeviceState state{};
+    auto device = rhi::createMockDevice(&state);
 
-    // Mismatched layout (floatCount not divisible by stride) throws.
-    bool threw = false;
-    try {
-        VertexArray bad(vertices, 7, {{2, false}}, indices, 6);
-        (void)bad;
-    } catch (const std::runtime_error&) {
-        threw = true;
-    }
-    CHECK(threw);
+    rhi::BufferDesc pDesc;
+    pDesc.size = 64;
+    pDesc.usage = rhi::BufferUsage::Storage;
+    pDesc.memoryAccess = rhi::MemoryAccess::CpuToGpuPersistent;
+    pDesc.debugName = "PersistBuf";
+    auto persistBuf = device->createBuffer(pDesc);
+    CHECK(persistBuf->mappedPtr() != nullptr);
 
-    VertexArray array(vertices, 8, {{3, false}, {1, false}}, indices, 6);
-    CHECK(array.valid());
-    CHECK(array.vertexCount() == 2); // 8 floats / 4 components per vertex
-    CHECK(array.indexCount() == 6);
-}
+    auto quad = render::MeshBuilder::createQuad(*device, 0.5f);
+    CHECK(quad->lod(0).vertexCount == 4);
+    CHECK(quad->lod(0).indexCount == 6);
 
-TEST_CASE("render command draws indexed with recorded calls")
-{
-    mockgl::install();
-    const float vertices[8] = {0.f, 0.f, 1.f, 0.f, 0.f, 1.f, 1.f, 1.f};
-    const std::uint32_t indices[6] = {0, 1, 2, 0, 2, 3};
-    VertexArray array(vertices, 8, {{2, false}}, indices, 6);
+    rhi::ShaderProgramDesc sd{
+        "#version 460 core\nvoid main(){}", "#version 460 core\nvoid main(){}", {}, {}, "DrawTest"};
+    auto prog = device->createShaderProgram(sd);
+    rhi::GraphicsPipelineDesc pd;
+    pd.shader = prog;
+    pd.vertexLayout = render::Vertex::layout();
+    auto pipe = device->createGraphicsPipeline(pd);
 
-    RenderCommand::setClearColor(glm::vec4(0.f, 0.f, 0.f, 1.f));
-    RenderCommand::clear();
-    RenderCommand::setViewport(0, 0, 1280, 720);
-    RenderCommand::drawIndexed(array);
+    rhi::ICommandList& cmd = device->immediateCommandList();
+    cmd.bindPipeline(pipe.get());
+    cmd.bindVertexBuffer(0, quad->lod(0).vertexBuffer.get(), 0, sizeof(render::Vertex));
+    cmd.bindIndexBuffer(quad->lod(0).indexBuffer.get());
+    cmd.drawIndexed(quad->lod(0).indexCount, 10);
 
-    CHECK(mockgl::log().count("glClearColor") == 1);
-    CHECK(mockgl::log().count("glClear") == 1);
-    CHECK(mockgl::log().count("glDrawElements count=6") == 1);
-}
-
-TEST_CASE("renderer facade rejects invalid draw inputs")
-{
-    mockgl::install();
-    CHECK(Renderer::init()); // mock loader is loaded, so init succeeds
-
-    const float vertices[8] = {0.f, 0.f, 1.f, 0.f, 0.f, 1.f, 1.f, 1.f};
-    const std::uint32_t indices[6] = {0, 1, 2, 0, 2, 3};
-    VertexArray array(vertices, 8, {{2, false}}, indices, 6);
-    Shader shader("v", "f");
-
-    // Valid submit records a draw.
-    Renderer::submit(shader, array, glm::mat4(1.0f), glm::mat4(1.0f));
-    CHECK(mockgl::log().count("glDrawElements count=6") == 1);
-
-    // Invalid (moved-from) shader is rejected without a draw.
-    Shader movedFrom = std::move(shader);
-    const auto before = mockgl::log().entries.size();
-    // Submitting the moved-from shader is the point of the test.
-    // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
-    Renderer::submit(shader, array, glm::mat4(1.0f), glm::mat4(1.0f));
-    CHECK(mockgl::log().entries.size() == before); // no new GL calls
-    (void)movedFrom;
+    CHECK(state.drawCalls == 1);
+    CHECK(state.drawnInstances == 10);
 }

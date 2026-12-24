@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(GameEngine VERSION 0.2.0 LANGUAGES CXX)
+project(GameEngine VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,22 +10,21 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # ---------------------------------------------------------------------------
 option(GAMEENGINE_BUILD_DEMO "Build the demo game" ON)
 option(GAMEENGINE_BUILD_TESTS "Build the test suite" ON)
-option(GAMEENGINE_ENABLE_EDITOR "Build the editor (NOT IMPLEMENTED)" OFF)
+option(GAMEENGINE_BUILD_TOOLS "Build offline tools such as gecook (M4-02)" ${PROJECT_IS_TOP_LEVEL})
+option(GAMEENGINE_ENABLE_EDITOR "Build the editor (geeditor); implies GAMEENGINE_BUILD_TOOLS" OFF)
 option(GAMEENGINE_WARNINGS_AS_ERRORS "Treat project warnings as errors" OFF)
 option(GAMEENGINE_ENABLE_SANITIZERS
        "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(GAMEENGINE_HEADLESS
        "Build without window, GLFW or OpenGL (dedicated-server target, D-10)" OFF)
 option(GAMEENGINE_BUILD_FUZZERS "Build libFuzzer targets (Clang only)" OFF)
+option(GAMEENGINE_USE_SYSTEM_DEPS
+       "Prefer system-installed dependencies before CPM fetch (D-08)" OFF)
 
-# The editor has no entry point or implementation yet. Refuse explicitly rather
-# than configure a broken target (M1-01 boundary).
+# The editor (M4-05) is part of the tools build; GAMEENGINE_ENABLE_EDITOR is kept
+# for configure-script compatibility and implies the tools.
 if(GAMEENGINE_ENABLE_EDITOR)
-    message(FATAL_ERROR
-        " GAMEENGINE_ENABLE_EDITOR is ON but the editor is not implemented.\n"
-        " There is no editor entry point (editor/main.cpp) or editor target in this\n"
-        " repository yet. Turn GAMEENGINE_ENABLE_EDITOR off, or contribute the editor\n"
-        " first. This diagnostic is deterministic by design.")
+    set(GAMEENGINE_BUILD_TOOLS ON CACHE BOOL "" FORCE)
 endif()
 
 if(GAMEENGINE_HEADLESS AND GAMEENGINE_BUILD_DEMO)
@@ -35,11 +34,12 @@ if(GAMEENGINE_HEADLESS AND GAMEENGINE_BUILD_DEMO)
 endif()
 
 # ---------------------------------------------------------------------------
-# Warnings and sanitizers (M1-17)
+# Warnings, sanitizers, and pinned dependencies (M1-17, D-07, D-08)
 # ---------------------------------------------------------------------------
 include(cmake/ProjectOptions.cmake)
 gameengine_configure_sanitizers()
 gameengine_configure_standard()
+include(cmake/Dependencies.cmake)
 
 # ---------------------------------------------------------------------------
 # Subdirectories
@@ -50,6 +50,9 @@ gameengine_configure_standard()
 include(GNUInstallDirs)
 
 add_subdirectory(engine)
+if(GAMEENGINE_BUILD_TOOLS OR GAMEENGINE_BUILD_TESTS OR GAMEENGINE_BUILD_FUZZERS)
+    add_subdirectory(tools)
+endif()
 if(GAMEENGINE_BUILD_DEMO)
     add_subdirectory(games)
 endif()
@@ -62,7 +65,7 @@ if(GAMEENGINE_BUILD_FUZZERS)
 endif()
 
 # ---------------------------------------------------------------------------
-# Install rules (M1-16)
+# Install rules (M1-16, M3-01)
 # ---------------------------------------------------------------------------
 include(CMakePackageConfigHelpers)
 
@@ -72,20 +75,24 @@ install(TARGETS engine
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-# Explicit supported-header list: installed headers must compile on their own.
-# A directory-wide glob would install unsupported experimental headers
-# (deferred_renderer.h, ssr.h, ...) and would silently omit .inl files such as
-# ecs/ECSManager.inl that ECSManager.h needs.
-#
-# Each subdirectory keeps its path in the install tree, because public headers
-# include each other by qualified path ("core/log.h"), not by bare file name.
+# Explicit supported-header list: installed headers must compile on their own
+# without third-party vendor headers or OpenGL headers.
 set(GAMEENGINE_PUBLIC_HEADERS
+    assets/sha256.h
+    assets/asset_guid.h
+    assets/asset_meta.h
+    assets/asset_database.h
+    assets/cooked_formats.h
+    assets/pak_archive.h
+    assets/asset_system.h
     core/application.h
+    core/json.h
     core/Camera.h
     core/clock.h
     core/events.h
     core/frame_clock.h
     core/input.h
+    core/job_system.h
     core/log.h
     core/Scene.h
     core/Transform.h
@@ -97,16 +104,33 @@ set(GAMEENGINE_PUBLIC_HEADERS
     ecs/ECSManager.inl
     ecs/Entity.h
     ecs/System.h
-    graphics/gl_enums.h
-    graphics/gl_loader.h
-    graphics/IndexBuffer.h
-    graphics/RenderCommand.h
-    graphics/renderer.h
-    graphics/Shader.h
-    graphics/Texture2D.h
-    graphics/VertexArray.h
-    graphics/VertexBuffer.h
-    resources/asset_manager.h)
+    scene/components.h
+    scene/reflection.h
+    scene/scene_document.h
+    scene/scene_serializer.h
+    scene/cooked_scene.h
+    scene/model_instantiation.h
+    scene/behaviours.h
+    rhi/rhi_types.h
+    rhi/rhi_resources.h
+    rhi/rhi_command_list.h
+    rhi/rhi_device.h
+    render/shader_system.h
+    render/mesh.h
+    render/material.h
+    render/texture_compression.h
+    render/model_asset.h
+    render/scene_asset_binder.h
+    render/frame_graph.h
+    render/clustered_lighting.h
+    render/shadow_renderer.h
+    render/ibl_generator.h
+    render/post_processor.h
+    render/render_world.h
+    render/scene_renderer.h
+    render/debug_draw.h
+    render/screenshot.h
+    render/imgui_layer.h)
 
 foreach(header IN LISTS GAMEENGINE_PUBLIC_HEADERS)
     get_filename_component(header_dir "${header}" DIRECTORY)

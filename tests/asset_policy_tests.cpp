@@ -1,16 +1,20 @@
-// tests/asset_policy_tests.cpp
-// Adversarial loader tests for M1-12: path traversal, oversized shader source,
-// lying TGA headers, and cache-budget behaviour after expiry.
+// tests/asset_policy_tests.cpp (M1-12, M3-01, M4-07)
+//
+// The M1-12 input-safety policies, at the layer that enforces each one since
+// M4-07: path confinement in AssetRoot (runtime), size caps and strict TGA
+// validation in the cooker and importers (the only code that reads untrusted
+// source files), and the resident-cache budget in the runtime AssetSystem.
+#include "assets/asset_system.h"
+#include "assets/cooked_formats.h"
 #include "core/asset_path.h"
-#include "mock_gl.h"
-#include "resources/asset_manager.h"
+#include "gecook/cooker.h"
+#include "importers/tga_decoder.h"
+#include "rhi/rhi_device.h"
 #include "testing_framework.h"
 
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <vector>
 
 #ifdef _WIN32
 #include <process.h>
@@ -25,7 +29,6 @@ using namespace ge;
 namespace
 {
 
-// Writes `bytes` to `path`, creating parent directories.
 bool writeFile(const std::filesystem::path& path, const std::string& bytes)
 {
     std::error_code ec;
@@ -38,31 +41,27 @@ bool writeFile(const std::filesystem::path& path, const std::string& bytes)
     return true;
 }
 
-// Builds a TGA header plus `pixelBytes` of BGRA data. The header's declared
-// dimensions can be made inconsistent with the payload on purpose.
 std::string makeTGA(std::uint16_t width, std::uint16_t height, std::size_t pixelBytes)
 {
     std::string out(18, '\0');
-    out[2] = 2; // uncompressed true-colour
-    out[12] = static_cast<char>(width & 0xFF);
-    out[13] = static_cast<char>((width >> 8) & 0xFF);
-    out[14] = static_cast<char>(height & 0xFF);
-    out[15] = static_cast<char>((height >> 8) & 0xFF);
-    out[16] = 32; // bits per pixel
+    out[2] = 2;
+    const auto uw = static_cast<unsigned int>(width);
+    const auto uh = static_cast<unsigned int>(height);
+    out[12] = static_cast<char>(uw & 0xFFu);
+    out[13] = static_cast<char>((uw >> 8u) & 0xFFu);
+    out[14] = static_cast<char>(uh & 0xFFu);
+    out[15] = static_cast<char>((uh >> 8u) & 0xFFu);
+    out[16] = 32;
     out.append(pixelBytes, '\x11');
     return out;
 }
 
 struct TempRoot {
     std::filesystem::path path;
-    TempRoot(const TempRoot&) = delete;
-    TempRoot& operator=(const TempRoot&) = delete;
-    TempRoot(TempRoot&&) = delete;
-    TempRoot& operator=(TempRoot&&) = delete;
-    TempRoot()
+    explicit TempRoot(const char* tag = "root")
     {
         path = std::filesystem::temp_directory_path() /
-               ("ge_asset_test_" + std::to_string(GE_GETPID())).c_str();
+               ("ge_asset_test_" + std::to_string(GE_GETPID()) + "_" + tag);
         std::error_code ec;
         std::filesystem::remove_all(path, ec);
         std::filesystem::create_directories(path, ec);
@@ -74,7 +73,30 @@ struct TempRoot {
         std::filesystem::remove_all(path, ec);
         AssetRoot::set({});
     }
+    TempRoot(const TempRoot&) = delete;
+    TempRoot& operator=(const TempRoot&) = delete;
+    TempRoot(TempRoot&&) = delete;
+    TempRoot& operator=(TempRoot&&) = delete;
 };
+
+// Cooks `root.path/src` into `root.path/cache`; returns the summary.
+cook::CookSummary cookTree(const TempRoot& root)
+{
+    cook::CookOptions opts;
+    opts.sourceRoot = root.path / "src";
+    opts.outputCacheRoot = root.path / "cache";
+    return cook::AssetCooker::execute(opts);
+}
+
+bool anyErrorMentions(const cook::CookSummary& s, const std::string& needle)
+{
+    for (const std::string& e : s.errors) {
+        if (e.find(needle) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
 
 } // namespace
 
@@ -102,95 +124,99 @@ TEST_CASE("paths inside the root resolve (M1-12)")
     CHECK(resolved.string().find(root.path.string()) == 0);
 }
 
-TEST_CASE("an oversized shader file is refused (M1-12)")
+TEST_CASE("an oversized shader source is refused by the cooker (M1-12, M4-07)")
 {
-    mockgl::install();
-    TempRoot root;
-    AssetManager assets;
-
-    // One byte over the cap.
-    const std::string huge(AssetManager::kMaxShaderSourceBytes + 1, 'x');
-    CHECK(writeFile(root.path / "huge.vert", huge));
-    CHECK(writeFile(root.path / "small.frag", "void main(){}"));
-
-    auto shader = assets.loadShader("huge.vert", "small.frag");
-    CHECK(shader == nullptr);
-    CHECK(assets.cachedShaderCount() == 0);
+    TempRoot root("shader_cap");
+    const std::string huge(assets::AssetSystem::kMaxShaderSourceBytes + 1, 'x');
+    CHECK(writeFile(root.path / "src/huge.vert", huge));
+    const cook::CookSummary s = cookTree(root);
+    CHECK(!s.success);
+    CHECK(anyErrorMentions(s, "limit"));
 }
 
-TEST_CASE("a TGA header that overstates its size is refused (M1-12)")
+TEST_CASE("a TGA header that overstates its size is refused (M1-12, M4-07)")
 {
-    mockgl::install();
-    TempRoot root;
-    AssetManager assets;
+    const std::string lying = makeTGA(64, 64, 16);
+    TgaImage img;
+    std::string err;
+    CHECK(!decodeTga(reinterpret_cast<const std::uint8_t*>(lying.data()), lying.size(), img, err));
 
-    // Header claims 64x64 (16 KiB of pixels) but only 16 bytes are present.
-    CHECK(writeFile(root.path / "lying.tga", makeTGA(64, 64, 16)));
-
-    auto texture = assets.loadTexture("lying.tga");
-    CHECK(texture == nullptr);
-    CHECK(assets.cachedTextureCount() == 0);
+    TempRoot root("lying_tga");
+    CHECK(writeFile(root.path / "src/lying.tga", lying));
+    const cook::CookSummary s = cookTree(root);
+    CHECK(!s.success);
+    CHECK(anyErrorMentions(s, "TGA rejected"));
 }
 
-TEST_CASE("a truncated TGA header is refused (M1-12)")
+TEST_CASE("a truncated TGA header is refused (M1-12, M4-07)")
 {
-    mockgl::install();
-    TempRoot root;
-    AssetManager assets;
-    CHECK(writeFile(root.path / "short.tga", std::string(4, '\0')));
-    CHECK(assets.loadTexture("short.tga") == nullptr);
+    const std::string shortTga(4, '\0');
+    TgaImage img;
+    std::string err;
+    CHECK(!decodeTga(reinterpret_cast<const std::uint8_t*>(shortTga.data()), shortTga.size(), img,
+                     err));
+    TempRoot root("short_tga");
+    CHECK(writeFile(root.path / "src/short.tga", shortTga));
+    CHECK(!cookTree(root).success);
 }
 
-TEST_CASE("a TGA with an unsupported type is refused (M1-12)")
+TEST_CASE("the strict TGA decoder refuses unsupported types (M1-12)")
 {
-    mockgl::install();
-    TempRoot root;
-    AssetManager assets;
-
     std::string tga = makeTGA(2, 2, 16);
-    tga[2] = 10; // RLE true-colour, which is not supported
-    CHECK(writeFile(root.path / "rle.tga", tga));
-    CHECK(assets.loadTexture("rle.tga") == nullptr);
+    tga[2] = 10; // RLE: not the strict decoder's variant
+    TgaImage img;
+    std::string err;
+    CHECK(!decodeTga(reinterpret_cast<const std::uint8_t*>(tga.data()), tga.size(), img, err));
+    CHECK(!err.empty());
 }
 
-// The cache must purge expired entries on a miss instead of counting them
-// toward the budget. The previous code refused a load while holding only dead
-// entries.
-TEST_CASE("expired entries do not consume the cache budget (M1-12)")
+TEST_CASE("zero-ref entries do not block new loads under cache budget (M1-12, M4-03)")
 {
-    mockgl::install();
+    auto device = rhi::createMockDevice();
     TempRoot root;
-    AssetManager assets;
-    CHECK(writeFile(root.path / "ok.tga", makeTGA(2, 2, 16)));
-
-    {
-        auto first = assets.loadTexture("ok.tga");
-        CHECK(first != nullptr);
-        CHECK(assets.cachedTextureCount() == 1);
-    } // reference dropped: the entry is now expired
-
-    CHECK(assets.cachedTextureCount() == 1); // still present until purged
-
-    // A fresh load must succeed and reuse the budget, purging the dead entry.
-    auto second = assets.loadTexture("ok.tga");
-    CHECK(second != nullptr);
-    CHECK(assets.cachedTextureCount() == 1);
-}
-
-TEST_CASE("a valid TGA loads and caches (M1-12)")
-{
-    mockgl::install();
-    TempRoot root;
-    AssetManager assets;
-    CHECK(writeFile(root.path / "good.tga", makeTGA(2, 2, 16)));
-
-    auto first = assets.loadTexture("good.tga");
-    CHECK(first != nullptr);
-    if (first != nullptr) {
-        CHECK(first->width() == 2);
-        CHECK(first->height() == 2);
+    assets::AssetSystem sys(*device);
+    std::vector<std::uint8_t> px(16, 0x11u);
+    for (const char* name : {"ok.getex", "ok2.getex"}) {
+        const auto tex = assets::buildCookedTextureFromRgba8(
+            assets::AssetGuid::fromPathDeterministic(name), name, px.data(), 2, 2, 0u, false, true);
+        const auto bytes = tex.serialize();
+        CHECK(writeFile(root.path / name, std::string(bytes.begin(), bytes.end())));
     }
 
-    auto second = assets.loadTexture("good.tga");
-    CHECK(second == first); // same cached instance
+    {
+        auto first = sys.loadTexture("ok.getex");
+        CHECK(static_cast<bool>(first));
+        CHECK(sys.residentTextureCount() == 1);
+    }
+
+    sys.collectGarbage();
+    CHECK(sys.residentTextureCount() == 0);
+    auto second = sys.loadTexture("ok2.getex");
+    CHECK(static_cast<bool>(second));
+    CHECK(sys.residentTextureCount() == 1);
+}
+
+TEST_CASE("a valid TGA cooks to an sRGB texture with mipmaps and caches (M1-12, M3-03, M4-07)")
+{
+    auto device = rhi::createMockDevice();
+    TempRoot root("good_tga");
+    CHECK(writeFile(root.path / "src/good.tga", makeTGA(4, 4, 64)));
+    const cook::CookSummary s = cookTree(root);
+    REQUIRE(s.success);
+
+    assets::AssetSystem sys(*device);
+    REQUIRE(sys.setCookCacheRoot(root.path / "cache"));
+    auto first = sys.loadTexture("good.tga"); // logical source path -> cooked GUID
+    CHECK(static_cast<bool>(first));
+    if (auto tex = first.get()) {
+        CHECK(tex->width() == 4);
+        CHECK(tex->height() == 4);
+        CHECK(tex->format() == rhi::TextureFormat::SRGB8_ALPHA8 ||
+              tex->format() == rhi::TextureFormat::BC7_SRGB);
+        CHECK(tex->desc().mipLevels == 3);
+    }
+
+    auto second = sys.loadTexture("good.tga");
+    CHECK(second == first);
+    CHECK(second.get() == first.get());
 }

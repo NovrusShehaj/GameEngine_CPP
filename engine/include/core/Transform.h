@@ -21,6 +21,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -77,7 +78,12 @@ public:
     }
     void setRotation(const glm::quat& rotation)
     {
-        m_rotation = glm::normalize(rotation);
+        // Already-unit input is stored bit-for-bit (M4-04): renormalizing a unit
+        // quaternion can change its last bits, which would make a saved level
+        // differ after one load/save round trip. The tolerance is a few ulps of
+        // 1.0f, the residual glm::normalize itself leaves.
+        const float lengthSq = glm::dot(rotation, rotation);
+        m_rotation = (std::abs(lengthSq - 1.0f) <= 4.0e-7f) ? rotation : glm::normalize(rotation);
         markDirty();
         m_worldDirty = true;
     }

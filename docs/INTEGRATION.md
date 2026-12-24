@@ -1,9 +1,8 @@
 # Integration
 
-The public CMake target is `GameEngine::engine`, version 0.2.0.
+The public CMake target is `GameEngine::engine`, version `0.3.0`.
 
-Two supported consumption paths. Both are exercised in CI, so neither is
-aspirational.
+Both consumption paths below are exercised automatically in CTest and CI.
 
 ## 1. `add_subdirectory`
 
@@ -15,32 +14,35 @@ add_subdirectory(path/to/GameEngine_CPP ${CMAKE_BINARY_DIR}/engine-build)
 target_link_libraries(mygame PRIVATE GameEngine::engine)
 ```
 
-Pass a distinct binary directory. Using `.` makes the engine's targets collide
-with the consumer's own binary directory.
+Pass a distinct binary directory (`engine-build`) when adding from an outer path.
 
-No include paths need to be added: the target exports its public headers.
-
-## 2. Installed package
+## 2. Installed package (`find_package`)
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 cmake --install build --prefix /path/to/prefix
 ```
 
-Then, in the consumer:
+In the downstream project:
 
 ```cmake
-find_package(GameEngine 0.2 CONFIG REQUIRED)
+find_package(GameEngine 0.3 CONFIG REQUIRED)
 target_link_libraries(mygame PRIVATE GameEngine::engine)
 ```
 
-Configure with `-DCMAKE_PREFIX_PATH=/path/to/prefix`. The package config calls
-`find_dependency` for OpenGL, GLFW and GLM, so those must be discoverable too.
+Configure the consumer with `-DCMAKE_PREFIX_PATH=/path/to/prefix`. The runtime's
+third-party code (`glad`, `stb_image_write`, `MikkTSpace`, `meshoptimizer`,
+`Dear ImGui`) is compiled as
+private object libraries into `libengine.a` and never appears in public headers.
+The installed `GameEngineConfig.cmake` finds the system libraries the static
+library still links against: OpenGL, GLFW and glm.
 
-## Headless consumers
+Source-format parsers (`fastgltf`, `stb_image`, Basis Universal, zstd, the TGA and
+WAV readers) are not in `libengine.a` at all (`D-12`). They live in the tools'
+`importers` library. A game loads cooked data produced by `gecook`.
 
-A dedicated server does not need a window or a GPU:
+## Headless Dedicated-Server Consumers (`D-10`)
 
 ```cmake
 set(GAMEENGINE_HEADLESS ON CACHE BOOL "" FORCE)
@@ -48,19 +50,15 @@ add_subdirectory(path/to/GameEngine_CPP ${CMAKE_BINARY_DIR}/engine-build)
 target_link_libraries(myserver PRIVATE GameEngine::engine)
 ```
 
-The target then defines `GE_HEADLESS=1` and excludes the window, application and
-graphics sources. Core, ECS, scene and resources remain available. Game code that
-must build in both modes should gate window and rendering code on `GE_HEADLESS`.
+Defines `GE_HEADLESS=1` and excludes windowing, `rhi/gl46`, and `render/`,
+producing a binary with zero OpenGL or GLFW symbol references while keeping
+`core`, `ecs`, `Scene`, `JobSystem` and `rhi::createMockDevice()` available.
 
 ## What is installed
 
-- `libengine.a`
-- headers under `include/{core,ecs,graphics,resources}` (including
-  `ecs/ECSManager.inl`, which the public ECS header requires)
-- `lib/cmake/GameEngine/GameEngineConfig.cmake`, the version file, and the
-  exported targets
-
-Unsupported experimental headers are not installed. If you were relying on
-`deferred_renderer.h`, `ssr.h`, `shadow_map.h`, `post_processor.h` or
-`pbr_material.h`, those files were deleted in M2-01: they never compiled, and git
-history preserves them.
+- `bin/gecook` (when `GAMEENGINE_BUILD_TOOLS=ON`)
+- `lib/libengine.a`
+- `include/{assets,core,ecs,rhi,render,scene}` (including
+  `ecs/ECSManager.inl`; zero OpenGL or third-party vendor
+  header dependencies)
+- `lib/cmake/GameEngine/{GameEngineConfig.cmake,GameEngineConfigVersion.cmake,GameEngineTargets.cmake}`
