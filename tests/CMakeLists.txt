@@ -377,6 +377,11 @@ endif()
 
 # M8-04: every string the Capstone A client translates has a Spanish entry.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# Dependency-free validation of the archive contract (not Windows execution).
+add_test(NAME m8_windows_archive_validator COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/m8_windows_archive_test.py)
+set_tests_properties(m8_windows_archive_validator PROPERTIES LABELS "cpu;shipping" TIMEOUT 60)
+
 add_test(NAME m8_localization_coverage COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/m8_localization_coverage_test.py)
 set_tests_properties(m8_localization_coverage PROPERTIES LABELS "cpu" TIMEOUT 60)

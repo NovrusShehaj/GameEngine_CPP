@@ -4,6 +4,8 @@ on:
     branches: [main, 'm8-*']
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   package:
     strategy:
@@ -53,9 +55,13 @@ jobs:
           python scripts/audit_dependencies.py
       - name: Verify relocated SDK (Linux)
         if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          MESA_GL_VERSION_OVERRIDE: '4.6'
+          MESA_GLSL_VERSION_OVERRIDE: '460'
         run: |
           mv stage "$RUNNER_TEMP/GameEngine SDK"
-          python scripts/check_package.py --prefix "$RUNNER_TEMP/GameEngine SDK" --work "$RUNNER_TEMP/package-check"
+          xvfb-run -a python scripts/check_package.py --prefix "$RUNNER_TEMP/GameEngine SDK" --work "$RUNNER_TEMP/package-check" --require-tutorial
           python scripts/symbol_store.py --store packages/symbols "$RUNNER_TEMP/GameEngine SDK/bin/geserver" "$RUNNER_TEMP/GameEngine SDK/bin/gefps" > packages/symbol-manifest.json
       - name: Retain Windows symbols
         if: runner.os == 'Windows'
@@ -67,5 +73,41 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: GameEngine-${{ runner.os }}-${{ github.sha }}
-          path: packages/
+          # Do not upload CPack’s duplicated intermediate install tree.
+          path: |
+            packages/*.zip
+            packages/*.tar.gz
+            packages/pdb/
+            packages/symbols/
+            packages/symbol-manifest.json
           if-no-files-found: error
+
+  windows-archive-runtime:
+    # A different hosted VM: no build tree, MSVC setup or vcpkg installation.
+    # The Windows image still has system runtimes; this is not physical/clean
+    # Windows or a graphical pass and cannot certify driver compatibility.
+    needs: package
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameEngine-Windows-${{ github.sha }}
+          path: ${{ runner.temp }}/shipping-artifact
+      - name: Check archive launcher and capture without developer PATH
+        shell: pwsh
+        run: |
+          $archives = @(Get-ChildItem "$env:RUNNER_TEMP/shipping-artifact" -File -Filter "GameEngine-*.zip")
+          if ($archives.Count -ne 1) { throw 'Expected exactly one Windows package ZIP' }
+          python scripts/check_windows_archive.py --archive $archives[0].FullName --work "$env:RUNNER_TEMP/clean-runtime"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GameEngine-Windows-runtime-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/clean-runtime/archive-verification.json
+            ${{ runner.temp }}/clean-runtime/capture/capture_report.json
+          if-no-files-found: warn

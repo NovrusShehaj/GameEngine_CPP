@@ -945,6 +945,38 @@ Continued the existing M2 implementation rather than replacing it. Detailed comm
 - **M6:** At the evidence snapshot, the separate existing soak reported 76,205.9 s (21.17 h) of 86,400 s, `running: true`, `ok: false`, and RSS drift -2,988 KiB against a 4,096 KiB limit. The report is updated by the existing run; it must finish successfully before the gate can be credited. The soak began on an earlier executable and is not validation of these core changes.
 - **Unchanged limitations:** no Windows execution, hosted CI URL, selected reference machine, completed M5/M7 playable content, or whole-engine sanitizer/platform matrix is claimed here.
 
+
+### 8.12 Qualification reconciliation (2026-12-31)
+
+The preceding milestone sections are historical evidence snapshots, not the
+current CI status. Main `5a94990166796266b1924ea90ec7111da81fdc0c` has the
+following exact-head evidence; this does **not** mark the engine release-ready:
+
+| Gate | Verified evidence | Remaining scope |
+| --- | --- | --- |
+| Foundation/compiler and platform CI | [CI 52773518475](https://github.com/NovrusShehaj/GameEngine_CPP/actions/runs/52773518475) succeeded, including Linux GCC/Clang, sanitizer, TSan core, installed SDK consumer, Windows build/test and editor/capture jobs | Native device/GPU/controller and reference-machine qualification separate |
+| Network | [network 52780401997](https://github.com/NovrusShehaj/GameEngine_CPP/actions/runs/52780401997) succeeded: match 64/128 Hz, cross-compiler, protocol fuzz and short soak; full self-hosted soak explicitly skipped | Reference tick/240 fps on chosen hardware and full current-head soak remain open |
+| 24-hour historical soak | Committed `docs/evidence/m6-soak-24h.json` has `running: false`, `ok: true`, 86,400.3 s elapsed, RSS drift -2,944 KiB and a full-24-hour budget | This is the earlier M6 executable, not a rerun against M8 or this candidate |
+| Shipping | [shipping 51532123192](https://github.com/NovrusShehaj/GameEngine_CPP/actions/runs/51532123192) succeeded on Linux and Windows, both CPack artifacts produced | Previous Windows job built/staged/archived and retained PDBs; it did not transfer and execute the ZIP in a separate runtime environment |
+| Windows shipping ZIP | Downloaded the exact historical shipping artifact from that run; archive-only contract + CRC pass. `GameEngine-0.4.0-Windows-AMD64.zip` SHA-256 `a8cf63e2ce38186413ec0ef3cecbcda9cf03ddf71d7b23e808fbfe9e4a47919b`, 181 files including app-local GLFW, OpenSSL and MSVC runtime DLLs | This was inspection on macOS, not execution. The new standard-Windows artifact job must still pass on the candidate PR |
+| Newcomer tutorial | Machine tutorial checks are not independent human evidence; Linux relocated SDK gate now requires Xvfb execution | Unassisted newcomer completes tutorial, records version/platform/time and confusing steps |
+| Hardware and final capstones | Existing low-end/historical capture evidence remains useful | Choose reference hardware, run high-end/Steam Deck/Linux/Windows clean package and physical controller checks, complete authored/playable Capstone B, actual GL/VRAM/frame gates and oldest-supported Linux distribution |
+
+This follow-up adds an archive-runtime job using the final Windows ZIP on a
+different standard hosted runner, with no vcpkg/MSVC setup, a system-only PATH,
+isolated user state, executable startup, bounded loopback bots-only match and
+replay, and strict headless capture. It is not a real clean Windows GPU test.
+The source contract validator has 10 local tests and the prior actual package
+was inspected; the new hosted job must produce exact-head evidence before
+claiming even the narrowed automated runtime gate. See
+[SHIPPING.md](../SHIPPING.md).
+
+Keep M8 release qualification distinct from feature milestones. Module split,
+typed configuration, VFS, work stealing and allocator adoption remain
+implementation work; do not claim them by retesting shipping. No release,
+deployment or special/self-hosted runner is authorized by this qualification.
+
+
 ---
 
 ## 9. Risks

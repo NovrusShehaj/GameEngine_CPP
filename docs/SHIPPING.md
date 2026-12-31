@@ -1,8 +1,9 @@
 # Release engineering
 
 How to build, package, symbolicate and support a release. Measured results and
-the open gates are in section 8.9 of the implementation plan. Nothing here is
-evidence that the clean-Windows, newcomer or hosted-CI gates passed.
+the open gates are in sections 8.9 and 8.12 of the implementation plan.
+The latest qualification ledger distinguishes successful historical CI/package
+checks from the remaining clean-machine, hardware and newcomer gates.
 
 ## Build a release
 
@@ -38,6 +39,34 @@ GLVND) and Wayland or X11 client libraries, which GLFW opens at run time.
   resolve from `lib/`, ahead of any system copy. `scripts/check_package.py` relocates and exercises a staged
 install; `scripts/audit_dependencies.py --package` fails if any bundled library
 lacks its licence notice.
+
+## Verify the Windows release archive
+
+The shipping workflow now transfers the final CPack ZIP to a **separate**
+standard Windows hosted runner after packaging. It does not set up a Visual
+Studio or vcpkg development environment in that job. On a clean Windows
+machine (or another disposable Windows host), run the same check with Python:
+
+```powershell
+python scripts/check_windows_archive.py --archive "dist/GameEngine-0.4.0-Windows-AMD64.zip" --work "$env:TEMP/GameEngine-package-check"
+```
+
+The work directory must not already exist. The verifier checks the ZIP paths,
+CRC, required files, app-local x64 runtime DLLs and SHA-256; extracts to a path
+with spaces; starts the programs from a separate working directory with
+system-only PATH and isolated temporary user state; plays a short bots-only
+server match over loopback and replays its recording; then runs the strict
+headless fly/drive capture and requires both passing records. Synthetic match
+credentials and recordings are discarded. The JSON receipt and capture report
+are kept as artifacts. A non-Windows system can use `--inspect-only` to check
+the **actual** downloaded ZIP structure/hash/CRC; this does not run any .exe.
+
+The new hosted gate does not prove execution on a virgin Windows OS (system
+runtimes may already exist on hosted images), hardware graphics, physical
+controller or an encrypted client/server match. Continue real clean-machine
+and reference-device testing before making release claims. Linux's relocated
+installed SDK test plays its tutorial under Xvfb rather than silently skipping
+it when no display is present.
 
 Never ship account keys, server identities, saves, core dumps or local
 telemetry. Generate credentials on the destination machine (NETWORKING.md).
