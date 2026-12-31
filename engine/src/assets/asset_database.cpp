@@ -683,6 +683,10 @@ std::uint32_t AssetDatabase::schemaVersionForType(AssetType type) noexcept
         return kCookedPrefabSchemaVersion;
     case AssetType::Level:
         return kCookedLevelSchemaVersion;
+    case AssetType::Skeleton:
+        return kCookedSkeletonSchemaVersion;
+    case AssetType::Clip:
+        return kCookedClipSchemaVersion;
     case AssetType::Unknown:
     default:
         return 1;

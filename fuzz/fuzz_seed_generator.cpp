@@ -193,6 +193,57 @@ int main(int argc, char** argv)
     scn.navSource.triangleAreas = {1};
     scn.bakeProvenance = {"ge.default-collision", 1, "ge.default-navsource", 1};
     writeCooked("fuzz_cooked_scene", "schema2_authoring", scn.serialize());
+
+    // R5-01: cooked skeleton and clip payloads. The skeleton is a short chain
+    // with a rotation and a non-unit scale so the rest-pose paths are exercised;
+    // the clip drives every joint with a quaternion sweep and carries an event
+    // track.
+    {
+        CookedSkeletonData skel;
+        skel.guid = g1;
+        skel.name = "chain";
+        skel.jointNames = {"root", "spine", "head"};
+        skel.jointParents = {-1, 0, 1};
+        skel.restTranslations = {{0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.5f, 0.0f}};
+        skel.restRotations = {glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
+                              glm::angleAxis(0.25f, glm::vec3(0.0f, 1.0f, 0.0f)),
+                              glm::quat(1.0f, 0.0f, 0.0f, 0.0f)};
+        skel.restScales = {glm::vec3(1.0f), glm::vec3(1.0f, 1.2f, 1.0f), glm::vec3(1.0f)};
+        skel.jointIdentityHash = skeletonJointIdentityHash(skel);
+        writeCooked("fuzz_cooked_skeleton", "three_joint_chain", skel.serialize());
+
+        CookedClipData clip;
+        clip.guid = g2;
+        clip.skeletonGuid = skel.guid;
+        clip.skeletonIdentityHash = skel.jointIdentityHash;
+        clip.name = "swing";
+        clip.duration = 1.0f;
+        clip.sampleRate = 30.0f;
+        clip.jointCount = skel.jointCount();
+        clip.sampleCount = 31;
+        const std::size_t clipElements = clip.jointCount * clip.sampleCount;
+        clip.translations.assign(clipElements, glm::vec3(0.0f));
+        clip.rotations.assign(clipElements, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        clip.scales.assign(clipElements, glm::vec3(1.0f));
+        for (std::size_t joint = 0; joint < clip.jointCount; ++joint) {
+            for (std::size_t sample = 0; sample < clip.sampleCount; ++sample) {
+                const std::size_t index = joint * clip.sampleCount + sample;
+                const float t =
+                    static_cast<float>(sample) / static_cast<float>(clip.sampleCount - 1);
+                clip.translations[index] = skel.restTranslations[joint];
+                clip.rotations[index] = glm::angleAxis(t, glm::vec3(0.0f, 0.0f, 1.0f));
+                clip.scales[index] = skel.restScales[joint];
+            }
+        }
+        CookedClipEventTrack event;
+        event.name = "footstep";
+        event.values.assign(clip.sampleCount, 0.0f);
+        event.values[5] = 1.0f;
+        event.threshold = 0.5f;
+        clip.eventTracks.push_back(std::move(event));
+        writeCooked("fuzz_cooked_clip", "swing_with_event", clip.serialize());
+    }
+
     // Authentic schema-1 files written by the M4-03 cooker (mode bit 1 = schema 1).
     for (const char* f : {"outpost.schema1.gescene", "tri_lamp.schema1.gescene"}) {
         const auto bytes = readFile(legacy / f);

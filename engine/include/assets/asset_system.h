@@ -13,6 +13,7 @@
 //    formats (glTF, PNG/JPEG/TGA/KTX2/HDR, WAV, GLSL); those are gecook's job.
 #pragma once
 
+#include "animation/skeleton.h"
 #include "assets/asset_database.h"
 #include "assets/asset_guid.h"
 #include "assets/cooked_formats.h"
@@ -245,6 +246,16 @@ using PrefabHandle = AssetHandle<CookedPrefabData>;
 using LevelHandle = AssetHandle<CookedLevelData>;
 using ModelDataHandle = AssetHandle<CookedSceneData>;
 
+// R5-01: cooked animation. `SkeletonHandle`/`ClipHandle` yield the runtime
+// objects the player poses with; the `*DataHandle` aliases yield the payloads
+// (the cooker and tests need the raw data). A clip resolves the skeleton it
+// names through the same `AssetSystem`, so a clip load is one request and both
+// stay hot-reload watched together.
+using SkeletonDataHandle = AssetHandle<CookedSkeletonData>;
+using ClipDataHandle = AssetHandle<CookedClipData>;
+using SkeletonHandle = AssetHandle<const animation::Skeleton>;
+using ClipHandle = AssetHandle<const animation::Clip>;
+
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
 using MeshHandle = AssetHandle<render::Mesh>;
 using TextureHandle = AssetHandle<rhi::ITexture>;
@@ -335,6 +346,34 @@ public:
     ModelDataHandle loadModelData(const AssetGuid& guid);
     ModelDataHandle loadModelData(const std::string& path);
 
+    // -----------------------------------------------------------------------
+    // Cooked animation (R5-01, M5-04)
+    // -----------------------------------------------------------------------
+    // Skeletons: the raw payload and the runtime object built from it.
+    SkeletonDataHandle requestSkeletonDataAsync(const AssetGuid& guid);
+    SkeletonDataHandle requestSkeletonDataAsync(const std::string& path);
+    SkeletonDataHandle loadSkeletonData(const AssetGuid& guid);
+    SkeletonDataHandle loadSkeletonData(const std::string& path);
+
+    SkeletonHandle requestSkeletonAsync(const AssetGuid& guid);
+    SkeletonHandle requestSkeletonAsync(const std::string& path);
+    SkeletonHandle loadSkeleton(const AssetGuid& guid);
+    SkeletonHandle loadSkeleton(const std::string& path);
+
+    // Clips: `requestClipAsync` loads the cooked clip, resolves its skeleton
+    // through this system, verifies the identity hash and builds the runtime
+    // clip. A clip whose skeleton is missing or has changed since the cook fails
+    // with an error rather than producing a silently wrong pose.
+    ClipDataHandle requestClipDataAsync(const AssetGuid& guid);
+    ClipDataHandle requestClipDataAsync(const std::string& path);
+    ClipDataHandle loadClipData(const AssetGuid& guid);
+    ClipDataHandle loadClipData(const std::string& path);
+
+    ClipHandle requestClipAsync(const AssetGuid& guid);
+    ClipHandle requestClipAsync(const std::string& path);
+    ClipHandle loadClip(const AssetGuid& guid);
+    ClipHandle loadClip(const std::string& path);
+
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     // -----------------------------------------------------------------------
     // Async Request API (CPU decode on JobSystem -> GPU upload on main thread)
@@ -393,6 +432,8 @@ public:
     std::size_t residentAudioCount() const noexcept;
     std::size_t residentPrefabCount() const noexcept;
     std::size_t residentLevelCount() const noexcept;
+    std::size_t residentSkeletonCount() const noexcept;
+    std::size_t residentClipCount() const noexcept;
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     std::size_t residentMeshCount() const noexcept;
     std::size_t residentTextureCount() const noexcept;
@@ -431,9 +472,17 @@ private:
     template <typename T>
     AssetHandle<T> requestCpuAssetByPath(CpuTable<T>& table, const std::string& path,
                                          AssetType type);
-    template <typename T>
-    std::size_t hotReloadCpuTable(CpuTable<T>& table);
+    // Re-reads one table's watched cooked files and rebuilds the entries whose
+    // payload digest changed. `decode` maps a cooked file's bytes to the runtime
+    // resource (or null with an error); a table whose element type is itself the
+    // cooked payload passes `deserialize`-based decoding.
+    template <typename T, typename DecodeFn>
+    std::size_t hotReloadCpuTable(CpuTable<T>& table, DecodeFn decode);
     bool makeCpuRoomLocked(std::size_t currentSize);
+    // Resolves `normalizedPath` through the mounted cook cache and pak archives
+    // to the GUID recorded for `type`. Returns false when no mount has it.
+    bool resolveMountedGuid(const std::string& normalizedPath, AssetType type,
+                            AssetGuid& outGuid) const;
 
     void scheduleWorkerJob(std::function<void()> cpuJob);
     void enqueueGpuFinalizer(std::function<void()> mainThreadGpuJob);
@@ -470,6 +519,10 @@ private:
     CpuTable<CookedPrefabData> m_prefabs;
     CpuTable<CookedLevelData> m_levels;
     CpuTable<CookedSceneData> m_modelData;
+    CpuTable<CookedSkeletonData> m_skeletonData;
+    CpuTable<CookedClipData> m_clipData;
+    CpuTable<const animation::Skeleton> m_skeletons;
+    CpuTable<const animation::Clip> m_clips;
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     std::unordered_map<std::string, std::shared_ptr<detail::AssetControlBlock<render::Mesh>>>
         m_meshes;

@@ -16,7 +16,7 @@ M2 remains incomplete; M5 and M7 are partial at the runtime/capstone level. M1, 
 | M2 Core for scale | M2-01, M2-05 and M2-06 implemented locally; six packages partial; M2-08 not started | Production integration, complete concurrency/leak checks, reference-machine benchmarks, CI |
 | M3 Renderer v1 | M3-01…M3-10 implemented and locally tested | Current-tree correctness/soak evidence, ≥144 fps at 1080p on the reference machine, hosted CI |
 | M4 Asset pipeline/editor | M4-01…M4-07 implemented; four historical local exit-gate passes | Current-core compiler/editor/Blender/fuzz reruns, Windows, hosted CI |
-| M5 Gameplay runtime | M5-01/02/03/08/09 implemented locally; M5-04/05/06/07 partial | Actual animation loading, sound-device output, rendered effects/UI, Capstone 0 and its timing/soak/latency gates |
+| M5 Gameplay runtime | M5-01/02/03/08/09 implemented locally; M5-04 has a cooked format, cooker, loader and runtime builders (R5-01) but no authored clips or Capstone A migration; M5-05/06/07 partial | Authored animation clips and Capstone A migration, sound-device output, rendered effects/UI, Capstone 0 and its timing/soak/latency gates |
 | M6 Networking/Capstone A | M6-01…M6-09 implemented; playable rendered network game | Traceable current-build soak, strict tick/client performance gates, Windows and hosted CI |
 | M7 Open world/Capstone B | Headless M7-01…M7-11 subsystem implementations exist; milestone **In progress** | Content/cooker/editor integration, a playable client, real GPU/VRAM/frame/population evidence, Windows and CI |
 | M8 Ship quality | Substantial Linux implementation and local evidence; platform/product coverage partial | Both capstones packaged on Linux/Windows, Windows crash path, hardware/accessibility/security coverage, newcomer review and a defect tracker |
@@ -241,7 +241,7 @@ The 0.056 s, 0.619 s and 205.8M execution figures remain historical baselines. A
 | M5-01 Physics/Jolt | Implemented locally | Preserve fixed-step, collision/query and determinism tests through the new core/platform matrix |
 | M5-02 Character controller | Implemented locally | Preserve step/slope/crouch/jump and network prediction behavior |
 | M5-03 Input v2 | Implemented locally | Preserve action/context/rebind/gamepad behavior; validate the integrated input-to-render path |
-| M5-04 Animation | **Partial** | R5-01: cooked skeleton/clip format, runtime loader and actual game integration |
+| M5-04 Animation | **Partial** (format, cooker, loader and runtime builders landed in R5-01; authored clips and Capstone A migration open) | R5-01 remainder: authored first-person/third-person clips, Capstone A's move off the procedural rig, and the cooked path in the measured fuzz campaign |
 | M5-05 Audio | **Partial** | R5-02: miniaudio device backend and real audible output |
 | M5-06 Effects | **Partial** | R5-03: tests asserting real GPU rendered output |
 | M5-07 UI | **Partial** | R5-04: RmlUi lifecycle/system/fonts/data binding and rendered game UI |

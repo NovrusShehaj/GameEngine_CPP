@@ -10,9 +10,11 @@
 // these capsules.
 //
 // The pose is forward kinematics over procedural joint curves, not the M5 ozz
-// AnimationPlayer: the runtime cannot load an ozz skeleton or clip, because
-// the only code that builds them is the offline builder in tools/importers and
-// no cooked animation format exists yet (recorded in the plan as an M5 gap).
+// AnimationPlayer. The runtime *can* load a cooked animation since R5-01
+// (`.geskel`/`.geclip` plus buildSkeletonFromCooked/buildClipFromCooked), but
+// hit registration must stay a pure function of replicated state: a clip is not
+// reproducible from a snapshot the way these curves are. The visual body can
+// migrate to AnimationPlayer without changing this rig.
 //
 // Model space: feet at the origin, +Y up, facing -Z (the engine convention).
 #pragma once

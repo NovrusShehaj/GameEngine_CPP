@@ -39,7 +39,9 @@ set(GE_COOKED_FUZZERS
     fuzz_cooked_prefab=7
     fuzz_cooked_level=8
     fuzz_cook_manifest=9
-    fuzz_component_stream=10)
+    fuzz_component_stream=10
+    fuzz_cooked_skeleton=11
+    fuzz_cooked_clip=12)
 
 set(GE_ALL_FUZZERS fuzz_pak_archive fuzz_tga fuzz_shader_source)
 foreach(entry IN LISTS GE_COOKED_FUZZERS)
@@ -98,6 +100,8 @@ add_test(NAME fuzz_scratch_dirs
                  ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_level
                  ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cook_manifest
                  ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_component_stream
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_skeleton
+                 ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_cooked_clip
                  ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_pak_archive
                  ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_tga
                  ${CMAKE_CURRENT_BINARY_DIR}/scratch_fuzz_shader_source)

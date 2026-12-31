@@ -120,6 +120,7 @@ public:
 
 private:
     friend SkeletonPtr buildSkeleton(SkeletonData data, std::string* outError);
+    friend SkeletonPtr buildSkeletonFromCooked(const SkeletonData& data, std::string* outError);
 
     SkeletonData m_data;
     struct Impl;
@@ -155,6 +156,8 @@ public:
 
 private:
     friend ClipPtr buildClip(ClipData data, const Skeleton& skeleton, std::string* outError);
+    friend ClipPtr buildClipFromCooked(const ClipData& data, const Skeleton& skeleton,
+                                       std::string* outError);
 
     ClipData m_data;
     struct Impl;
@@ -163,8 +166,20 @@ private:
 
 // Builds a skeleton from its data, validating the hierarchy (parents precede
 // children, exactly one root). Returns null on invalid data.
+//
+// Only the tools side (gecook) can define this: it runs ozz's offline
+// SkeletonBuilder, which the shipped runtime does not carry (D-12). The runtime
+// constructs skeletons from cooked payloads through `buildSkeletonFromCooked`.
 SkeletonPtr buildSkeleton(SkeletonData data, std::string* outError = nullptr);
 // Builds a clip from its data, validating the track sizes against `skeleton`.
+// Tools-only, for the same reason as buildSkeleton.
 ClipPtr buildClip(ClipData data, const Skeleton& skeleton, std::string* outError = nullptr);
+
+// Runtime builders (R5-01). Both are defined in libengine and run ozz's runtime
+// `Skeleton::Load` / `Animation::Load` over an in-memory archive, which is why
+// the shipped runtime can construct these objects at all.
+SkeletonPtr buildSkeletonFromCooked(const SkeletonData& data, std::string* outError = nullptr);
+ClipPtr buildClipFromCooked(const ClipData& data, const Skeleton& skeleton,
+                            std::string* outError = nullptr);
 
 } // namespace ge::animation
