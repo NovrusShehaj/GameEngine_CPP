@@ -20,6 +20,8 @@ def main():
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--dependency-prefix", action="append", default=[], type=Path,
                    help="where the SDK's dependencies (GLFW, GLM, FreeType) live if not on the system")
+    p.add_argument("--require-tutorial", action="store_true",
+                   help="fail rather than skip playing the installed tutorial without a display")
     a = p.parse_args()
     prefix = a.prefix.resolve(strict=True)
     work = a.work.resolve()
@@ -43,6 +45,8 @@ def main():
     # display (CI uses xvfb-run), otherwise building it is the check.
     if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or os.name == "nt":
         run([build / ("first_game" + suffix), "--autoplay", "--frames", "3000"], cwd=work)
+    elif a.require_tutorial:
+        raise RuntimeError("relocated tutorial must be played: configure a display (e.g. xvfb-run)")
     else:
         print("no display: tutorial built but not run", flush=True)
     # Every bundled shared library carries its notice.

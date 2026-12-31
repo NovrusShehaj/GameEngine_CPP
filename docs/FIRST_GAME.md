@@ -8,9 +8,9 @@ materials, lights, the camera, keyboard input and the renderer.
 ![Coin Run](images/first-game.png)
 
 The finished game is `examples/first_game/` in the engine source and
-`share/GameEngine/examples/first_game/` in an installed SDK. The engine's own
-CI builds it and plays it to the end (`m8_first_game_tutorial`), so the code on
-this page is known to compile and run against this SDK version.
+`share/GameEngine/examples/first_game/` in an installed SDK. The engine's own Linux graphical CI builds it and plays it to the end
+(`m8_first_game_tutorial`); a window unavailable in another build does not count
+as a run. See the current qualification ledger in the production plan.
 
 ## 0. What you need
 
@@ -238,9 +238,10 @@ and exits 0 when all are collected: the same check the engine's CI runs.
 
 ## About this tutorial's verification
 
-The engine's tests build this example and play it to the end on every change,
-and the release check (`scripts/check_package.py`) builds it against a
-relocated, installed SDK. The milestone's exit gate also asks for a newcomer to
+The graphical Linux test builds this example and plays it to the end, and the
+Linux release check (`scripts/check_package.py --require-tutorial` under Xvfb)
+requires playing it against a relocated, installed SDK. Windows archive
+startup and headless execution are separate from graphical tutorial proof. The milestone's exit gate also asks for a newcomer to
 finish it unaided; that review has not happened yet (plan section 8.9). If you
 are that newcomer, please note your platform, the SDK version, how long it
 took, and anything that confused you.
