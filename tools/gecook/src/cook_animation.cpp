@@ -567,7 +567,10 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
             std::string err;
             if (!loaded.load(gltf, animation.samplers[channel.samplerIndex], elements, &err)) {
                 if (outError != nullptr) {
-                    *outError = "animation '" + animName + "': " + err;
+                    *outError = "animation '";
+                    outError->append(animName);
+                    outError->append("': ");
+                    outError->append(err);
                 }
                 return false;
             }
@@ -666,7 +669,11 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
             CookedAnimationAsset asset;
             asset.type = assets::AssetType::Clip;
             asset.guid = clip.guid;
-            asset.logicalPath = sceneKey + "#" + animName + ".geclip";
+            asset.logicalPath.reserve(sceneKey.size() + animName.size() + 8u);
+            asset.logicalPath = sceneKey;
+            asset.logicalPath += '#';
+            asset.logicalPath += animName;
+            asset.logicalPath += ".geclip";
             asset.bytes = clip.serialize();
             outAssets.push_back(std::move(asset));
         }

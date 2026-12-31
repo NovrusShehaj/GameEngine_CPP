@@ -221,10 +221,10 @@ int main(int argc, char** argv)
         clip.sampleRate = 30.0f;
         clip.jointCount = skel.jointCount();
         clip.sampleCount = 31;
-        clip.translations.assign(clip.jointCount * clip.sampleCount, glm::vec3(0.0f));
-        clip.rotations.assign(clip.jointCount * clip.sampleCount,
-                              glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
-        clip.scales.assign(clip.jointCount * clip.sampleCount, glm::vec3(1.0f));
+        const std::size_t clipElements = clip.jointCount * clip.sampleCount;
+        clip.translations.assign(clipElements, glm::vec3(0.0f));
+        clip.rotations.assign(clipElements, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        clip.scales.assign(clipElements, glm::vec3(1.0f));
         for (std::size_t joint = 0; joint < clip.jointCount; ++joint) {
             for (std::size_t sample = 0; sample < clip.sampleCount; ++sample) {
                 const std::size_t index = joint * clip.sampleCount + sample;

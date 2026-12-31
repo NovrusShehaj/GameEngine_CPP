@@ -325,9 +325,10 @@ TEST_CASE("R5-01: the runtime clip builder rejects a mismatched skeleton")
     clipData.sampleRate = 30.0f;
     clipData.jointCount = 3;
     clipData.sampleCount = 31;
-    clipData.translations.assign(3 * 31, glm::vec3(0.0f));
-    clipData.rotations.assign(3 * 31, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
-    clipData.scales.assign(3 * 31, glm::vec3(1.0f));
+    const std::size_t badSampleCount = clipData.jointCount * clipData.sampleCount;
+    clipData.translations.assign(badSampleCount, glm::vec3(0.0f));
+    clipData.rotations.assign(badSampleCount, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+    clipData.scales.assign(badSampleCount, glm::vec3(1.0f));
 
     std::string error;
     ClipPtr clip = buildClipFromCooked(clipData, *skeleton, &error);

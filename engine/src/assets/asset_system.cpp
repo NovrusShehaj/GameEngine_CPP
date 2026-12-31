@@ -1048,9 +1048,9 @@ namespace
 // runtime clip. It runs on the main-thread queue because the skeleton may still
 // be decoding; when it is, the finalizer defers itself and runs again in the
 // next drain that makes progress.
-void finalizeClip(std::shared_ptr<detail::AssetControlBlock<const animation::Clip>> cb,
-                  CookedClipData cooked, SkeletonHandle skeleton, Sha256Digest payloadDigest,
-                  const std::filesystem::path& watched)
+void finalizeClip(const std::shared_ptr<detail::AssetControlBlock<const animation::Clip>>& cb,
+                  const CookedClipData& cooked, const SkeletonHandle& skeleton,
+                  const Sha256Digest& payloadDigest, const std::filesystem::path& watched)
 {
     if (skeleton.isFailed()) {
         failControlBlock(cb, "Clip's skeleton failed to load: " + skeleton.error());
