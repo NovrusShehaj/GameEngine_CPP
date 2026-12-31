@@ -2193,6 +2193,404 @@ bool CookedLevelData::deserialize(std::span<const std::uint8_t> fileBytes, Cooke
 }
 
 // ===========================================================================
+// 8. Cooked Skeleton (.geskel) and Clip (.geclip) (R5-01, M5-04)
+// ===========================================================================
+//
+// Layout (little-endian, inside the standard GECK envelope):
+//
+//   skeleton: name, jointCount, then per joint
+//               name, parent(i16), translation(vec3), rotation(quat), scale(vec3)
+//             followed by the joint identity hash (32 bytes).
+//   clip:     name, skeletonGuid, skeletonIdentityHash(32), duration, sampleRate,
+//             jointCount, sampleCount, then per joint the sampleCount
+//             translations/rotations/scales, then the event tracks.
+//
+// Everything is validated on decode: counts are bounded, parent indices must
+// precede their joint, quaternions must be finite and non-degenerate, and the
+// track arrays must match the declared joint/sample counts exactly.
+
+namespace
+{
+
+void writeQuatChecked(BinaryWriter& w, const glm::quat& q)
+{
+    w.writeQuat(q);
+}
+
+bool readQuatChecked(BinaryReader& r, glm::quat& out)
+{
+    if (!r.readQuat(out)) {
+        return false;
+    }
+    const float lengthSq = out.w * out.w + out.x * out.x + out.y * out.y + out.z * out.z;
+    return lengthSq > 1.0e-6f;
+}
+
+// The canonical identity string a clip records. Joint order, parent indices and
+// the rest pose are what make a clip incompatible with another skeleton, so the
+// hash covers exactly those.
+void hashJointIdentity(const std::vector<std::string>& jointNames,
+                       const std::vector<std::int16_t>& jointParents,
+                       const std::vector<glm::vec3>& restTranslations,
+                       const std::vector<glm::quat>& restRotations,
+                       const std::vector<glm::vec3>& restScales, Sha256Digest& outHash)
+{
+    // Bit patterns, not decimal text: the hash must not depend on how a float
+    // happens to be printed.
+    auto updateFloat = [](Sha256Hasher& hasher, float value) {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(float));
+        hasher.updateUint32LE(bits);
+    };
+
+    Sha256Hasher h;
+    h.update("ge::animation::skeleton_identity::v1:");
+    h.updateUint32LE(static_cast<std::uint32_t>(jointNames.size()));
+    for (std::size_t i = 0; i < jointNames.size(); ++i) {
+        h.updateUint32LE(static_cast<std::uint32_t>(jointNames[i].size()));
+        h.update(jointNames[i]);
+        h.updateUint32LE(static_cast<std::uint32_t>(jointParents[i]));
+        updateFloat(h, restTranslations[i].x);
+        updateFloat(h, restTranslations[i].y);
+        updateFloat(h, restTranslations[i].z);
+        updateFloat(h, restRotations[i].w);
+        updateFloat(h, restRotations[i].x);
+        updateFloat(h, restRotations[i].y);
+        updateFloat(h, restRotations[i].z);
+        updateFloat(h, restScales[i].x);
+        updateFloat(h, restScales[i].y);
+        updateFloat(h, restScales[i].z);
+    }
+    outHash = h.finalize();
+}
+
+// Shared by the cooker and the runtime so both derive the same hash.
+Sha256Digest computeJointIdentityHash(const std::vector<std::string>& jointNames,
+                                      const std::vector<std::int16_t>& jointParents,
+                                      const std::vector<glm::vec3>& restTranslations,
+                                      const std::vector<glm::quat>& restRotations,
+                                      const std::vector<glm::vec3>& restScales)
+{
+    Sha256Digest hash{};
+    hashJointIdentity(jointNames, jointParents, restTranslations, restRotations, restScales, hash);
+    return hash;
+}
+
+} // namespace
+
+Sha256Digest skeletonJointIdentityHash(const CookedSkeletonData& skeleton)
+{
+    return computeJointIdentityHash(skeleton.jointNames, skeleton.jointParents,
+                                    skeleton.restTranslations, skeleton.restRotations,
+                                    skeleton.restScales);
+}
+
+Sha256Digest skeletonJointIdentityHash(const std::vector<std::string>& jointNames,
+                                       const std::vector<std::int16_t>& jointParents,
+                                       const std::vector<glm::vec3>& restTranslations,
+                                       const std::vector<glm::quat>& restRotations,
+                                       const std::vector<glm::vec3>& restScales)
+{
+    return computeJointIdentityHash(jointNames, jointParents, restTranslations, restRotations,
+                                    restScales);
+}
+
+std::vector<std::uint8_t> CookedSkeletonData::serialize() const
+{
+    BinaryWriter w;
+    w.writeString(name);
+    w.writeU32(static_cast<std::uint32_t>(jointNames.size()));
+    for (std::size_t i = 0; i < jointNames.size(); ++i) {
+        w.writeString(jointNames[i]);
+        w.writeU16(static_cast<std::uint16_t>(jointParents[i]));
+        w.writeVec3(restTranslations[i]);
+        writeQuatChecked(w, restRotations[i]);
+        w.writeVec3(restScales[i]);
+    }
+    const Sha256Digest identity = skeletonJointIdentityHash(*this);
+    w.writeBytes(identity.bytes.data(), identity.bytes.size());
+
+    const std::vector<std::uint8_t> payload = w.take();
+    return packCookedBinaryEnvelope(AssetType::Skeleton, kCookedSkeletonSchemaVersion, guid,
+                                    payload);
+}
+
+bool CookedSkeletonData::deserialize(std::span<const std::uint8_t> fileBytes,
+                                     CookedSkeletonData& outData, std::string* outError,
+                                     bool verifyPayloadHash)
+{
+    CookedBinaryHeader hdr{};
+    std::span<const std::uint8_t> payload{};
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
+        return false;
+    }
+    if (hdr.assetType != AssetType::Skeleton || hdr.schemaVersion != kCookedSkeletonSchemaVersion) {
+        if (outError != nullptr) {
+            *outError = "Incompatible Skeleton asset type or schema version " +
+                        std::to_string(hdr.schemaVersion);
+        }
+        return false;
+    }
+
+    BinaryReader r(payload);
+    CookedSkeletonData data{};
+    data.guid = hdr.guid;
+    std::uint32_t jointCount = 0;
+    if (!r.readString(data.name) || !r.readU32(jointCount) || jointCount == 0 ||
+        jointCount > kMaxSkeletonJoints) {
+        if (outError != nullptr) {
+            *outError = "Malformed CookedSkeletonData header or joint count";
+        }
+        return false;
+    }
+
+    data.jointNames.resize(jointCount);
+    data.jointParents.resize(jointCount);
+    data.restTranslations.resize(jointCount);
+    data.restRotations.resize(jointCount);
+    data.restScales.resize(jointCount);
+
+    std::size_t rootCount = 0;
+    for (std::uint32_t i = 0; i < jointCount; ++i) {
+        std::uint16_t rawParent = 0;
+        if (!r.readString(data.jointNames[i], kMaxJointNameBytes) || !r.readU16(rawParent) ||
+            !r.readVec3(data.restTranslations[i]) || !readQuatChecked(r, data.restRotations[i]) ||
+            !r.readVec3(data.restScales[i])) {
+            if (outError != nullptr) {
+                *outError = "Malformed joint " + std::to_string(i) + " in CookedSkeletonData";
+            }
+            return false;
+        }
+        // -1 is stored as 0xFFFF so the field stays unsigned on the wire.
+        const std::int16_t parent = static_cast<std::int16_t>(rawParent);
+        data.jointParents[i] = parent;
+        if (parent == -1) {
+            ++rootCount;
+        } else if (parent < 0 || static_cast<std::uint32_t>(parent) >= i) {
+            if (outError != nullptr) {
+                *outError = "Joint " + std::to_string(i) + " has parent " + std::to_string(parent) +
+                            ", which does not precede it";
+            }
+            return false;
+        }
+        if (data.jointNames[i].empty()) {
+            if (outError != nullptr) {
+                *outError = "Joint " + std::to_string(i) + " has an empty name";
+            }
+            return false;
+        }
+    }
+    if (rootCount != 1) {
+        if (outError != nullptr) {
+            *outError = "A cooked skeleton needs exactly one root joint, found " +
+                        std::to_string(rootCount);
+        }
+        return false;
+    }
+
+    Sha256Digest storedHash{};
+    if (!r.readBytes(storedHash.bytes.data(), storedHash.bytes.size())) {
+        if (outError != nullptr) {
+            *outError = "CookedSkeletonData is missing its joint identity hash";
+        }
+        return false;
+    }
+    if (r.remaining() != 0) {
+        if (outError != nullptr) {
+            *outError = "Trailing unexpected bytes in CookedSkeletonData";
+        }
+        return false;
+    }
+
+    const Sha256Digest computed = skeletonJointIdentityHash(data);
+    if (computed != storedHash) {
+        if (outError != nullptr) {
+            *outError = "CookedSkeletonData joint identity hash does not match its payload";
+        }
+        return false;
+    }
+    data.jointIdentityHash = computed;
+
+    outData = std::move(data);
+    return true;
+}
+
+std::vector<std::uint8_t> CookedClipData::serialize() const
+{
+    BinaryWriter w;
+    w.writeString(name);
+    w.writeGuid(skeletonGuid);
+    w.writeBytes(skeletonIdentityHash.bytes.data(), skeletonIdentityHash.bytes.size());
+    w.writeF32(duration);
+    w.writeF32(sampleRate);
+    w.writeU32(static_cast<std::uint32_t>(jointCount));
+    w.writeU32(static_cast<std::uint32_t>(sampleCount));
+
+    // Joint-major so a reader can validate one joint's tracks at a time and the
+    // layout matches `ClipData`'s indexing (joint * sampleCount + sample).
+    for (std::size_t joint = 0; joint < jointCount; ++joint) {
+        const std::size_t base = joint * sampleCount;
+        for (std::size_t sample = 0; sample < sampleCount; ++sample) {
+            w.writeVec3(translations[base + sample]);
+        }
+        for (std::size_t sample = 0; sample < sampleCount; ++sample) {
+            w.writeQuat(rotations[base + sample]);
+        }
+        for (std::size_t sample = 0; sample < sampleCount; ++sample) {
+            w.writeVec3(scales[base + sample]);
+        }
+    }
+
+    w.writeU32(static_cast<std::uint32_t>(eventTracks.size()));
+    for (const CookedClipEventTrack& track : eventTracks) {
+        w.writeString(track.name);
+        w.writeF32(track.threshold);
+        w.writeU32(static_cast<std::uint32_t>(track.values.size()));
+        for (const float value : track.values) {
+            w.writeF32(value);
+        }
+    }
+
+    const std::vector<std::uint8_t> payload = w.take();
+    return packCookedBinaryEnvelope(AssetType::Clip, kCookedClipSchemaVersion, guid, payload);
+}
+
+bool CookedClipData::deserialize(std::span<const std::uint8_t> fileBytes, CookedClipData& outData,
+                                 std::string* outError, bool verifyPayloadHash)
+{
+    CookedBinaryHeader hdr{};
+    std::span<const std::uint8_t> payload{};
+    if (!unpackCookedBinaryEnvelope(fileBytes, hdr, payload, outError, verifyPayloadHash)) {
+        return false;
+    }
+    if (hdr.assetType != AssetType::Clip || hdr.schemaVersion != kCookedClipSchemaVersion) {
+        if (outError != nullptr) {
+            *outError = "Incompatible Clip asset type or schema version " +
+                        std::to_string(hdr.schemaVersion);
+        }
+        return false;
+    }
+
+    BinaryReader r(payload);
+    CookedClipData data{};
+    data.guid = hdr.guid;
+    std::uint32_t jointCount = 0;
+    std::uint32_t sampleCount = 0;
+    if (!r.readString(data.name) || !r.readGuid(data.skeletonGuid) ||
+        !r.readBytes(data.skeletonIdentityHash.bytes.data(),
+                     data.skeletonIdentityHash.bytes.size()) ||
+        !r.readF32(data.duration) || !r.readF32(data.sampleRate) || !r.readU32(jointCount) ||
+        !r.readU32(sampleCount)) {
+        if (outError != nullptr) {
+            *outError = "Malformed CookedClipData header";
+        }
+        return false;
+    }
+    if (jointCount == 0 || jointCount > kMaxSkeletonJoints) {
+        if (outError != nullptr) {
+            *outError = "CookedClipData joint count is out of range";
+        }
+        return false;
+    }
+    if (sampleCount == 0 || sampleCount > kMaxClipSamples) {
+        if (outError != nullptr) {
+            *outError = "CookedClipData sample count is out of range";
+        }
+        return false;
+    }
+    if (!(data.sampleRate > 0.0f) || data.duration < 0.0f) {
+        if (outError != nullptr) {
+            *outError = "CookedClipData has an invalid sample rate or duration";
+        }
+        return false;
+    }
+    // Bounding the element count keeps a hostile header from making the
+    // decoder allocate gigabytes before the byte-level checks below fire.
+    const std::size_t elementCount = static_cast<std::size_t>(jointCount) * sampleCount;
+    const std::size_t expectedBytes =
+        elementCount * (sizeof(float) * 3u + sizeof(float) * 4u + sizeof(float) * 3u);
+    if (r.remaining() < expectedBytes) {
+        if (outError != nullptr) {
+            *outError = "CookedClipData track data is truncated";
+        }
+        return false;
+    }
+
+    data.jointCount = jointCount;
+    data.sampleCount = sampleCount;
+    data.translations.resize(elementCount);
+    data.rotations.resize(elementCount);
+    data.scales.resize(elementCount);
+
+    for (std::size_t joint = 0; joint < elementCount / sampleCount; ++joint) {
+        const std::size_t base = joint * sampleCount;
+        for (std::size_t sample = 0; sample < sampleCount; ++sample) {
+            if (!r.readVec3(data.translations[base + sample])) {
+                if (outError != nullptr) {
+                    *outError = "Malformed translation track in CookedClipData";
+                }
+                return false;
+            }
+        }
+        for (std::size_t sample = 0; sample < sampleCount; ++sample) {
+            if (!readQuatChecked(r, data.rotations[base + sample])) {
+                if (outError != nullptr) {
+                    *outError = "Malformed rotation track in CookedClipData";
+                }
+                return false;
+            }
+        }
+        for (std::size_t sample = 0; sample < sampleCount; ++sample) {
+            if (!r.readVec3(data.scales[base + sample])) {
+                if (outError != nullptr) {
+                    *outError = "Malformed scale track in CookedClipData";
+                }
+                return false;
+            }
+        }
+    }
+
+    std::uint32_t eventTrackCount = 0;
+    if (!r.readU32(eventTrackCount) || eventTrackCount > kMaxClipEventTracks) {
+        if (outError != nullptr) {
+            *outError = "CookedClipData event track count is out of range";
+        }
+        return false;
+    }
+    data.eventTracks.resize(eventTrackCount);
+    for (std::uint32_t t = 0; t < eventTrackCount; ++t) {
+        CookedClipEventTrack& track = data.eventTracks[t];
+        std::uint32_t valueCount = 0;
+        if (!r.readString(track.name) || !r.readF32(track.threshold) || !r.readU32(valueCount) ||
+            valueCount != sampleCount) {
+            if (outError != nullptr) {
+                *outError = "Malformed event track " + std::to_string(t) + " in CookedClipData";
+            }
+            return false;
+        }
+        track.values.resize(valueCount);
+        for (std::uint32_t v = 0; v < valueCount; ++v) {
+            if (!r.readF32(track.values[v])) {
+                if (outError != nullptr) {
+                    *outError = "Malformed event track value in CookedClipData";
+                }
+                return false;
+            }
+        }
+    }
+
+    if (r.remaining() != 0) {
+        if (outError != nullptr) {
+            *outError = "Trailing unexpected bytes in CookedClipData";
+        }
+        return false;
+    }
+
+    outData = std::move(data);
+    return true;
+}
+
+// ===========================================================================
 // Runtime RHI / Scene Hydration Helpers (non-headless)
 // ===========================================================================
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0

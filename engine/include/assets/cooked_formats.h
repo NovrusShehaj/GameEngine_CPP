@@ -13,6 +13,11 @@
 //  - CookedPrefabData (.geprefab) and CookedLevelData (.gelevel) (M4-04): flattened
 //    entity tables with reflected component records (prefab instances already
 //    expanded and overridden at cook time)
+//  - CookedSkeletonData (.geskel) and CookedClipData (.geclip) (R5-01): the
+//    runtime half of M5-04. The cooker bakes ozz skeletons/clips offline; these
+//    payloads carry the engine's own hierarchy, rest pose, sampled tracks and
+//    event tracks, so the shipped runtime builds `ge::animation::Skeleton` and
+//    `ge::animation::Clip` without an offline baker (D-12).
 #pragma once
 
 #include "assets/asset_guid.h"
@@ -60,6 +65,8 @@ inline constexpr std::uint32_t kCookedSceneSchemaVersion = 2;
 inline constexpr std::uint32_t kOldestReadableSceneSchemaVersion = 1;
 inline constexpr std::uint32_t kCookedPrefabSchemaVersion = 1;
 inline constexpr std::uint32_t kCookedLevelSchemaVersion = 1;
+inline constexpr std::uint32_t kCookedSkeletonSchemaVersion = 1;
+inline constexpr std::uint32_t kCookedClipSchemaVersion = 1;
 
 struct CookedBinaryHeader {
     std::uint32_t magic = kCookedBinaryMagic;
@@ -425,6 +432,103 @@ struct CookedLevelData {
 
     std::vector<std::uint8_t> serialize() const;
     static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedLevelData& outData,
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
+};
+
+// ===========================================================================
+// 8. Cooked Skeleton (.geskel) and Clip (.geclip) (R5-01, M5-04)
+// ===========================================================================
+//
+// The payload is the engine's own data (`ge::animation::SkeletonData` and
+// `ge::animation::ClipData`), not an ozz archive: the runtime rebuilds the ozz
+// objects through `ge::animation::buildSkeletonFromCooked` /
+// `buildClipFromCooked`, which are runtime builders and therefore stay on the
+// runtime side of the D-12 line.
+//
+// Storing the engine layout keeps the format readable and fuzzable, keeps the
+// versioning ours, and means a change in ozz's archive layout cannot silently
+// invalidate every cooked animation.
+
+// Bumped whenever `CookedSkeletonData`'s derived data would change meaning.
+// The payload is untrusted input by the time the runtime reads it, so every
+// count, index and float is range-checked on decode.
+inline constexpr std::uint32_t kMaxSkeletonJoints = 1024; // ozz Skeleton::kMaxJoints
+inline constexpr std::uint32_t kMaxClipSamples = 1u << 20u;
+inline constexpr std::uint32_t kMaxClipEventTracks = 256;
+inline constexpr std::uint32_t kMaxJointNameBytes = 256;
+
+struct CookedSkeletonData {
+    AssetGuid guid{};
+    std::string name;
+    // Joints are stored in depth-first order: a joint's parent index is always
+    // lower than its own, and exactly one joint has parent -1.
+    std::vector<std::string> jointNames;
+    std::vector<std::int16_t> jointParents;
+    std::vector<glm::vec3> restTranslations;
+    std::vector<glm::quat> restRotations;
+    std::vector<glm::vec3> restScales;
+    // SHA-256 over the canonical joint identity (names, parents, rest pose) so a
+    // clip can prove it was authored against this skeleton and not another one
+    // with the same joint count.
+    Sha256Digest jointIdentityHash{};
+
+    std::size_t jointCount() const noexcept
+    {
+        return jointNames.size();
+    }
+
+    std::vector<std::uint8_t> serialize() const;
+    static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedSkeletonData& outData,
+                            std::string* outError = nullptr, bool verifyPayloadHash = true);
+};
+
+// The hash a clip records to prove skeleton compatibility. Exposed so the
+// cooker and the runtime derive it the same way.
+Sha256Digest skeletonJointIdentityHash(const CookedSkeletonData& skeleton);
+// Same hash from the runtime data (`ge::animation::SkeletonData` fields), so a
+// loader can check a clip against the skeleton it actually built.
+Sha256Digest skeletonJointIdentityHash(const std::vector<std::string>& jointNames,
+                                       const std::vector<std::int16_t>& jointParents,
+                                       const std::vector<glm::vec3>& restTranslations,
+                                       const std::vector<glm::quat>& restRotations,
+                                       const std::vector<glm::vec3>& restScales);
+
+struct CookedClipEventTrack {
+    std::string name;
+    std::vector<float> values; // one per sample
+    float threshold = 0.5f;
+
+    bool operator==(const CookedClipEventTrack&) const = default;
+};
+
+struct CookedClipData {
+    AssetGuid guid{};
+    // Guid of the skeleton this clip was authored against, and the identity hash
+    // it had at cook time. Both must match before the runtime builds the clip.
+    AssetGuid skeletonGuid{};
+    Sha256Digest skeletonIdentityHash{};
+    std::string name;
+    float duration = 0.0f;
+    float sampleRate = 30.0f;
+    std::size_t jointCount = 0;
+    std::size_t sampleCount = 0;
+    // Per joint, per sample: index == joint * sampleCount + sample.
+    std::vector<glm::vec3> translations;
+    std::vector<glm::quat> rotations;
+    std::vector<glm::vec3> scales;
+    std::vector<CookedClipEventTrack> eventTracks;
+
+    // True when every track array matches the declared joint/sample counts.
+    bool valid() const noexcept
+    {
+        const std::size_t expected = jointCount * sampleCount;
+        return jointCount > 0 && sampleCount > 0 && sampleRate > 0.0f && duration >= 0.0f &&
+               translations.size() == expected && rotations.size() == expected &&
+               scales.size() == expected;
+    }
+
+    std::vector<std::uint8_t> serialize() const;
+    static bool deserialize(std::span<const std::uint8_t> fileBytes, CookedClipData& outData,
                             std::string* outError = nullptr, bool verifyPayloadHash = true);
 };
 

@@ -72,6 +72,10 @@ const char* typeLabel(assets::AssetType t)
         return "Prefab";
     case assets::AssetType::Level:
         return "Level";
+    case assets::AssetType::Skeleton:
+        return "Skeleton";
+    case assets::AssetType::Clip:
+        return "Clip";
     default:
         return "?";
     }
@@ -1256,12 +1260,13 @@ void EditorUi::drawAssetBrowser()
     ImGui::SetNextItemWidth(220);
     ImGui::InputTextWithHint("##filter", "filter", m_assetFilter, sizeof(m_assetFilter));
     ImGui::SameLine();
-    const char* types[] = {"All",      "Prefab",  "Level", "Model", "Mesh",
-                           "Material", "Texture", "Audio", "Shader"};
+    const char* types[] = {"All",     "Prefab", "Level",  "Model",    "Mesh", "Material",
+                           "Texture", "Audio",  "Shader", "Skeleton", "Clip"};
     const assets::AssetType typeValues[] = {
-        assets::AssetType::Unknown, assets::AssetType::Prefab, assets::AssetType::Level,
-        assets::AssetType::Scene,   assets::AssetType::Mesh,   assets::AssetType::Material,
-        assets::AssetType::Texture, assets::AssetType::Audio,  assets::AssetType::Shader};
+        assets::AssetType::Unknown,  assets::AssetType::Prefab, assets::AssetType::Level,
+        assets::AssetType::Scene,    assets::AssetType::Mesh,   assets::AssetType::Material,
+        assets::AssetType::Texture,  assets::AssetType::Audio,  assets::AssetType::Shader,
+        assets::AssetType::Skeleton, assets::AssetType::Clip};
     ImGui::SetNextItemWidth(110);
     ImGui::Combo("##type", &m_assetTypeFilter, types, IM_ARRAYSIZE(types));
     ImGui::SameLine();
@@ -1275,8 +1280,9 @@ void EditorUi::drawAssetBrowser()
         std::string err;
         reportResult(m_ctx.rescan(&err), err, "rescan");
     }
-    const auto entries = listAssets(m_ctx.database(), m_assetFilter,
-                                    typeValues[std::clamp(m_assetTypeFilter, 0, 8)]);
+    const auto entries =
+        listAssets(m_ctx.database(), m_assetFilter,
+                   typeValues[std::clamp(m_assetTypeFilter, 0, IM_ARRAYSIZE(typeValues) - 1)]);
     if (ImGui::BeginTable("assets", 3,
                           imguiFlags(ImGuiTableFlags_RowBg, ImGuiTableFlags_ScrollY,
                                      ImGuiTableFlags_Resizable))) {

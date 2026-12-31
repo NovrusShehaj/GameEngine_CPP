@@ -71,10 +71,13 @@ set(GE_ASSETS_SOURCES
 
 # M5-01: Jolt-backed physics. Compiled in both windowed and headless builds:
 # the dedicated server simulates the same world (D-10).
-# M5-04: ozz-backed skeletal animation runtime.
+# M5-04: ozz-backed skeletal animation runtime. R5-01 adds the cooked-payload
+# builders, which run ozz's runtime archive loaders rather than its offline
+# builders (those stay in tools/importers, D-12).
 set(GE_ANIMATION_SOURCES
     src/animation/skeleton.cpp
     src/animation/animation_player.cpp
+    src/animation/animation_cooked.cpp
 )
 
 # M5-08: gameplay framework. Compiled headless too: a dedicated server runs the

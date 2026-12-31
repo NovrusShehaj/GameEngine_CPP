@@ -1,6 +1,7 @@
 // tools/gecook/src/cooker.cpp
 #include "gecook/cooker.h"
 #include "gecook/bake_hooks.h"
+#include "gecook/cook_animation.h"
 
 #include "assets/pak_archive.h"
 #include "core/json.h"
@@ -2518,6 +2519,17 @@ bool AssetCooker::cookSingleAsset(const assets::AssetDatabase& db,
     case assets::AssetType::Prefab:
     case assets::AssetType::Level:
         return cookDocumentRecord(db, record, outCookedBytes, outReport, outError);
+    case assets::AssetType::Skeleton:
+    case assets::AssetType::Clip:
+        // Cooked as sub-assets of the scene that declares the skin and the
+        // animation (R5-01): a skeleton or clip has no standalone source file,
+        // so there is nothing to cook for one on its own.
+        if (outError != nullptr) {
+            *outError = "Skeleton and clip assets are cooked from their model scene, not "
+                        "standalone: " +
+                        record.logicalPath;
+        }
+        return false;
     case assets::AssetType::Unknown:
     default:
         if (outError != nullptr) {
@@ -2598,6 +2610,16 @@ bool AssetCooker::verifyCookCache(const std::filesystem::path& cacheRoot, std::s
         case assets::AssetType::Level: {
             assets::CookedLevelData d{};
             ok = assets::CookedLevelData::deserialize(bytes, d, &err);
+            break;
+        }
+        case assets::AssetType::Skeleton: {
+            assets::CookedSkeletonData d{};
+            ok = assets::CookedSkeletonData::deserialize(bytes, d, &err);
+            break;
+        }
+        case assets::AssetType::Clip: {
+            assets::CookedClipData d{};
+            ok = assets::CookedClipData::deserialize(bytes, d, &err);
             break;
         }
         default:
@@ -2799,6 +2821,53 @@ bool AssetCooker::describeCooked(const std::filesystem::path& cacheRoot, const s
         root.set("nav", navJson(d.navSource, d.bakeProvenance));
         break;
     }
+    case assets::AssetType::Skeleton: {
+        assets::CookedSkeletonData d;
+        if (!assets::CookedSkeletonData::deserialize(bytes, d, &err)) {
+            return fail(err);
+        }
+        root.set("name", json::Value::string(d.name));
+        root.set("joint_count", json::Value::fromUInt(d.jointCount()));
+        root.set("identity_hash", json::Value::string(d.jointIdentityHash.toHex()));
+        json::Value joints = json::Value::array();
+        for (std::size_t i = 0; i < d.jointCount(); ++i) {
+            json::Value o = json::Value::object();
+            o.set("index", json::Value::fromUInt(i));
+            o.set("name", json::Value::string(d.jointNames[i]));
+            o.set("parent", json::Value::fromInt(d.jointParents[i]));
+            json::Value t = json::Value::array();
+            t.push(json::Value::fromFloat(d.restTranslations[i].x));
+            t.push(json::Value::fromFloat(d.restTranslations[i].y));
+            t.push(json::Value::fromFloat(d.restTranslations[i].z));
+            o.set("rest_translation", std::move(t));
+            joints.push(std::move(o));
+        }
+        root.set("joints", std::move(joints));
+        break;
+    }
+    case assets::AssetType::Clip: {
+        assets::CookedClipData d;
+        if (!assets::CookedClipData::deserialize(bytes, d, &err)) {
+            return fail(err);
+        }
+        root.set("name", json::Value::string(d.name));
+        root.set("skeleton_guid", json::Value::string(d.skeletonGuid.toString()));
+        root.set("skeleton_identity_hash", json::Value::string(d.skeletonIdentityHash.toHex()));
+        root.set("duration", json::Value::fromFloat(d.duration));
+        root.set("sample_rate", json::Value::fromFloat(d.sampleRate));
+        root.set("joint_count", json::Value::fromUInt(d.jointCount));
+        root.set("sample_count", json::Value::fromUInt(d.sampleCount));
+        json::Value events = json::Value::array();
+        for (const assets::CookedClipEventTrack& track : d.eventTracks) {
+            json::Value o = json::Value::object();
+            o.set("name", json::Value::string(track.name));
+            o.set("threshold", json::Value::fromFloat(track.threshold));
+            o.set("values", json::Value::fromUInt(track.values.size()));
+            events.push(std::move(o));
+        }
+        root.set("event_tracks", std::move(events));
+        break;
+    }
     default: {
         assets::CookedBinaryHeader hdr{};
         std::span<const std::uint8_t> payload{};
@@ -2967,6 +3036,53 @@ CookSummary AssetCooker::execute(const CookOptions& options)
         rep.byteSize = static_cast<std::uint64_t>(cookedBytes.size());
         ++summary.cookedAssets;
         summary.reports.push_back(std::move(rep));
+
+        // R5-01: a scene with skins also produces skeleton and clip sub-assets.
+        // They live in the same cook cache and pak, keyed by deterministic GUIDs
+        // derived from the scene, so a game loads them like any other asset. They
+        // are recooked whenever the scene is, because the scene's artifact key
+        // covers the source bytes they are baked from.
+        if (rec->meta.assetType == assets::AssetType::Scene) {
+            std::vector<CookedAnimationAsset> animationAssets;
+            std::vector<std::string> animWarnings;
+            std::string animErr;
+            if (!cookGltfAnimations(rec->absoluteSourcePath, guid, rec->meta.importSettings,
+                                    animationAssets, &animErr, &animWarnings)) {
+                summary.errors.push_back(rec->logicalPath + ": " + animErr);
+                return summary;
+            }
+            for (const std::string& warning : animWarnings) {
+                GE_LOG_WARN("gecook: " << rec->logicalPath << ": " << warning);
+            }
+            for (const CookedAnimationAsset& asset : animationAssets) {
+                const std::uint32_t subSchema =
+                    assets::AssetDatabase::schemaVersionForType(asset.type);
+                // The sub-asset's artifact key is derived from the scene's key
+                // and its own identity, so it changes exactly when the scene does.
+                assets::Sha256Hasher subKeyHasher;
+                subKeyHasher.update("ge::assets::animation_subasset_key::v1:");
+                subKeyHasher.updateDigest(artifactKey);
+                subKeyHasher.updateUint64LE(asset.guid.hi);
+                subKeyHasher.updateUint64LE(asset.guid.lo);
+                const assets::Sha256Digest subKey = subKeyHasher.finalize();
+
+                assets::CookedBinaryHeader subHdr{};
+                std::span<const std::uint8_t> subPayload{};
+                if (!assets::unpackCookedBinaryEnvelope(asset.bytes, subHdr, subPayload,
+                                                        &animErr)) {
+                    summary.errors.push_back(asset.logicalPath + ": " + animErr);
+                    return summary;
+                }
+                std::filesystem::path subWrittenPath;
+                if (!db.cookCache().storeCookedArtifact(asset.guid, asset.logicalPath, asset.type,
+                                                        subSchema, subKey, subHdr.payloadSha256,
+                                                        asset.bytes, subWrittenPath, &animErr)) {
+                    summary.errors.push_back(asset.logicalPath + ": " + animErr);
+                    return summary;
+                }
+                ++summary.cookedAssets;
+            }
+        }
     }
 
     std::string manifestErr;

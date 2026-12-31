@@ -483,6 +483,12 @@ std::size_t AssetSystem::collectGarbageLocked()
     evicted += purgeZeroRefEntries(m_prefabs);
     evicted += purgeZeroRefEntries(m_levels);
     evicted += purgeZeroRefEntries(m_modelData);
+    // Clips before skeletons: an evicted clip releases the skeleton handle it
+    // holds, so the skeleton can go in the same pass.
+    evicted += purgeZeroRefEntries(m_clips);
+    evicted += purgeZeroRefEntries(m_skeletons);
+    evicted += purgeZeroRefEntries(m_skeletonData);
+    evicted += purgeZeroRefEntries(m_clipData);
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     evicted += purgeZeroRefEntries(m_meshes);
     // Materials before textures: an evicted material releases its texture
@@ -527,6 +533,29 @@ bool AssetSystem::makeCpuRoomLocked(std::size_t currentSize)
         return false; // caller re-checks its own table size
     }
     return true;
+}
+
+bool AssetSystem::resolveMountedGuid(const std::string& normalizedPath, AssetType type,
+                                     AssetGuid& outGuid) const
+{
+    std::lock_guard<std::mutex> mlock(m_mountMutex);
+    if (!m_cookCache.cacheRoot().empty()) {
+        if (const CookCacheEntry* e = m_cookCache.findByLogicalPath(normalizedPath)) {
+            if (e->assetType == type) {
+                outGuid = e->guid;
+                return true;
+            }
+        }
+    }
+    for (auto it = m_paks.rbegin(); it != m_paks.rend(); ++it) {
+        if (const PakEntryInfo* info = (*it)->findByLogicalPath(normalizedPath)) {
+            if (info->assetType == type) {
+                outGuid = info->guid;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 template <typename T>
@@ -586,27 +615,7 @@ AssetHandle<T> AssetSystem::requestCpuAssetByPath(CpuTable<T>& table, const std:
 {
     const std::string norm = AssetDatabase::normalizeLogicalPath(path);
     AssetGuid mappedGuid{};
-    {
-        std::lock_guard<std::mutex> mlock(m_mountMutex);
-        if (!m_cookCache.cacheRoot().empty()) {
-            if (const CookCacheEntry* e = m_cookCache.findByLogicalPath(norm)) {
-                if (e->assetType == type) {
-                    mappedGuid = e->guid;
-                }
-            }
-        }
-        if (!mappedGuid.valid()) {
-            for (auto it = m_paks.rbegin(); it != m_paks.rend(); ++it) {
-                if (const PakEntryInfo* info = (*it)->findByLogicalPath(norm)) {
-                    if (info->assetType == type) {
-                        mappedGuid = info->guid;
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    if (mappedGuid.valid()) {
+    if (resolveMountedGuid(norm, type, mappedGuid)) {
         return requestCpuAssetByGuid(table, mappedGuid, type);
     }
 
@@ -749,8 +758,536 @@ ModelDataHandle AssetSystem::loadModelData(const std::string& path)
     return h;
 }
 
+// ---------------------------------------------------------------------------
+// Cooked animation (R5-01, M5-04)
+// ---------------------------------------------------------------------------
+//
+// Skeletons and clips are CPU assets like audio and levels, so they decode on a
+// worker thread and follow the same hot-reload path. A clip additionally needs
+// its skeleton, which may still be decoding: rather than blocking a worker on
+// another worker's job, the clip finalizer goes through the deferred queue,
+// which retries it while other jobs make progress.
+//
+// `AssetControlBlock<T>::dependencies` holds the skeleton handle, so a live clip
+// keeps its skeleton resident and hot-reload-watched.
+
+namespace
+{
+
+// The payload digest the loader already verified, taken from the envelope
+// header. Reading it here keeps hot reload comparing the value the loader
+// recorded.
+Sha256Digest payloadDigestOf(std::span<const std::uint8_t> cookedBytes)
+{
+    Sha256Digest sha{};
+    if (cookedBytes.size() >= kCookedBinaryHeaderSize) {
+        std::memcpy(sha.bytes.data(), cookedBytes.data() + 36u, sha.bytes.size());
+    }
+    return sha;
+}
+
+// Decodes a cooked payload into its own struct. Hot reload and the first load
+// share the format's own `deserialize`, so the two cannot disagree about what a
+// valid payload is.
 template <typename T>
-std::size_t AssetSystem::hotReloadCpuTable(CpuTable<T>& table)
+std::shared_ptr<T> decodeCookedPayload(std::span<const std::uint8_t> bytes, std::string* outError)
+{
+    auto data = std::make_shared<T>();
+    if (!T::deserialize(bytes, *data, outError)) {
+        return nullptr;
+    }
+    return data;
+}
+
+// Converts a cooked skeleton payload into the runtime's own skeleton data.
+animation::SkeletonData skeletonDataFromCooked(const CookedSkeletonData& cooked)
+{
+    animation::SkeletonData data;
+    data.jointNames = cooked.jointNames;
+    data.jointParents = cooked.jointParents;
+    data.restPoses.resize(cooked.jointCount());
+    for (std::size_t i = 0; i < cooked.jointCount(); ++i) {
+        data.restPoses[i].translation = cooked.restTranslations[i];
+        data.restPoses[i].rotation = cooked.restRotations[i];
+        data.restPoses[i].scale = cooked.restScales[i];
+    }
+    return data;
+}
+
+// The identity hash of a built skeleton, recomputed from its data. Comparing it
+// against the hash a clip recorded turns a stale cook into an error instead of a
+// subtly wrong pose.
+Sha256Digest skeletonDataIdentity(const animation::Skeleton& skeleton)
+{
+    const animation::SkeletonData& data = skeleton.data();
+    std::vector<glm::vec3> translations;
+    std::vector<glm::quat> rotations;
+    std::vector<glm::vec3> scales;
+    translations.reserve(data.restPoses.size());
+    rotations.reserve(data.restPoses.size());
+    scales.reserve(data.restPoses.size());
+    for (const animation::JointTransform& pose : data.restPoses) {
+        translations.push_back(pose.translation);
+        rotations.push_back(pose.rotation);
+        scales.push_back(pose.scale);
+    }
+    return skeletonJointIdentityHash(data.jointNames, data.jointParents, translations, rotations,
+                                     scales);
+}
+
+// Builds a runtime clip from a cooked payload and the skeleton it names,
+// refusing a mismatch instead of producing a wrong pose.
+animation::ClipPtr buildRuntimeClip(const CookedClipData& cooked,
+                                    const animation::Skeleton& skeleton, std::string* outError)
+{
+    if (cooked.jointCount != skeleton.jointCount()) {
+        if (outError != nullptr) {
+            *outError = "clip '" + cooked.name + "' has " + std::to_string(cooked.jointCount) +
+                        " joints but its skeleton has " + std::to_string(skeleton.jointCount());
+        }
+        return nullptr;
+    }
+    animation::ClipData data;
+    data.name = cooked.name;
+    data.duration = cooked.duration;
+    data.sampleRate = cooked.sampleRate;
+    data.jointCount = cooked.jointCount;
+    data.sampleCount = cooked.sampleCount;
+    data.translations = cooked.translations;
+    data.rotations = cooked.rotations;
+    data.scales = cooked.scales;
+    data.eventTracks.resize(cooked.eventTracks.size());
+    for (std::size_t i = 0; i < cooked.eventTracks.size(); ++i) {
+        data.eventTracks[i].name = cooked.eventTracks[i].name;
+        data.eventTracks[i].values = cooked.eventTracks[i].values;
+        data.eventTracks[i].threshold = cooked.eventTracks[i].threshold;
+    }
+    return animation::buildClipFromCooked(data, skeleton, outError);
+}
+
+} // namespace
+
+SkeletonDataHandle AssetSystem::requestSkeletonDataAsync(const AssetGuid& guid)
+{
+    return requestCpuAssetByGuid(m_skeletonData, guid, AssetType::Skeleton);
+}
+
+SkeletonDataHandle AssetSystem::requestSkeletonDataAsync(const std::string& path)
+{
+    return requestCpuAssetByPath(m_skeletonData, path, AssetType::Skeleton);
+}
+
+SkeletonDataHandle AssetSystem::loadSkeletonData(const AssetGuid& guid)
+{
+    SkeletonDataHandle h = requestSkeletonDataAsync(guid);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+SkeletonDataHandle AssetSystem::loadSkeletonData(const std::string& path)
+{
+    SkeletonDataHandle h = requestSkeletonDataAsync(path);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+SkeletonHandle AssetSystem::requestSkeletonAsync(const AssetGuid& guid)
+{
+    const std::string key = "guid:" + guid.toString();
+    std::shared_ptr<detail::AssetControlBlock<const animation::Skeleton>> cb;
+    {
+        std::lock_guard<std::mutex> lock(m_tableMutex);
+        if (const auto it = m_skeletons.find(key); it != m_skeletons.end()) {
+            return SkeletonHandle(it->second);
+        }
+        if (m_skeletons.size() >= kMaxResidentAssets) {
+            collectGarbageLocked();
+        }
+        if (m_skeletons.size() >= kMaxResidentAssets) {
+            GE_LOG_ERROR("AssetSystem: skeleton cache limit reached");
+            return SkeletonHandle{};
+        }
+        cb = std::make_shared<detail::AssetControlBlock<const animation::Skeleton>>();
+        cb->guid = guid;
+        cb->cacheKey = key;
+        cb->state.store(AssetState::Queued, std::memory_order_release);
+        m_skeletons[key] = cb;
+    }
+
+    SkeletonHandle handle(cb);
+    scheduleWorkerJob([this, cb, guid]() {
+        cb->state.store(AssetState::LoadingCpu, std::memory_order_release);
+        std::vector<std::uint8_t> bytes;
+        std::filesystem::path watched;
+        std::string logicalPath;
+        std::string err;
+        bool verified = false;
+        if (!readCookedBytesByGuid(guid, AssetType::Skeleton, bytes, &watched, &logicalPath, &err,
+                                   &verified)) {
+            failControlBlock(cb, err);
+            return;
+        }
+        CookedSkeletonData cooked{};
+        if (!CookedSkeletonData::deserialize(bytes, cooked, &err, !verified)) {
+            failControlBlock(cb, "Cooked skeleton rejected: " + err);
+            return;
+        }
+        auto skeleton = animation::buildSkeletonFromCooked(skeletonDataFromCooked(cooked), &err);
+        if (!skeleton) {
+            failControlBlock(cb, "Skeleton build failed: " + err);
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->logicalPath = logicalPath;
+        }
+        completeControlBlock(cb, std::move(skeleton), payloadDigestOf(bytes), watched);
+    });
+    return handle;
+}
+
+SkeletonHandle AssetSystem::requestSkeletonAsync(const std::string& path)
+{
+    AssetGuid mappedGuid{};
+    if (resolveMountedGuid(path, AssetType::Skeleton, mappedGuid)) {
+        return requestSkeletonAsync(mappedGuid);
+    }
+
+    const std::string norm = AssetDatabase::normalizeLogicalPath(path);
+    const std::string key = "path:" + norm;
+    std::shared_ptr<detail::AssetControlBlock<const animation::Skeleton>> cb;
+    {
+        std::lock_guard<std::mutex> lock(m_tableMutex);
+        if (const auto it = m_skeletons.find(key); it != m_skeletons.end()) {
+            return SkeletonHandle(it->second);
+        }
+        if (m_skeletons.size() >= kMaxResidentAssets) {
+            collectGarbageLocked();
+        }
+        if (m_skeletons.size() >= kMaxResidentAssets) {
+            return SkeletonHandle{};
+        }
+        cb = std::make_shared<detail::AssetControlBlock<const animation::Skeleton>>();
+        cb->logicalPath = norm;
+        cb->cacheKey = key;
+        cb->state.store(AssetState::Queued, std::memory_order_release);
+        m_skeletons[key] = cb;
+    }
+
+    SkeletonHandle handle(cb);
+    scheduleWorkerJob([this, cb, path]() {
+        cb->state.store(AssetState::LoadingCpu, std::memory_order_release);
+        std::vector<std::uint8_t> bytes;
+        AssetGuid guid{};
+        std::filesystem::path watched;
+        std::string err;
+        bool verified = false;
+        if (!readCookedBytesByPath(path, AssetType::Skeleton, bytes, &guid, &watched, &err,
+                                   &verified)) {
+            failControlBlock(cb, err);
+            return;
+        }
+        CookedSkeletonData cooked{};
+        if (!CookedSkeletonData::deserialize(bytes, cooked, &err, !verified)) {
+            failControlBlock(cb, "Cooked skeleton rejected: " + err);
+            return;
+        }
+        auto skeleton = animation::buildSkeletonFromCooked(skeletonDataFromCooked(cooked), &err);
+        if (!skeleton) {
+            failControlBlock(cb, "Skeleton build failed: " + err);
+            return;
+        }
+        cb->guid = cooked.guid;
+        completeControlBlock(cb, std::move(skeleton), payloadDigestOf(bytes), watched);
+    });
+    return handle;
+}
+
+SkeletonHandle AssetSystem::loadSkeleton(const AssetGuid& guid)
+{
+    SkeletonHandle h = requestSkeletonAsync(guid);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+SkeletonHandle AssetSystem::loadSkeleton(const std::string& path)
+{
+    SkeletonHandle h = requestSkeletonAsync(path);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+ClipDataHandle AssetSystem::requestClipDataAsync(const AssetGuid& guid)
+{
+    return requestCpuAssetByGuid(m_clipData, guid, AssetType::Clip);
+}
+
+ClipDataHandle AssetSystem::requestClipDataAsync(const std::string& path)
+{
+    return requestCpuAssetByPath(m_clipData, path, AssetType::Clip);
+}
+
+ClipDataHandle AssetSystem::loadClipData(const AssetGuid& guid)
+{
+    ClipDataHandle h = requestClipDataAsync(guid);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+ClipDataHandle AssetSystem::loadClipData(const std::string& path)
+{
+    ClipDataHandle h = requestClipDataAsync(path);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+namespace
+{
+
+// The finalizer that turns a decoded clip payload plus its skeleton into a
+// runtime clip. It runs on the main-thread queue because the skeleton may still
+// be decoding; when it is, the finalizer defers itself and runs again in the
+// next drain that makes progress.
+void finalizeClip(std::shared_ptr<detail::AssetControlBlock<const animation::Clip>> cb,
+                  CookedClipData cooked, SkeletonHandle skeleton, Sha256Digest payloadDigest,
+                  const std::filesystem::path& watched)
+{
+    if (skeleton.isFailed()) {
+        failControlBlock(cb, "Clip's skeleton failed to load: " + skeleton.error());
+        return;
+    }
+    std::shared_ptr<const animation::Skeleton> runtimeSkeleton = skeleton.get();
+    if (!runtimeSkeleton) {
+        failControlBlock(cb, "Clip's skeleton is not resident");
+        return;
+    }
+    if (cooked.skeletonIdentityHash != skeletonDataIdentity(*runtimeSkeleton)) {
+        failControlBlock(cb, "Clip '" + cooked.name +
+                                 "' was cooked against a different skeleton than the one it "
+                                 "resolved to");
+        return;
+    }
+    std::string err;
+    auto clip = buildRuntimeClip(cooked, *runtimeSkeleton, &err);
+    if (!clip) {
+        failControlBlock(cb, "Clip build failed: " + err);
+        return;
+    }
+    completeControlBlock(cb, std::move(clip), payloadDigest, watched);
+}
+
+} // namespace
+
+ClipHandle AssetSystem::requestClipAsync(const AssetGuid& guid)
+{
+    const std::string key = "guid:" + guid.toString();
+    std::shared_ptr<detail::AssetControlBlock<const animation::Clip>> cb;
+    {
+        std::lock_guard<std::mutex> lock(m_tableMutex);
+        if (const auto it = m_clips.find(key); it != m_clips.end()) {
+            return ClipHandle(it->second);
+        }
+        if (m_clips.size() >= kMaxResidentAssets) {
+            collectGarbageLocked();
+        }
+        if (m_clips.size() >= kMaxResidentAssets) {
+            GE_LOG_ERROR("AssetSystem: clip cache limit reached");
+            return ClipHandle{};
+        }
+        cb = std::make_shared<detail::AssetControlBlock<const animation::Clip>>();
+        cb->guid = guid;
+        cb->cacheKey = key;
+        cb->state.store(AssetState::Queued, std::memory_order_release);
+        m_clips[key] = cb;
+    }
+
+    ClipHandle handle(cb);
+    scheduleWorkerJob([this, cb, guid]() {
+        cb->state.store(AssetState::LoadingCpu, std::memory_order_release);
+        std::vector<std::uint8_t> bytes;
+        std::filesystem::path watched;
+        std::string logicalPath;
+        std::string err;
+        bool verified = false;
+        if (!readCookedBytesByGuid(guid, AssetType::Clip, bytes, &watched, &logicalPath, &err,
+                                   &verified)) {
+            failControlBlock(cb, err);
+            return;
+        }
+        CookedClipData cooked{};
+        if (!CookedClipData::deserialize(bytes, cooked, &err, !verified)) {
+            failControlBlock(cb, "Cooked clip rejected: " + err);
+            return;
+        }
+        if (!cooked.skeletonGuid.valid()) {
+            failControlBlock(cb, "Cooked clip '" + cooked.name + "' names no skeleton");
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->logicalPath = logicalPath;
+        }
+        // The skeleton may still be decoding. Requesting it only queues it; the
+        // finalizer waits for it on the main-thread queue.
+        SkeletonHandle skeleton = requestSkeletonAsync(cooked.skeletonGuid);
+        if (!skeleton.valid()) {
+            failControlBlock(cb, "Cooked clip '" + cooked.name + "' cannot resolve skeleton " +
+                                     cooked.skeletonGuid.toString());
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->dependencies = std::make_shared<SkeletonHandle>(skeleton);
+        }
+        const Sha256Digest payloadDigest = payloadDigestOf(bytes);
+        // Copying the handles into a self-retrying finalizer keeps the clip and
+        // its skeleton alive until the build succeeds or fails.
+        // The retry holds a weak reference to itself so a finalizer that keeps
+        // deferring does not form an ownership cycle: if the clip entry and its
+        // handles are released, the pending finalizer becomes a no-op instead of
+        // keeping the skeleton alive forever.
+        std::weak_ptr<std::function<void()>> retryWeak;
+        auto retry = std::make_shared<std::function<void()>>();
+        retryWeak = retry;
+        *retry = [this, cb, cooked, skeleton, payloadDigest, watched, retryWeak]() {
+            if (!skeleton.isReady() && !skeleton.isFailed()) {
+                if (auto again = retryWeak.lock()) {
+                    deferGpuFinalizer(*again);
+                }
+                return;
+            }
+            finalizeClip(cb, cooked, skeleton, payloadDigest, watched);
+        };
+        enqueueGpuFinalizer(*retry);
+    });
+    return handle;
+}
+
+ClipHandle AssetSystem::requestClipAsync(const std::string& path)
+{
+    AssetGuid mappedGuid{};
+    if (resolveMountedGuid(path, AssetType::Clip, mappedGuid)) {
+        return requestClipAsync(mappedGuid);
+    }
+
+    const std::string norm = AssetDatabase::normalizeLogicalPath(path);
+    const std::string key = "path:" + norm;
+    std::shared_ptr<detail::AssetControlBlock<const animation::Clip>> cb;
+    {
+        std::lock_guard<std::mutex> lock(m_tableMutex);
+        if (const auto it = m_clips.find(key); it != m_clips.end()) {
+            return ClipHandle(it->second);
+        }
+        if (m_clips.size() >= kMaxResidentAssets) {
+            collectGarbageLocked();
+        }
+        if (m_clips.size() >= kMaxResidentAssets) {
+            return ClipHandle{};
+        }
+        cb = std::make_shared<detail::AssetControlBlock<const animation::Clip>>();
+        cb->logicalPath = norm;
+        cb->cacheKey = key;
+        cb->state.store(AssetState::Queued, std::memory_order_release);
+        m_clips[key] = cb;
+    }
+
+    ClipHandle handle(cb);
+    scheduleWorkerJob([this, cb, path]() {
+        cb->state.store(AssetState::LoadingCpu, std::memory_order_release);
+        std::vector<std::uint8_t> bytes;
+        AssetGuid guid{};
+        std::filesystem::path watched;
+        std::string err;
+        bool verified = false;
+        if (!readCookedBytesByPath(path, AssetType::Clip, bytes, &guid, &watched, &err,
+                                   &verified)) {
+            failControlBlock(cb, err);
+            return;
+        }
+        CookedClipData cooked{};
+        if (!CookedClipData::deserialize(bytes, cooked, &err, !verified)) {
+            failControlBlock(cb, "Cooked clip rejected: " + err);
+            return;
+        }
+        if (!cooked.skeletonGuid.valid()) {
+            failControlBlock(cb, "Cooked clip '" + cooked.name + "' names no skeleton");
+            return;
+        }
+        cb->guid = cooked.guid;
+        SkeletonHandle skeleton = requestSkeletonAsync(cooked.skeletonGuid);
+        if (!skeleton.valid()) {
+            failControlBlock(cb, "Cooked clip '" + cooked.name + "' cannot resolve skeleton " +
+                                     cooked.skeletonGuid.toString());
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(cb->mutex);
+            cb->dependencies = std::make_shared<SkeletonHandle>(skeleton);
+        }
+        const Sha256Digest payloadDigest = payloadDigestOf(bytes);
+        // The retry holds a weak reference to itself so a finalizer that keeps
+        // deferring does not form an ownership cycle: if the clip entry and its
+        // handles are released, the pending finalizer becomes a no-op instead of
+        // keeping the skeleton alive forever.
+        std::weak_ptr<std::function<void()>> retryWeak;
+        auto retry = std::make_shared<std::function<void()>>();
+        retryWeak = retry;
+        *retry = [this, cb, cooked, skeleton, payloadDigest, watched, retryWeak]() {
+            if (!skeleton.isReady() && !skeleton.isFailed()) {
+                if (auto again = retryWeak.lock()) {
+                    deferGpuFinalizer(*again);
+                }
+                return;
+            }
+            finalizeClip(cb, cooked, skeleton, payloadDigest, watched);
+        };
+        enqueueGpuFinalizer(*retry);
+    });
+    return handle;
+}
+
+ClipHandle AssetSystem::loadClip(const AssetGuid& guid)
+{
+    ClipHandle h = requestClipAsync(guid);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+ClipHandle AssetSystem::loadClip(const std::string& path)
+{
+    ClipHandle h = requestClipAsync(path);
+    waitForAllAsyncLoads();
+    return h;
+}
+
+std::size_t AssetSystem::residentSkeletonCount() const noexcept
+{
+    std::lock_guard<std::mutex> lock(m_tableMutex);
+    std::size_t live = 0;
+    for (const auto& [k, cb] : m_skeletons) {
+        (void)k;
+        if (cb->state.load(std::memory_order_acquire) == AssetState::Ready) {
+            ++live;
+        }
+    }
+    return live;
+}
+
+std::size_t AssetSystem::residentClipCount() const noexcept
+{
+    std::lock_guard<std::mutex> lock(m_tableMutex);
+    std::size_t live = 0;
+    for (const auto& [k, cb] : m_clips) {
+        (void)k;
+        if (cb->state.load(std::memory_order_acquire) == AssetState::Ready) {
+            ++live;
+        }
+    }
+    return live;
+}
+
+template <typename T, typename DecodeFn>
+std::size_t AssetSystem::hotReloadCpuTable(CpuTable<T>& table, DecodeFn decode)
 {
     std::vector<std::shared_ptr<detail::AssetControlBlock<T>>> slots;
     {
@@ -803,10 +1340,14 @@ std::size_t AssetSystem::hotReloadCpuTable(CpuTable<T>& table)
         if (!unpackCookedBinaryEnvelope(bytes, hdr, payload) || hdr.payloadSha256 == prevSha) {
             continue; // unchanged, or a partially written file
         }
-        auto data = std::make_shared<T>();
-        if (T::deserialize(bytes, *data)) {
+        std::string decodeError;
+        std::shared_ptr<T> data = decode(bytes, &decodeError);
+        if (data) {
             completeControlBlock(cb, std::move(data), hdr.payloadSha256, watched);
             ++reloaded;
+        } else if (!decodeError.empty()) {
+            GE_LOG_WARN("AssetSystem: hot reload of " << watched.string()
+                                                      << " failed: " << decodeError);
         }
     }
     return reloaded;
@@ -1867,10 +2408,61 @@ std::size_t AssetSystem::pollHotReload()
     }
 
     // 2. CPU-only cooked assets (headless & full)
-    reloaded += hotReloadCpuTable(m_audios);
-    reloaded += hotReloadCpuTable(m_prefabs);
-    reloaded += hotReloadCpuTable(m_levels);
-    reloaded += hotReloadCpuTable(m_modelData);
+    //
+    // A payload table's element type is the cooked struct itself, so its decode
+    // is just `deserialize`. The runtime animation tables hold ozz-backed
+    // objects, so their decode rebuilds from the payload the same way the
+    // initial load does.
+    reloaded += hotReloadCpuTable(m_audios, [](std::span<const std::uint8_t> b, std::string* e) {
+        return decodeCookedPayload<CookedAudioData>(b, e);
+    });
+    reloaded += hotReloadCpuTable(m_prefabs, [](std::span<const std::uint8_t> b, std::string* e) {
+        return decodeCookedPayload<CookedPrefabData>(b, e);
+    });
+    reloaded += hotReloadCpuTable(m_levels, [](std::span<const std::uint8_t> b, std::string* e) {
+        return decodeCookedPayload<CookedLevelData>(b, e);
+    });
+    reloaded += hotReloadCpuTable(m_modelData, [](std::span<const std::uint8_t> b, std::string* e) {
+        return decodeCookedPayload<CookedSceneData>(b, e);
+    });
+    reloaded +=
+        hotReloadCpuTable(m_skeletonData, [](std::span<const std::uint8_t> b, std::string* e) {
+            return decodeCookedPayload<CookedSkeletonData>(b, e);
+        });
+    reloaded += hotReloadCpuTable(m_clipData, [](std::span<const std::uint8_t> b, std::string* e) {
+        return decodeCookedPayload<CookedClipData>(b, e);
+    });
+    // Skeletons before clips: a clip rebuild needs its skeleton's new build.
+    reloaded += hotReloadCpuTable(
+        m_skeletons,
+        [](std::span<const std::uint8_t> bytes,
+           std::string* outError) -> std::shared_ptr<const animation::Skeleton> {
+            std::shared_ptr<CookedSkeletonData> cooked =
+                decodeCookedPayload<CookedSkeletonData>(bytes, outError);
+            if (!cooked) {
+                return nullptr;
+            }
+            return animation::buildSkeletonFromCooked(skeletonDataFromCooked(*cooked), outError);
+        });
+    reloaded +=
+        hotReloadCpuTable(m_clips,
+                          [this](std::span<const std::uint8_t> bytes,
+                                 std::string* outError) -> std::shared_ptr<const animation::Clip> {
+                              std::shared_ptr<CookedClipData> cooked =
+                                  decodeCookedPayload<CookedClipData>(bytes, outError);
+                              if (!cooked) {
+                                  return nullptr;
+                              }
+                              std::shared_ptr<const animation::Skeleton> runtimeSkeleton =
+                                  requestSkeletonAsync(cooked->skeletonGuid).get();
+                              if (!runtimeSkeleton) {
+                                  if (outError != nullptr) {
+                                      *outError = "clip's skeleton is not resident";
+                                  }
+                                  return nullptr;
+                              }
+                              return buildRuntimeClip(*cooked, *runtimeSkeleton, outError);
+                          });
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     // Helper checking whether a watched cooked file changed on disk (either mtime or SHA-256)

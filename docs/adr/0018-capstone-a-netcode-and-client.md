@@ -50,9 +50,14 @@ belief, and bandwidth must be bounded by construction.
    - The server keeps 200 ms of history and traces each shot at the claimed
      view time, clamped to that window.
    - The client draws exactly these capsules.
-   - The rig is procedural, not M5-04's ozz `AnimationPlayer`, because the
-     runtime cannot construct an ozz skeleton or clip. The only builder lives in
-     `tools/importers` (D-12), and there is no cooked animation format yet.
+   - The rig is procedural, not M5-04's ozz `AnimationPlayer`. When this ADR
+     was written the runtime could not construct an ozz skeleton or clip: the
+     only builder lived in `tools/importers` (D-12) and there was no cooked
+     animation format. R5-01 has since added `.geskel`/`.geclip` and runtime
+     builders, so the runtime *can* load an animation; this rig stays because
+     the hitbox path must be a pure function of replicated state, and a cooked
+     clip is not. Migrating the visual body to `AnimationPlayer` while keeping
+     this rig authoritative is the remaining M5-04 work.
 6. **Maps are authored levels, cooked.**
    - Maps are geeditor level documents, cooked by `gecook` into a pak at build
      time.

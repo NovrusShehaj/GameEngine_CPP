@@ -317,7 +317,7 @@ Update in the same PR as the work. Evidence column takes a CI URL or a commit co
 | M2 Core for scale | `In progress` — 3 packages implemented, 6 partial, 1 not started | ECS v2, allocators, task graphs, a main-thread queue and benchmarks now exist. This continuation repairs allocator/concurrency defects and adds focused TSan CI coverage. Config, VFS integration, allocator adoption, module separation and the Catch2/regression-CI work remain. See 8.3 and 8.11. |
 | M3 Renderer v1 | `Code-complete (unverified)` — M3-01..M3-10 implemented and verified locally across GCC/Clang/ASan+UBSan/llvmpipe/NVIDIA 4.6 | 97 CPU + 15 real-GL/golden tests pass; Khronos Sponza (262k tris, BC7/BC5) + 10k-instance + 256 dynamic lights + 4-cascade sun shadows pass golden checks and a 600.0 s (30,496-frame) 1080p soak with 0 `KHR_debug` errors; `nm` verifies 0 GL symbols outside `rhi/gl46`. CI URL + desktop GTX 1660 reference FPS gate pending. See 8.4. |
 | M4 Asset pipeline and editor | `Code-complete (unverified)` — M4-01..M4-07 implemented; all four exit gates met locally on the final code; no CI run URL yet | 412 CPU + 19 real-GL test cases pass GCC Debug/Release, Clang Release and Clang ASan+UBSan (headless: 310 CPU cases). `EditorUi` is driven on real GL with synthetic input (docked layout, click picking, gizmo drag as one undo step, Ctrl+Z). An editor-built level round-trips byte-identically through the real `geeditor` binary, windowed and headless. A texture edit reaches the editor viewport in 0.056 s, after fixing a hot-reload defect that made gate 2 fail for textures used through materials. Sponza pak cold load 0.619 s (Release). 13 loaders × 601 s fuzzed on the final code (205.8M executions, 0 findings). Blender add-on round trip passes inside Blender (bpy 5.3.0, 16/16 checks). See 8.5. |
-| M5 Gameplay runtime | `In progress` — tested subsystems exist, but runtime integration and Capstone 0 are incomplete | Physics, character, animation, audio-mixer, gameplay and UI state tests exist. The real audio backend, RmlUi initialization/render validation, cooked animation loader, shooting-range level, 30-minute soak and mouse-to-photon measurement remain. See 8.6 and 8.11. |
+| M5 Gameplay runtime | `In progress` — tested subsystems exist, but runtime integration and Capstone 0 are incomplete | Physics, character, animation, audio-mixer, gameplay and UI state tests exist, and since R5-01 a game can cook, load and play an animation (see 8.6.1). The real audio backend, RmlUi initialization/render validation, shooting-range level, 30-minute soak and mouse-to-photon measurement remain. See 8.6 and 8.11. |
 | M6 Networking and Capstone A | `Code-complete (unverified)` — playable 5v5; convergence, bandwidth and fuzzing have local evidence | The current network regression suite passes. The 24-hour soak report is still an in-progress snapshot, not a passing result; the tick and 240 fps gates remain open on reference hardware. Windows and hosted CI are unverified. See 8.7 and 8.11. |
 | M7 Open world and Capstone B | `In progress` — headless systems and capture exist; playable Capstone B is incomplete | Historical headless streaming/population/save and 2-hour memory evidence remains in 8.8. Authored 4 × 4 km content, renderer/streamer/HUD integration and real GPU/VRAM/frame measurements are still missing. No Windows or hosted CI evidence. |
 | M8 Ship quality | `Code-complete (unverified)` — M8-01..M8-06 and the Lua half of M8-07 implemented and verified locally; Vulkan `Deferred` by decision; the exit gates are **not** met | 492/492 CPU (25 M8), 31/31 network and 20/20 real-GL cases pass GCC Debug/Release/LTO, Clang Release and Clang ASan+UBSan+LSan; headless 381/381. The stripped 108 MB Linux TGZ ran in a clean Arch root with no host libraries: a full encrypted match with 4 clients (0 prediction errors), replay, strict open-world capture, crash report, and the graphical client on the root's own Mesa. Crashes symbolicate by build ID through a debuginfod symbol server. Presets measured on two low-end GPUs. PGO built and measured (1–2% faster on matches, 1.55× slower on the open-world capture, so off by default). 20 defects fixed with tests, 9 of them security findings. No Windows package, no high-end or Steam Deck measurement, no newcomer review, no CI. See 8.9. |
@@ -658,6 +658,43 @@ Two integration hazards, both contained rather than papered over:
 - **M5-08 (`ge::gameplay`):** `GameMode` spawns the pawn, routes input, resolves shots into damage, runs pickups and triggers, ticks the AI and decides game over. Damage resolves in one place so armour, invulnerability and the team check cannot diverge. Weapons are data plus state with hitscan/projectile/melee kinds, semi/auto/burst modes, distance falloff, movement-widened spread and recoil. The AI is an Idle/Patrol/Chase/Attack/Dead state machine with line-of-sight raycasts. Game modules load as shared libraries behind a versioned C ABI with state carried across a reload (D-11).
 - **M5-09 (`save_system`):** snapshots entity identity, hierarchy and every serializable component through the reflection registry, plus the gameplay state a level document does not hold. The container is versioned and each component carries its own version, so the registry's upgrade chain migrates old data. Loading is strict: an unknown save version, a component newer than the build, or an incomplete upgrade chain refuses the load with the entity and component named. Output is canonical JSON, so saving the same world twice is byte-identical.
 
+#### 8.6.1 R5-01 — cooked animation assets (2026-12-31)
+
+`Skeleton` and `Clip` were unconstructible at run time: the only code that could
+build them was the offline ozz builder in `tools/importers`, which the shipped
+runtime does not link (D-12). R5-01 adds the format, the runtime half and the
+cook path.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| `.geskel` payload | `assets/cooked_formats.h` (`CookedSkeletonData`) | Joint names, parent indices and rest pose in depth-first order, plus a SHA-256 over that joint identity. Every count, index, parent and quaternion is validated on decode; a hierarchy that is not a single rooted tree is rejected. |
+| `.geclip` payload | `assets/cooked_formats.h` (`CookedClipData`) | Skeleton GUID and identity hash, duration, sample rate, rectangular per-joint translation/rotation/scale tracks and named float event tracks. |
+| Runtime builders | `animation/skeleton.h`, `engine/src/animation/animation_cooked.cpp` | `buildSkeletonFromCooked` / `buildClipFromCooked` encode ozz's *runtime* archive image and run `Skeleton::Load` / `Animation::Load`, so libengine constructs real ozz objects without the offline baker. Padding tracks (to a multiple of four), ratio timepoints, ozz's keyframe quantization and the per-channel archive layout are reproduced from ozz 0.17.0 and asserted by the tests. |
+| Cook | `tools/gecook/src/cook_animation.cpp` | Reads glTF skins and animations through fastgltf, orders joints depth-first, resamples every channel at a fixed rate (`animation.sampleRate`, clamped to `animation.maxSampleRate`), and emits one `.geskel` per skin and one `.geclip` per (animation, skin). LINEAR, STEP and CUBICSPLINE interpolation are honoured. Morph-weight channels, extra unparented joints and multi-skin joints are reported, not silently dropped. |
+| Runtime loading | `assets/asset_system.h` | `requestSkeletonAsync` / `requestClipAsync` (plus the `*Data` payload variants) decode on the job system, rebuild the ozz objects, hot-reload with the rest of the cache, and let a live clip keep its skeleton resident. A clip whose skeleton identity hash does not match the skeleton it resolved to **fails** instead of posing wrongly. |
+| Sub-assets in the cache and pak | `tools/gecook/src/cooker.cpp` | A scene with skins writes its skeletons and clips into the same cook cache and `.gepak`, keyed by GUIDs derived from the scene, so a game loads them by GUID or logical path like any other asset. |
+
+**Verification (Linux x86-64, GCC 13.3, Debug `-Werror`, this tree).**
+
+| Workload | Result |
+| --- | --- |
+| `engine_tests` (whole CPU suite) | 585/585 cases pass, 0 failures |
+| R5-01 payload, builder and player cases | 11 cases, all pass |
+| R5-01 cooker/pak/runtime end-to-end cases | 8 cases, all pass (cook → manifest → `AssetSystem` → `AnimationPlayer`, plus the stale-skeleton rejection and the pak-only mount) |
+| `fuzz_cooked_skeleton` | 673,696 executions, 91 s, ASan+UBSan+LSan, no findings |
+| `fuzz_cooked_clip` | 72,632 executions, 91 s, ASan+UBSan+LSan, no findings |
+| `m8_api_surface` | 0 removed, 72 added (the 72 include this change's additions and earlier unrecorded ones) |
+
+The clip fuzzer found one real defect during this pass: a malformed quaternion
+component was cast to `int` before being clamped, which is undefined behaviour.
+It is fixed in `compressQuaternion` and the fuzzer is clean afterwards.
+
+**What R5-01 does not close.** The plan's R5-01 also asks for licensed
+first-person arms and third-person clips, for Capstone A to migrate off its
+procedural rig, and for the cooked path to join the measured fuzz campaign. The
+format, loader, cooker and their tests are here; those three remain, and M5-04
+stays `Partial` until they land.
+
 **Verification matrix (this session, Linux x86-64).**
 
 | Configuration | Result |
@@ -707,7 +744,7 @@ Under section 2, M5 is therefore `Code-complete (unverified)`, not `Verified`.
 
 **Two M5 gaps found by M6 (2026-11-14).** Capstone A tried to use both and could not:
 
-- **M5-04: the runtime cannot load an animation.** `Skeleton` and `Clip` can only be built through the offline builders in `tools/importers` (D-12), and there is no cooked skeleton or clip format, so a game cannot construct either at run time. Capstone A's hitboxes and bodies therefore use a procedural forward-kinematics rig (`gameplay/humanoid.h`) instead of `AnimationPlayer`.
+- **M5-04: the runtime could not load an animation.** This was true when the gap was found: `Skeleton` and `Clip` could only be built through the offline builders in `tools/importers` (D-12), and there was no cooked skeleton or clip format. R5-01 closed it with `.geskel`/`.geclip`, the runtime builders and `AssetSystem` loaders (8.6.1); Capstone A still uses its procedural forward-kinematics rig (`gameplay/humanoid.h`) and has not migrated.
 - **M5-07: `GameUI` cannot draw.** It never calls `Rml::Initialise`, installs no system interface, loads no font asset and binds no data model. The M5 tests exercise its state, not its rendering. Capstone A's HUD uses Dear ImGui draw lists through `ImGuiLayer` instead (ADR 0018, a recorded deviation from D-07).
 
 Both are recorded as next actions in section 10.
@@ -929,7 +966,7 @@ No milestone has the complete supported-platform, hosted-CI and reference-machin
 | M2 | C++20/dependency cleanup, transforms and the ECS v2 implementation | Six partial packages and typed config not started; details in 8.3. Core TSan is exercised locally, not whole-engine TSan or hosted CI. |
 | M3 | Renderer, golden/GL boundaries and historical soak evidence | Reference-machine 144 fps gate and hosted CI; no new renderer features claimed by this continuation. |
 | M4 | Asset pipeline, editor and historical local exit-gate evidence | Hosted editor/Blender/fuzz CI URLs; historical fuzz campaigns are not reruns against the changed core. |
-| M5 | Tested runtime subsystems | Real audio device backend, working RmlUi game integration, cooked animation loading and Capstone 0 level/soak/latency gates. |
+| M5 | Tested runtime subsystems, plus cooked animation loading (R5-01) | Real audio device backend, working RmlUi game integration, and Capstone 0 level/soak/latency gates. |
 | M6 | Playable network capstone and current network regression suite | The 24-hour report still says `running: true`; no completed soak result. Reference tick/240 fps gates, Windows and hosted CI remain open. |
 | M7 | Headless world subsystems, capture harness and historical 2-hour soak | Authored 4 × 4 km content, playable client, streaming/render/HUD wiring, GPU/VRAM/frame gates, Windows and hosted CI. |
 | M8 | Linux shipping tools and historical clean-root, accessibility, fuzz and PGO evidence | Windows package execution (workflow exists), oldest-supported Linux validation, high-end/Steam Deck measurements, newcomer review, hosted crash intake and CI. Vulkan remains `Deferred`. |

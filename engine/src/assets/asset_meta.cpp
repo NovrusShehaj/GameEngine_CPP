@@ -129,6 +129,10 @@ std::string_view assetTypeToString(AssetType type) noexcept
         return "Prefab";
     case AssetType::Level:
         return "Level";
+    case AssetType::Skeleton:
+        return "Skeleton";
+    case AssetType::Clip:
+        return "Clip";
     case AssetType::Unknown:
     default:
         return "Unknown";
@@ -161,6 +165,12 @@ AssetType assetTypeFromString(std::string_view text) noexcept
     }
     if (lower == "level") {
         return AssetType::Level;
+    }
+    if (lower == "skeleton") {
+        return AssetType::Skeleton;
+    }
+    if (lower == "clip" || lower == "animation") {
+        return AssetType::Clip;
     }
     return AssetType::Unknown;
 }
@@ -217,6 +227,10 @@ std::string_view cookedExtensionForType(AssetType type) noexcept
         return ".geprefab";
     case AssetType::Level:
         return ".gelevel";
+    case AssetType::Skeleton:
+        return ".geskel";
+    case AssetType::Clip:
+        return ".geclip";
     case AssetType::Unknown:
     default:
         return ".gebin";
@@ -261,6 +275,19 @@ Sha256Digest AssetImportSettings::canonicalHash(AssetType type) const noexcept
     h.updateUint8(audioStream ? 1u : 0u);
     h.updateUint8(audioNormalize ? 1u : 0u);
     h.updateUint8(audioLoop ? 1u : 0u);
+
+    // Animation settings (R5-01)
+    h.update(formatFloatDeterministic(animationSampleRate));
+    h.update("|");
+    h.update(formatFloatDeterministic(animationMaxSampleRate));
+    h.update("|");
+    std::vector<std::string> sortedSkips = animationSkip;
+    std::sort(sortedSkips.begin(), sortedSkips.end());
+    h.updateUint32LE(static_cast<std::uint32_t>(sortedSkips.size()));
+    for (const auto& s : sortedSkips) {
+        h.update(s);
+        h.update(";");
+    }
 
     // Custom key-value settings (already sorted by std::map)
     h.updateUint32LE(static_cast<std::uint32_t>(custom.size()));
@@ -353,6 +380,23 @@ std::string AssetMeta::serializeToString() const
     oss << "audio.stream = " << (importSettings.audioStream ? "true" : "false") << "\n";
     oss << "audio.normalize = " << (importSettings.audioNormalize ? "true" : "false") << "\n";
     oss << "audio.loop = " << (importSettings.audioLoop ? "true" : "false") << "\n";
+
+    oss << "animation.sample_rate = "
+        << formatFloatDeterministic(importSettings.animationSampleRate) << "\n";
+    oss << "animation.max_sample_rate = "
+        << formatFloatDeterministic(importSettings.animationMaxSampleRate) << "\n";
+    if (!importSettings.animationSkip.empty()) {
+        std::vector<std::string> sortedSkips = importSettings.animationSkip;
+        std::sort(sortedSkips.begin(), sortedSkips.end());
+        oss << "animation.skip = ";
+        for (std::size_t i = 0; i < sortedSkips.size(); ++i) {
+            if (i > 0) {
+                oss << ";";
+            }
+            oss << sortedSkips[i];
+        }
+        oss << "\n";
+    }
 
     for (const auto& [k, v] : importSettings.custom) {
         oss << "custom." << k << " = " << v << "\n";
@@ -519,6 +563,39 @@ bool AssetMeta::parseFromString(std::string_view text, AssetMeta& outMeta, std::
                         *outError = "Invalid boolean for audio.loop";
                     }
                     return false;
+                }
+            } else if (key == "animation.sample_rate") {
+                if (!parseFloat(val, parsed.importSettings.animationSampleRate) ||
+                    parsed.importSettings.animationSampleRate < 0.0f) {
+                    if (outError != nullptr) {
+                        *outError = "Invalid value for animation.sample_rate";
+                    }
+                    return false;
+                }
+            } else if (key == "animation.max_sample_rate") {
+                if (!parseFloat(val, parsed.importSettings.animationMaxSampleRate) ||
+                    parsed.importSettings.animationMaxSampleRate <= 0.0f) {
+                    if (outError != nullptr) {
+                        *outError = "Invalid value for animation.max_sample_rate";
+                    }
+                    return false;
+                }
+            } else if (key == "animation.skip") {
+                parsed.importSettings.animationSkip.clear();
+                std::size_t start = 0;
+                while (start <= val.size()) {
+                    const std::size_t sep = val.find(';', start);
+                    const std::string_view item = (sep == std::string_view::npos)
+                                                      ? val.substr(start)
+                                                      : val.substr(start, sep - start);
+                    const std::string trimmed(trimView(item));
+                    if (!trimmed.empty()) {
+                        parsed.importSettings.animationSkip.push_back(trimmed);
+                    }
+                    if (sep == std::string_view::npos) {
+                        break;
+                    }
+                    start = sep + 1;
                 }
             } else if (key.starts_with("custom.")) {
                 parsed.importSettings.custom[std::string(key.substr(7))] = std::string(val);

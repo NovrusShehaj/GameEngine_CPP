@@ -29,6 +29,7 @@ set(GE_CPU_TEST_SOURCES
     m5_character_tests.cpp
     m5_input_tests.cpp
     m5_animation_tests.cpp
+    m5_cooked_animation_tests.cpp
     m5_audio_tests.cpp
     m5_gameplay_tests.cpp
     m5_save_tests.cpp
@@ -64,6 +65,7 @@ if(TARGET GameEngine::gecook_lib)
     list(APPEND GE_CPU_TEST_SOURCES
         m4_asset_pipeline_tests.cpp
         m4_runtime_asset_system_tests.cpp
+        m5_cooked_animation_cook_tests.cpp
     )
     if(NOT GAMEENGINE_HEADLESS)
         list(APPEND GE_CPU_TEST_SOURCES asset_policy_tests.cpp m4_level_authoring_tests.cpp

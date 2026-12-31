@@ -5,6 +5,7 @@
 add_library(gecook_lib STATIC
     src/cooker.cpp
     src/bake_hooks.cpp
+    src/cook_animation.cpp
 )
 add_library(GameEngine::gecook_lib ALIAS gecook_lib)
 

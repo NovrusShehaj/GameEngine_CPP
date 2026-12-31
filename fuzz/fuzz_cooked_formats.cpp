@@ -16,6 +16,8 @@
 // GPU hydration on the CPU mock device (meshes, textures, materials, shaders,
 // models) or ECS instantiation through the reflection registry (prefabs,
 // levels, model nodes), so bugs in the consumers of decoded data surface too.
+#include "animation/animation_player.h"
+#include "animation/skeleton.h"
 #include "assets/asset_database.h"
 #include "assets/cooked_formats.h"
 #include "assets/pak_archive.h"
@@ -50,6 +52,8 @@
 #define GE_FUZZ_LEVEL 8
 #define GE_FUZZ_MANIFEST 9
 #define GE_FUZZ_COMPONENTS 10
+#define GE_FUZZ_SKELETON 11
+#define GE_FUZZ_CLIP 12
 
 namespace
 {
@@ -182,6 +186,63 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     CookedLevelData level;
     if (decode(mode, body, AssetType::Level, kCookedLevelSchemaVersion, level)) {
         instantiateTable(level.entities);
+    }
+#elif GE_FUZZ_TARGET == GE_FUZZ_SKELETON
+    // The consumer is the runtime builder, which feeds ozz's archive loader, so
+    // the harness does what a game does: decode, convert, build.
+    CookedSkeletonData skel;
+    if (decode(mode, body, AssetType::Skeleton, kCookedSkeletonSchemaVersion, skel)) {
+        animation::SkeletonData runtimeData;
+        runtimeData.jointNames = skel.jointNames;
+        runtimeData.jointParents = skel.jointParents;
+        runtimeData.restPoses.resize(skel.jointCount());
+        for (std::size_t i = 0; i < skel.jointCount(); ++i) {
+            runtimeData.restPoses[i].translation = skel.restTranslations[i];
+            runtimeData.restPoses[i].rotation = skel.restRotations[i];
+            runtimeData.restPoses[i].scale = skel.restScales[i];
+        }
+        (void)animation::buildSkeletonFromCooked(runtimeData);
+    }
+#elif GE_FUZZ_TARGET == GE_FUZZ_CLIP
+    CookedClipData clip;
+    if (decode(mode, body, AssetType::Clip, kCookedClipSchemaVersion, clip)) {
+        // A clip needs a skeleton to build against, and the harness has no
+        // second input, so it checks the payload invariants and the sampler
+        // path against a skeleton with the clip's own joint count.
+        if (clip.valid()) {
+            animation::SkeletonData runtimeData;
+            runtimeData.jointNames.reserve(clip.jointCount);
+            runtimeData.jointParents.reserve(clip.jointCount);
+            runtimeData.restPoses.resize(clip.jointCount);
+            for (std::size_t i = 0; i < clip.jointCount; ++i) {
+                runtimeData.jointNames.push_back("j" + std::to_string(i));
+                runtimeData.jointParents.push_back(i == 0 ? -1 : static_cast<std::int16_t>(i - 1));
+            }
+            if (auto skeleton = animation::buildSkeletonFromCooked(runtimeData)) {
+                animation::ClipData data;
+                data.name = clip.name;
+                data.duration = clip.duration;
+                data.sampleRate = clip.sampleRate;
+                data.jointCount = clip.jointCount;
+                data.sampleCount = clip.sampleCount;
+                data.translations = clip.translations;
+                data.rotations = clip.rotations;
+                data.scales = clip.scales;
+                for (const CookedClipEventTrack& track : clip.eventTracks) {
+                    animation::ClipData::EventTrack event;
+                    event.name = track.name;
+                    event.values = track.values;
+                    event.threshold = track.threshold;
+                    data.eventTracks.push_back(std::move(event));
+                }
+                if (auto built = animation::buildClipFromCooked(data, *skeleton)) {
+                    animation::AnimationPlayer player(skeleton);
+                    player.play(built);
+                    player.update(1.0f / 60.0f);
+                    (void)player.jointMatrices();
+                }
+            }
+        }
     }
 #elif GE_FUZZ_TARGET == GE_FUZZ_MANIFEST
     // The runtime reads cook_cache.manifest from disk (AssetSystem::setCookCacheRoot

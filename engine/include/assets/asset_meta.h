@@ -23,12 +23,14 @@ enum class AssetType : std::uint8_t {
     Material = 3,
     Shader = 4,
     Audio = 5,
-    Scene = 6,  // cooked glTF/GLB model hierarchy (.gescene)
-    Prefab = 7, // M4-04 prefab document (.prefab -> .geprefab)
-    Level = 8,  // M4-04 level document (.level / legacy .scene -> .gelevel)
+    Scene = 6,    // cooked glTF/GLB model hierarchy (.gescene)
+    Prefab = 7,   // M4-04 prefab document (.prefab -> .geprefab)
+    Level = 8,    // M4-04 level document (.level / legacy .scene -> .gelevel)
+    Skeleton = 9, // R5-01 cooked skeleton (.geskel)
+    Clip = 10,    // R5-01 cooked animation clip (.geclip)
 };
 
-inline constexpr AssetType kLastAssetType = AssetType::Level;
+inline constexpr AssetType kLastAssetType = AssetType::Clip;
 
 std::string_view assetTypeToString(AssetType type) noexcept;
 AssetType assetTypeFromString(std::string_view text) noexcept;
@@ -57,6 +59,17 @@ struct AssetImportSettings {
     bool audioStream = false;
     bool audioNormalize = false;
     bool audioLoop = false;
+
+    // Animation settings (R5-01). A glTF scene with skins/animations is cooked
+    // into one .geskel per skin plus one .geclip per animation; these control
+    // the sampling the clip tracks are baked at and which animation indices to
+    // skip.
+    // Sample rate the clip tracks are resampled to. 0 keeps the source rate
+    // (clamped to `animationMaxSampleRate`).
+    float animationSampleRate = 30.0f;
+    float animationMaxSampleRate = 120.0f;
+    // Names of glTF animations not to cook.
+    std::vector<std::string> animationSkip;
 
     // Extensible deterministic key-value settings
     std::map<std::string, std::string> custom;
