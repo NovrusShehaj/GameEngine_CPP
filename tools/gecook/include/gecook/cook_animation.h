@@ -45,12 +45,16 @@ struct CookedAnimationAsset {
 // model with no skins produces no assets and returns true. Malformed input (a
 // non-tree joint hierarchy, more than one unparented joint, a sampler whose key
 // times do not increase, a non-decomposable node transform) is an error; things
-// M5-04 does not model (morph-target weight channels, a skin with no joints) are
-// reported through `outWarnings`.
+// M5-04 does not model (morph-target weight channels, a skin with no joints, an
+// animation too long to resample within ozz's timepoint limit) are reported
+// through `outWarnings`.
 //
-// Output is deterministic: asset GUIDs derive from the source path, skin and
-// animation indices, and every clip is resampled at a fixed rate.
+// Output is deterministic *for a given scene*, and independent of where the
+// source tree is checked out: asset GUIDs and logical paths derive from
+// `sceneLogicalPath` (the project-relative path) and the scene's `sceneGuid`,
+// never from the absolute filesystem path.
 bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::AssetGuid& sceneGuid,
+                        const std::string& sceneLogicalPath,
                         const assets::AssetImportSettings& settings,
                         std::vector<CookedAnimationAsset>& outAssets, std::string* outError,
                         std::vector<std::string>* outWarnings);

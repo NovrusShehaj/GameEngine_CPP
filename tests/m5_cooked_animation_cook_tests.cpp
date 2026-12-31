@@ -15,6 +15,7 @@
 #include "gecook/cooker.h"
 #include "testing_framework.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -22,6 +23,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
@@ -103,9 +105,14 @@ void writeBinary(const std::filesystem::path& p, std::span<const std::uint8_t> b
               static_cast<std::streamsize>(bytes.size()));
 }
 
-// A three-joint skinned glTF: root -> spine -> head, one triangle per joint is
-// unnecessary, so the mesh is a single triangle attached to the root node with
-// JOINTS_0/WEIGHTS_0 attributes, and two animations rotate the spine.
+// A three-joint skinned glTF: root -> spine -> head. The mesh is a single
+// triangle attached to the root node with JOINTS_0/WEIGHTS_0 attributes, and two
+// animations rotate the spine.
+//
+// The skin's `joints` array is deliberately NOT in depth-first order ([head,
+// root, spine]) so the cooker has to reorder it. A channel addresses joints by
+// this array, so getting the mapping wrong puts the animation on the wrong bone
+// -- which a depth-first fixture would hide.
 //
 // Everything is in one embedded buffer. The layout is:
 //   [0]  positions      3 x vec3  (36 bytes)
@@ -117,6 +124,38 @@ void writeBinary(const std::filesystem::path& p, std::span<const std::uint8_t> b
 //   [328] anim1 times   3 x float (12)
 //   [340] anim1 rots    3 x vec4  (48)
 // Total 388 bytes.
+// The same rig with two skins over the same joints, which is how a model with a
+// first-person and a third-person rig can look. Both skins produce a clip for
+// every animation, so their logical paths must be distinct.
+std::string buildTwoSkinGltf(std::string oneSkin)
+{
+    const std::string needle = R"("skins": [
+    {
+      "name": "Rig",
+      "inverseBindMatrices": 3,
+      "joints": [2, 0, 1]
+    }
+  ],)";
+    const std::string replacement = R"("skins": [
+    {
+      "name": "Rig",
+      "inverseBindMatrices": 3,
+      "joints": [2, 0, 1]
+    },
+    {
+      "name": "RigLod",
+      "inverseBindMatrices": 3,
+      "joints": [2, 0, 1]
+    }
+  ],)";
+    const std::size_t at = oneSkin.find(needle);
+    if (at == std::string::npos) {
+        return oneSkin;
+    }
+    oneSkin.replace(at, needle.size(), replacement);
+    return oneSkin;
+}
+
 std::string buildSkinnedGltf()
 {
     std::vector<std::uint8_t> buffer(388, 0u);
@@ -246,7 +285,7 @@ std::string buildSkinnedGltf()
     {
       "name": "Rig",
       "inverseBindMatrices": 3,
-      "joints": [0, 1, 2]
+      "joints": [2, 0, 1]
     }
   ],
   "animations": [
@@ -648,4 +687,193 @@ TEST_CASE("R5-01: animation.skip keeps a named animation out of the cook")
     REQUIRE(
         assets::CookedClipData::deserialize(readEntry(tmp.dir / "cache", entries.clips[0]), clip));
     CHECK(clip.name == "wave");
+}
+
+TEST_CASE("R5-01: a model with several skins gives each clip a distinct logical path")
+{
+    ScopedTempDir tmp("twoskin");
+    const std::filesystem::path srcDir = tmp.dir / "src";
+    writeText(srcDir / "models/rigged.gltf", buildTwoSkinGltf(buildSkinnedGltf()));
+
+    cook::CookOptions opts{};
+    opts.sourceRoot = srcDir;
+    opts.outputCacheRoot = tmp.dir / "cache";
+    const cook::CookSummary summary = cook::AssetCooker::execute(opts);
+    for (const std::string& err : summary.errors) {
+        std::printf("  cook error: %s\n", err.c_str());
+    }
+    REQUIRE(summary.success);
+
+    assets::AssetDatabase db(srcDir, tmp.dir / "cache");
+    REQUIRE(db.scan(false));
+    const AnimationEntries entries = animationEntriesOf(db.cookCache());
+
+    // Two skins -> two skeletons, and two clips per animation.
+    CHECK(entries.skeletons.size() == 2u);
+    CHECK(entries.clips.size() == 4u);
+
+    // The cook cache indexes logical paths one-to-one, so a shared path would
+    // silently drop all but the last clip. Every entry must be findable by its
+    // own path, and every path distinct.
+    std::set<std::string> paths;
+    for (const assets::CookCacheEntry& clip : entries.clips) {
+        CHECK(!clip.logicalPath.empty());
+        paths.insert(clip.logicalPath);
+        const assets::CookCacheEntry* byPath = db.cookCache().findByLogicalPath(clip.logicalPath);
+        REQUIRE(byPath != nullptr);
+        CHECK(byPath->guid == clip.guid);
+    }
+    CHECK(paths.size() == entries.clips.size());
+
+    // Loading each clip by path resolves to that clip, not a sibling's.
+    assets::AssetSystem sys = makeAssetSystem();
+    REQUIRE(sys.setCookCacheRoot(tmp.dir / "cache"));
+    for (const assets::CookCacheEntry& clip : entries.clips) {
+        assets::ClipHandle h = sys.loadClip(clip.logicalPath);
+        if (h.isFailed()) {
+            std::printf("  clip load error for %s: %s\n", clip.logicalPath.c_str(),
+                        h.error().c_str());
+        }
+        REQUIRE(!h.isFailed());
+        CHECK(h.guid() == clip.guid);
+    }
+}
+
+TEST_CASE("R5-01: cooked animation identities do not depend on the checkout path")
+{
+    // The same source tree cooked from two different absolute roots must produce
+    // the same GUIDs and logical paths; otherwise a shared cache or pak cannot be
+    // reproduced from another checkout.
+    ScopedTempDir tmp("identity");
+    const std::filesystem::path srcA = tmp.dir / "checkout_a" / "src";
+    const std::filesystem::path srcB = tmp.dir / "elsewhere" / "checkout_b" / "src";
+    writeText(srcA / "models/rigged.gltf", buildSkinnedGltf());
+    writeText(srcB / "models/rigged.gltf", buildSkinnedGltf());
+
+    cook::CookOptions a{};
+    a.sourceRoot = srcA;
+    a.outputCacheRoot = tmp.dir / "cache_a";
+    REQUIRE(cook::AssetCooker::execute(a).success);
+
+    cook::CookOptions b{};
+    b.sourceRoot = srcB;
+    b.outputCacheRoot = tmp.dir / "cache_b";
+    REQUIRE(cook::AssetCooker::execute(b).success);
+
+    assets::AssetDatabase dbA(srcA, tmp.dir / "cache_a");
+    REQUIRE(dbA.scan(false));
+    assets::AssetDatabase dbB(srcB, tmp.dir / "cache_b");
+    REQUIRE(dbB.scan(false));
+    const AnimationEntries ea = animationEntriesOf(dbA.cookCache());
+    const AnimationEntries eb = animationEntriesOf(dbB.cookCache());
+    REQUIRE(ea.skeletons.size() == eb.skeletons.size());
+    REQUIRE(ea.clips.size() == eb.clips.size());
+
+    for (std::size_t i = 0; i < ea.skeletons.size(); ++i) {
+        CHECK(ea.skeletons[i].guid == eb.skeletons[i].guid);
+        CHECK(ea.skeletons[i].logicalPath == eb.skeletons[i].logicalPath);
+    }
+    for (std::size_t i = 0; i < ea.clips.size(); ++i) {
+        CHECK(ea.clips[i].guid == eb.clips[i].guid);
+        CHECK(ea.clips[i].logicalPath == eb.clips[i].logicalPath);
+    }
+}
+
+TEST_CASE("R5-01: reverting a scene restores its animation artifacts, not the newer ones")
+{
+    // Cook A, then cook an edit B, then revert to A. The blob fast path restores
+    // the scene; the animation sub-assets must come back with it rather than
+    // staying at B's version.
+    ScopedTempDir tmp("revert");
+    const std::filesystem::path srcDir = tmp.dir / "src";
+    const std::filesystem::path cacheDir = tmp.dir / "cache";
+    const std::string original = buildSkinnedGltf();
+    writeText(srcDir / "models/rigged.gltf", original);
+
+    cook::CookOptions opts{};
+    opts.sourceRoot = srcDir;
+    opts.outputCacheRoot = cacheDir;
+    REQUIRE(cook::AssetCooker::execute(opts).success);
+
+    assets::AssetDatabase dbA(srcDir, cacheDir);
+    REQUIRE(dbA.scan(false));
+    const AnimationEntries entriesA = animationEntriesOf(dbA.cookCache());
+    REQUIRE(!entriesA.clips.empty());
+    const assets::CookCacheEntry waveA = *clipNamed(entriesA, cacheDir, "wave");
+    const std::vector<std::uint8_t> bytesA = readEntry(cacheDir, waveA);
+
+    // Edit B: rename the animation, so B's clip is observably different.
+    std::string edited = original;
+    const std::string waveName = "\"name\": \"wave\"";
+    const std::size_t at = edited.find(waveName);
+    REQUIRE(at != std::string::npos);
+    edited.replace(at, waveName.size(), "\"name\": \"wave_b\"");
+    writeText(srcDir / "models/rigged.gltf", edited);
+    cook::CookOptions optsB{};
+    optsB.sourceRoot = srcDir;
+    optsB.outputCacheRoot = cacheDir;
+    REQUIRE(cook::AssetCooker::execute(optsB).success);
+
+    // Revert to A: this takes the content-addressed blob restore path.
+    writeText(srcDir / "models/rigged.gltf", original);
+    const cook::CookSummary revert = cook::AssetCooker::execute(optsB);
+    REQUIRE(revert.success);
+
+    assets::AssetDatabase dbBack(srcDir, cacheDir);
+    REQUIRE(dbBack.scan(false));
+    const AnimationEntries entriesBack = animationEntriesOf(dbBack.cookCache());
+    const assets::CookCacheEntry* waveBack = clipNamed(entriesBack, cacheDir, "wave");
+    REQUIRE(waveBack != nullptr);
+    // The restored clip is A's, byte for byte, and B's clip is gone.
+    CHECK(waveBack->guid == waveA.guid);
+    CHECK(readEntry(cacheDir, *waveBack) == bytesA);
+    CHECK(clipNamed(entriesBack, cacheDir, "wave_b") == nullptr);
+}
+
+TEST_CASE("R5-01: a clip requested before its skeleton is decoded still finishes loading")
+{
+    // The clip's skeleton decodes on the worker pool. When the clip is drained
+    // on the main thread before the skeleton is ready, the finalizer must
+    // reschedule itself and eventually publish the clip; a self-reference that
+    // dies with the worker would strand the clip in LoadingCpu forever.
+    ScopedTempDir tmp("deferred");
+    const std::filesystem::path srcDir = tmp.dir / "src";
+    const std::filesystem::path cacheDir = tmp.dir / "cache";
+    writeText(srcDir / "models/rigged.gltf", buildSkinnedGltf());
+
+    cook::CookOptions opts{};
+    opts.sourceRoot = srcDir;
+    opts.outputCacheRoot = cacheDir;
+    REQUIRE(cook::AssetCooker::execute(opts).success);
+
+    assets::AssetDatabase db(srcDir, cacheDir);
+    REQUIRE(db.scan(false));
+    const AnimationEntries entries = animationEntriesOf(db.cookCache());
+    REQUIRE(!entries.skeletons.empty());
+    REQUIRE(!entries.clips.empty());
+
+    assets::AssetSystem sys = makeAssetSystem();
+    REQUIRE(sys.setCookCacheRoot(cacheDir));
+
+    // Request both without waiting, then drain the main-thread queue repeatedly
+    // while the workers run, which is what a real frame loop does.
+    assets::ClipHandle clip = sys.requestClipAsync(entries.clips[0].guid);
+    REQUIRE(clip.valid());
+
+    bool ready = false;
+    for (int frame = 0; frame < 4000 && !ready; ++frame) {
+        sys.processMainThreadQueue();
+        ready = clip.isReady() || clip.isFailed();
+        if (!ready) {
+            std::this_thread::sleep_for(std::chrono::microseconds(250));
+        }
+    }
+    // Whatever the interleaving, the clip must reach a terminal state rather
+    // than sitting in LoadingCpu.
+    CHECK(!clip.isPending());
+    if (clip.isFailed()) {
+        std::printf("  clip error: %s\n", clip.error().c_str());
+    }
+    CHECK(clip.isReady());
+    CHECK(clip.get() != nullptr);
 }

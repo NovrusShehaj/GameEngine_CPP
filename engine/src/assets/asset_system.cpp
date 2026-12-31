@@ -1142,21 +1142,22 @@ ClipHandle AssetSystem::requestClipAsync(const AssetGuid& guid)
         const Sha256Digest payloadDigest = payloadDigestOf(bytes);
         // Copying the handles into a self-retrying finalizer keeps the clip and
         // its skeleton alive until the build succeeds or fails.
-        // The retry holds a weak reference to itself so a finalizer that keeps
-        // deferring does not form an ownership cycle: if the clip entry and its
-        // handles are released, the pending finalizer becomes a no-op instead of
-        // keeping the skeleton alive forever.
-        std::weak_ptr<std::function<void()>> retryWeak;
+        // The retry keeps itself alive across deferrals. It has to: the queue
+        // stores a copy of the callable, not an owner of the shared function
+        // object, and this worker's local `retry` dies when the worker returns.
+        // A weak self-reference would therefore expire before the skeleton
+        // finished decoding and the clip would stay in LoadingCpu forever.
+        //
+        // The cycle is broken explicitly: the last attempt clears the captured
+        // owner, so nothing outlives the build.
         auto retry = std::make_shared<std::function<void()>>();
-        retryWeak = retry;
-        *retry = [this, cb, cooked, skeleton, payloadDigest, watched, retryWeak]() {
+        *retry = [this, cb, cooked, skeleton, payloadDigest, watched, retry]() {
             if (!skeleton.isReady() && !skeleton.isFailed()) {
-                if (auto again = retryWeak.lock()) {
-                    deferGpuFinalizer(*again);
-                }
+                deferGpuFinalizer(*retry);
                 return;
             }
             finalizeClip(cb, cooked, skeleton, payloadDigest, watched);
+            *retry = nullptr; // release the self-reference
         };
         enqueueGpuFinalizer(*retry);
     });
@@ -1225,21 +1226,22 @@ ClipHandle AssetSystem::requestClipAsync(const std::string& path)
             cb->dependencies = std::make_shared<SkeletonHandle>(skeleton);
         }
         const Sha256Digest payloadDigest = payloadDigestOf(bytes);
-        // The retry holds a weak reference to itself so a finalizer that keeps
-        // deferring does not form an ownership cycle: if the clip entry and its
-        // handles are released, the pending finalizer becomes a no-op instead of
-        // keeping the skeleton alive forever.
-        std::weak_ptr<std::function<void()>> retryWeak;
+        // The retry keeps itself alive across deferrals. It has to: the queue
+        // stores a copy of the callable, not an owner of the shared function
+        // object, and this worker's local `retry` dies when the worker returns.
+        // A weak self-reference would therefore expire before the skeleton
+        // finished decoding and the clip would stay in LoadingCpu forever.
+        //
+        // The cycle is broken explicitly: the last attempt clears the captured
+        // owner, so nothing outlives the build.
         auto retry = std::make_shared<std::function<void()>>();
-        retryWeak = retry;
-        *retry = [this, cb, cooked, skeleton, payloadDigest, watched, retryWeak]() {
+        *retry = [this, cb, cooked, skeleton, payloadDigest, watched, retry]() {
             if (!skeleton.isReady() && !skeleton.isFailed()) {
-                if (auto again = retryWeak.lock()) {
-                    deferGpuFinalizer(*again);
-                }
+                deferGpuFinalizer(*retry);
                 return;
             }
             finalizeClip(cb, cooked, skeleton, payloadDigest, watched);
+            *retry = nullptr; // release the self-reference
         };
         enqueueGpuFinalizer(*retry);
     });
@@ -2444,25 +2446,36 @@ std::size_t AssetSystem::pollHotReload()
             }
             return animation::buildSkeletonFromCooked(skeletonDataFromCooked(*cooked), outError);
         });
-    reloaded +=
-        hotReloadCpuTable(m_clips,
-                          [this](std::span<const std::uint8_t> bytes,
-                                 std::string* outError) -> std::shared_ptr<const animation::Clip> {
-                              std::shared_ptr<CookedClipData> cooked =
-                                  decodeCookedPayload<CookedClipData>(bytes, outError);
-                              if (!cooked) {
-                                  return nullptr;
-                              }
-                              std::shared_ptr<const animation::Skeleton> runtimeSkeleton =
-                                  requestSkeletonAsync(cooked->skeletonGuid).get();
-                              if (!runtimeSkeleton) {
-                                  if (outError != nullptr) {
-                                      *outError = "clip's skeleton is not resident";
-                                  }
-                                  return nullptr;
-                              }
-                              return buildRuntimeClip(*cooked, *runtimeSkeleton, outError);
-                          });
+    reloaded += hotReloadCpuTable(
+        m_clips,
+        [this](std::span<const std::uint8_t> bytes,
+               std::string* outError) -> std::shared_ptr<const animation::Clip> {
+            std::shared_ptr<CookedClipData> cooked =
+                decodeCookedPayload<CookedClipData>(bytes, outError);
+            if (!cooked) {
+                return nullptr;
+            }
+            std::shared_ptr<const animation::Skeleton> runtimeSkeleton =
+                requestSkeletonAsync(cooked->skeletonGuid).get();
+            if (!runtimeSkeleton) {
+                if (outError != nullptr) {
+                    *outError = "clip's skeleton is not resident";
+                }
+                return nullptr;
+            }
+            // The same identity check the initial load makes:
+            // a recooked clip whose skeleton no longer matches
+            // must not replace a valid resident one, and
+            // buildRuntimeClip alone only compares joint counts.
+            if (cooked->skeletonIdentityHash != skeletonDataIdentity(*runtimeSkeleton)) {
+                if (outError != nullptr) {
+                    *outError = "clip's skeleton identity changed; recook the "
+                                "model";
+                }
+                return nullptr;
+            }
+            return buildRuntimeClip(*cooked, *runtimeSkeleton, outError);
+        });
 
 #if !defined(GE_HEADLESS) || GE_HEADLESS == 0
     // Helper checking whether a watched cooked file changed on disk (either mtime or SHA-256)

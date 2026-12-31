@@ -52,7 +52,10 @@ namespace
 
 constexpr float kDefaultSampleRate = 30.0f;
 constexpr float kMaxSampleRate = 120.0f;
-constexpr std::size_t kMaxSamplesPerClip = 1u << 18u;
+// ozz addresses timepoints with a uint16_t index, so a clip above this cannot
+// be encoded into the runtime archive. Matches the check in
+// `encodeAnimationArchive`.
+constexpr std::size_t kMaxRuntimeSamplesPerClip = std::numeric_limits<std::uint16_t>::max();
 
 struct SkinJoint {
     std::size_t gltfNode = 0;
@@ -63,7 +66,9 @@ struct SkinJoint {
 // Depth-first joint order with parents before children, which is what both
 // `SkeletonData` and ozz require. glTF's joint array order is arbitrary.
 bool orderJointsDepthFirst(const fastgltf::Asset& gltf, const fastgltf::Skin& skin,
-                           std::vector<SkinJoint>& outJoints, std::string* outError)
+                           std::vector<SkinJoint>& outJoints,
+                           std::vector<std::size_t>& outCookedIndexOfSkinJoint,
+                           std::string* outError)
 {
     // Map a glTF node index to its position in the skin's joint array.
     std::map<std::size_t, std::size_t> jointOfNode;
@@ -158,6 +163,14 @@ bool orderJointsDepthFirst(const fastgltf::Asset& gltf, const fastgltf::Skin& sk
         }
         return false;
     }
+
+    // skin.joints[] is in the file's order; outJoints is depth-first. Animation
+    // channels address joints by the former and the cooked skeleton uses the
+    // latter, so this map is what keeps a channel on the right bone.
+    outCookedIndexOfSkinJoint.assign(skin.joints.size(), 0u);
+    for (std::size_t skinJoint = 0; skinJoint < newIndex.size(); ++skinJoint) {
+        outCookedIndexOfSkinJoint[skinJoint] = static_cast<std::size_t>(newIndex[skinJoint]);
+    }
     return true;
 }
 
@@ -220,6 +233,10 @@ void copyVec3Accessor(const fastgltf::Asset& gltf, const fastgltf::Accessor& acc
 struct ChannelSampler {
     fastgltf::AnimationInterpolation interpolation = fastgltf::AnimationInterpolation::Linear;
     std::size_t elementCount = 0; // 3 for T/S, 4 for R
+    // Rotation channels interpolate as quaternions, not as four independent
+    // scalars: a component-wise lerp between q and -q passes through zero and
+    // does not follow the source rotation.
+    bool isRotation = false;
     // For CubicSpline the output accessor stores three times as many elements
     // per key (in-tangent, value, out-tangent).
     std::size_t stride = 0;
@@ -294,6 +311,55 @@ struct ChannelSampler {
         return times.empty() ? 0.0f : times.back();
     }
 
+    // Renormalises an xyzw quaternion in place, falling back to identity when it
+    // is degenerate.
+    static void normalizeQuaternion(float* q)
+    {
+        const float lengthSq = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+        if (!(lengthSq > 1.0e-12f)) {
+            q[0] = 0.0f;
+            q[1] = 0.0f;
+            q[2] = 0.0f;
+            q[3] = 1.0f;
+            return;
+        }
+        const float inv = 1.0f / std::sqrt(lengthSq);
+        for (int i = 0; i < 4; ++i) {
+            q[i] *= inv;
+        }
+    }
+
+    // Shortest-path spherical interpolation between two xyzw quaternions.
+    static void slerpRotation(const float* a, const float* b, float t, float* out)
+    {
+        float bb[4] = {b[0], b[1], b[2], b[3]};
+        float dot = a[0] * bb[0] + a[1] * bb[1] + a[2] * bb[2] + a[3] * bb[3];
+        // q and -q are the same rotation; pick the nearer representative.
+        if (dot < 0.0f) {
+            for (float& v : bb) {
+                v = -v;
+            }
+            dot = -dot;
+        }
+        float wa = 1.0f;
+        float wb = 0.0f;
+        if (dot < 0.9995f) {
+            const float theta = std::acos(std::min(dot, 1.0f));
+            const float sinTheta = std::sin(theta);
+            wa = std::sin((1.0f - t) * theta) / sinTheta;
+            wb = std::sin(t * theta) / sinTheta;
+        } else {
+            // Nearly parallel: a normalised lerp is accurate and avoids a
+            // division by a vanishing sin(theta).
+            wa = 1.0f - t;
+            wb = t;
+        }
+        for (int i = 0; i < 4; ++i) {
+            out[i] = wa * a[i] + wb * bb[i];
+        }
+        normalizeQuaternion(out);
+    }
+
     // Writes `elementCount` floats into `out` at `time`, holding the first and
     // last keys outside the key range.
     void sample(float time, float* out) const
@@ -301,12 +367,20 @@ struct ChannelSampler {
         if (times.empty()) {
             return;
         }
+        // For CubicSpline a key is (in-tangent, value, out-tangent), so the
+        // value sits one element-block into the key, not at its start. The
+        // endpoints are held values, never tangents.
+        const std::size_t valueOffset =
+            interpolation == fastgltf::AnimationInterpolation::CubicSpline ? elementCount : 0u;
         if (time <= times.front()) {
-            std::copy_n(values.begin(), elementCount, out);
+            std::copy_n(values.begin() + static_cast<std::ptrdiff_t>(valueOffset), elementCount,
+                        out);
             return;
         }
         if (time >= times.back()) {
-            std::copy_n(values.end() - static_cast<std::ptrdiff_t>(stride), elementCount, out);
+            const auto lastKey = static_cast<std::ptrdiff_t>((times.size() - 1u) * stride);
+            std::copy_n(values.begin() + lastKey + static_cast<std::ptrdiff_t>(valueOffset),
+                        elementCount, out);
             return;
         }
         const auto upper = std::upper_bound(times.begin(), times.end(), time);
@@ -319,11 +393,11 @@ struct ChannelSampler {
         const float* b = &values[next * stride];
         switch (interpolation) {
         case fastgltf::AnimationInterpolation::Step:
-            std::copy_n(a, elementCount, out);
+            std::copy_n(a + static_cast<std::ptrdiff_t>(valueOffset), elementCount, out);
             return;
         case fastgltf::AnimationInterpolation::CubicSpline: {
-            // (in-tangent, value, out-tangent) per key; a cubic Hermite with the
-            // stored tangents is the spec's interpolation.
+            // A cubic Hermite with the stored tangents is the spec's
+            // interpolation. `a`/`b` start at each key's in-tangent.
             const float* aValue = a + elementCount;
             const float* aOut = a + elementCount * 2u;
             const float* bIn = b;
@@ -334,14 +408,35 @@ struct ChannelSampler {
             const float h10 = t3 - 2.0f * t2 + t;
             const float h01 = -2.0f * t3 + 3.0f * t2;
             const float h11 = t3 - t2;
+            // A cubic Hermite between q and -q is the wrong path, so the
+            // endpoint signs are aligned first, as the glTF spec requires of the
+            // exporter and as the runtime's sampler assumes.
+            float bValueSigned[4] = {bValue[0], bValue[1], bValue[2], bValue[3]};
+            if (isRotation && elementCount == 4u) {
+                const float dot = aValue[0] * bValue[0] + aValue[1] * bValue[1] +
+                                  aValue[2] * bValue[2] + aValue[3] * bValue[3];
+                if (dot < 0.0f) {
+                    for (float& v : bValueSigned) {
+                        v = -v;
+                    }
+                }
+            }
             for (std::size_t c = 0; c < elementCount; ++c) {
-                out[c] =
-                    h00 * aValue[c] + h10 * span * aOut[c] + h01 * bValue[c] + h11 * span * bIn[c];
+                out[c] = h00 * aValue[c] + h10 * span * aOut[c] + h01 * bValueSigned[c] +
+                         h11 * span * bIn[c];
+            }
+            if (isRotation) {
+                normalizeQuaternion(out);
             }
             return;
         }
         case fastgltf::AnimationInterpolation::Linear:
         default:
+            if (isRotation) {
+                slerpRotation(a + static_cast<std::ptrdiff_t>(valueOffset),
+                              b + static_cast<std::ptrdiff_t>(valueOffset), t, out);
+                return;
+            }
             for (std::size_t c = 0; c < elementCount; ++c) {
                 out[c] = a[c] + (b[c] - a[c]) * t;
             }
@@ -366,12 +461,12 @@ float sanitizeSampleRate(float requested, float maximum, std::vector<std::string
 } // namespace
 
 bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::AssetGuid& sceneGuid,
+                        const std::string& sceneLogicalPath,
                         const assets::AssetImportSettings& settings,
                         std::vector<CookedAnimationAsset>& outAssets, std::string* outError,
                         std::vector<std::string>* outWarnings)
 {
     outAssets.clear();
-    (void)sceneGuid;
 
     // The same extension set the scene cooker uses: this is a second parse of
     // the same file, and a narrower set would reject a model that cooked fine.
@@ -402,7 +497,11 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
         return true;
     }
 
-    const std::string sceneKey = sourcePath.generic_string();
+    // Identity and paths derive from the project-relative scene, so cooking the
+    // same content from two checkouts produces the same GUIDs and paths. The
+    // absolute path is only used to open the file.
+    const std::string& sceneKey = sceneLogicalPath;
+    const std::string sceneKeyString = sceneGuid.toString() + ":" + sceneLogicalPath;
     const float sampleRate = sanitizeSampleRate(settings.animationSampleRate,
                                                 settings.animationMaxSampleRate, outWarnings);
 
@@ -412,6 +511,9 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
     constexpr std::size_t kNoSkeleton = static_cast<std::size_t>(-1);
     std::vector<std::size_t> skeletonOfSkin(gltf.skins.size(), kNoSkeleton);
     std::vector<assets::CookedSkeletonData> skeletons;
+    // Per cooked skeleton: glTF skin-array joint index -> cooked depth-first
+    // joint index. Empty for skins that produced no skeleton.
+    std::vector<std::vector<std::size_t>> cookedIndexOfSkinJoint;
 
     for (std::size_t skinIndex = 0; skinIndex < gltf.skins.size(); ++skinIndex) {
         const fastgltf::Skin& skin = gltf.skins[skinIndex];
@@ -423,8 +525,9 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
         }
 
         std::vector<SkinJoint> joints;
+        std::vector<std::size_t> cookedIndex;
         std::string err;
-        if (!orderJointsDepthFirst(gltf, skin, joints, &err)) {
+        if (!orderJointsDepthFirst(gltf, skin, joints, cookedIndex, &err)) {
             if (outError != nullptr) {
                 *outError = "skin " + std::to_string(skinIndex) + ": " + err;
             }
@@ -432,7 +535,7 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
         }
 
         assets::CookedSkeletonData cooked;
-        cooked.guid = assets::AssetGuid::fromPathDeterministic(sceneKey + "#skin_" +
+        cooked.guid = assets::AssetGuid::fromPathDeterministic(sceneKeyString + "#skin_" +
                                                                std::to_string(skinIndex));
         cooked.name = skin.name.empty() ? (sceneKey + "#skin_" + std::to_string(skinIndex))
                                         : std::string(skin.name);
@@ -459,19 +562,22 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
         CookedAnimationAsset asset;
         asset.type = assets::AssetType::Skeleton;
         asset.guid = cooked.guid;
-        asset.logicalPath = sceneKey + "#" + cooked.name + ".geskel";
+        // The skin index keeps the path unique even when two skins share a name.
+        asset.logicalPath = sceneKey + "#skin_" + std::to_string(skinIndex) + ".geskel";
         asset.bytes = cooked.serialize();
         outAssets.push_back(std::move(asset));
         skeletons.push_back(std::move(cooked));
+        cookedIndexOfSkinJoint.push_back(std::move(cookedIndex));
     }
 
     if (skeletons.empty()) {
         return true;
     }
 
-    // Which skeleton a glTF node belongs to, and its joint index there. A node
-    // that is a joint of several skins is ambiguous; the first skin wins and the
-    // ambiguity is reported.
+    // Which skeleton a glTF node belongs to, and its *cooked* joint index there.
+    // The cooked skeleton is in depth-first order, so the file's skin-array index
+    // cannot be used directly. A node that is a joint of several skins is
+    // ambiguous; the first skin wins and the ambiguity is reported.
     std::vector<std::map<std::size_t, std::size_t>> jointOfNode(skeletons.size());
     std::map<std::size_t, std::size_t> skeletonOfNode;
     for (std::size_t skinIndex = 0; skinIndex < gltf.skins.size(); ++skinIndex) {
@@ -480,8 +586,9 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
             continue;
         }
         const fastgltf::Skin& skin = gltf.skins[skinIndex];
-        for (std::size_t joint = 0; joint < skin.joints.size(); ++joint) {
-            const std::size_t node = skin.joints[joint];
+        const std::vector<std::size_t>& cookedIndex = cookedIndexOfSkinJoint[skeletonIndex];
+        for (std::size_t skinJoint = 0; skinJoint < skin.joints.size(); ++skinJoint) {
+            const std::size_t node = skin.joints[skinJoint];
             const auto inserted = skeletonOfNode.emplace(node, skeletonIndex);
             if (!inserted.second && inserted.first->second != skeletonIndex &&
                 outWarnings != nullptr) {
@@ -489,7 +596,7 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
                                        " is a joint of more than one skin");
                 continue;
             }
-            jointOfNode[skeletonIndex].emplace(node, joint);
+            jointOfNode[skeletonIndex].emplace(node, cookedIndex[skinJoint]);
         }
     }
 
@@ -564,6 +671,7 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
             }
 
             ChannelSampler loaded;
+            loaded.isRotation = channel.path == fastgltf::AnimationPath::Rotation;
             std::string err;
             if (!loaded.load(gltf, animation.samplers[channel.samplerIndex], elements, &err)) {
                 if (outError != nullptr) {
@@ -590,8 +698,7 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
         for (std::size_t skeletonIndex = 0; skeletonIndex < skeletons.size(); ++skeletonIndex) {
             const assets::CookedSkeletonData& skeleton = skeletons[skeletonIndex];
             const std::size_t jointCount = skeleton.jointCount();
-            const std::size_t sampleCount =
-                std::min(static_cast<std::size_t>(duration * sampleRate) + 1u, kMaxSamplesPerClip);
+            std::size_t sampleCount = static_cast<std::size_t>(duration * sampleRate) + 1u;
             if (sampleCount < 2) {
                 if (outWarnings != nullptr) {
                     outWarnings->push_back("animation '" + animName +
@@ -599,18 +706,35 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
                 }
                 continue;
             }
+            // The runtime's ozz archive cannot address more timepoints than a
+            // uint16_t index reaches, so a clip above that limit would cook
+            // successfully and then fail to load. Lower the effective rate (and
+            // say so) rather than emitting an unloadable asset; the duration is
+            // preserved because the sample spacing is recomputed from it.
+            float effectiveRate = sampleRate;
+            if (sampleCount > kMaxRuntimeSamplesPerClip) {
+                effectiveRate = sampleRate * static_cast<float>(kMaxRuntimeSamplesPerClip - 1u) /
+                                static_cast<float>(sampleCount - 1u);
+                sampleCount = kMaxRuntimeSamplesPerClip;
+                if (outWarnings != nullptr) {
+                    outWarnings->push_back("animation '" + animName + "' is longer than " +
+                                           std::to_string(kMaxRuntimeSamplesPerClip) +
+                                           " samples at the requested rate; resampled to " +
+                                           std::to_string(effectiveRate) + " Hz");
+                }
+            }
 
             assets::CookedClipData clip;
             clip.guid = assets::AssetGuid::fromPathDeterministic(
-                sceneKey + "#anim_" + std::to_string(animIndex) + "_skin_" +
+                sceneKeyString + "#anim_" + std::to_string(animIndex) + "_skin_" +
                 std::to_string(skeletonIndex));
             clip.skeletonGuid = skeleton.guid;
             clip.skeletonIdentityHash = skeleton.jointIdentityHash;
             clip.name = animName;
             // The clip covers whole sample periods, so its duration is exactly
             // what the sample table spans.
-            clip.duration = static_cast<float>(sampleCount - 1) / sampleRate;
-            clip.sampleRate = sampleRate;
+            clip.duration = static_cast<float>(sampleCount - 1) / effectiveRate;
+            clip.sampleRate = effectiveRate;
             clip.jointCount = jointCount;
             clip.sampleCount = sampleCount;
             const std::size_t elementCount = jointCount * sampleCount;
@@ -631,7 +755,7 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
                 const glm::vec3 restScale = skeleton.restScales[joint];
 
                 for (std::size_t sample = 0; sample < sampleCount; ++sample) {
-                    const float time = static_cast<float>(sample) / sampleRate;
+                    const float time = static_cast<float>(sample) / effectiveRate;
                     const std::size_t index = joint * sampleCount + sample;
 
                     float t[3] = {restTranslation.x, restTranslation.y, restTranslation.z};
@@ -669,10 +793,15 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
             CookedAnimationAsset asset;
             asset.type = assets::AssetType::Clip;
             asset.guid = clip.guid;
-            asset.logicalPath.reserve(sceneKey.size() + animName.size() + 8u);
+            // The skin suffix is required: a model with several skins emits one
+            // clip per skin for the same animation, and the cook cache indexes
+            // logical paths one-to-one, so a shared path would keep only the last.
+            asset.logicalPath.reserve(sceneKey.size() + animName.size() + 24u);
             asset.logicalPath = sceneKey;
             asset.logicalPath += '#';
             asset.logicalPath += animName;
+            asset.logicalPath += "_skin_";
+            asset.logicalPath += std::to_string(skeletonIndex);
             asset.logicalPath += ".geclip";
             asset.bytes = clip.serialize();
             outAssets.push_back(std::move(asset));

@@ -2879,6 +2879,65 @@ bool AssetCooker::describeCooked(const std::filesystem::path& cacheRoot, const s
     return true;
 }
 
+// R5-01: a scene with skins also produces skeleton and clip sub-assets. They
+// live in the same cook cache and pak, keyed by GUIDs derived from the scene,
+// so a game loads them like any other asset.
+//
+// This runs on every path that leaves the scene cooked or restored: a scene
+// restored from the blob cache is unchanged, and its animation artifacts must
+// be present and current for exactly that content. Skipping it on the restore
+// path would leave the previous version's clips in the manifest and the pak.
+bool cookSceneAnimationSubAssets(assets::AssetDatabase& db, const assets::AssetRecord& record,
+                                 const assets::Sha256Digest& artifactKey, std::size_t& outCooked,
+                                 std::vector<std::string>& outErrors)
+{
+    if (record.meta.assetType != assets::AssetType::Scene) {
+        return true;
+    }
+    std::vector<CookedAnimationAsset> animationAssets;
+    std::vector<std::string> animWarnings;
+    std::string animErr;
+    if (!cookGltfAnimations(record.absoluteSourcePath, record.guid, record.logicalPath,
+                            record.meta.importSettings, animationAssets, &animErr, &animWarnings)) {
+        outErrors.push_back(record.logicalPath + ": " + animErr);
+        return false;
+    }
+    for (const std::string& warning : animWarnings) {
+        GE_LOG_WARN("gecook: " << record.logicalPath << ": " << warning);
+    }
+    for (const CookedAnimationAsset& asset : animationAssets) {
+        const std::uint32_t subSchema = assets::AssetDatabase::schemaVersionForType(asset.type);
+        // The sub-asset's artifact key is derived from the scene's key and its
+        // own identity, so it changes exactly when the scene does.
+        assets::Sha256Hasher subKeyHasher;
+        subKeyHasher.update("ge::assets::animation_subasset_key::v1:");
+        subKeyHasher.updateDigest(artifactKey);
+        subKeyHasher.updateUint64LE(asset.guid.hi);
+        subKeyHasher.updateUint64LE(asset.guid.lo);
+        const assets::Sha256Digest subKey = subKeyHasher.finalize();
+
+        // Unchanged scene, unchanged sub-asset: leave the existing artifact.
+        if (db.cookCache().isUpToDate(asset.guid, subSchema, subKey)) {
+            continue;
+        }
+        assets::CookedBinaryHeader subHdr{};
+        std::span<const std::uint8_t> subPayload{};
+        if (!assets::unpackCookedBinaryEnvelope(asset.bytes, subHdr, subPayload, &animErr)) {
+            outErrors.push_back(asset.logicalPath + ": " + animErr);
+            return false;
+        }
+        std::filesystem::path subWrittenPath;
+        if (!db.cookCache().storeCookedArtifact(asset.guid, asset.logicalPath, asset.type,
+                                                subSchema, subKey, subHdr.payloadSha256,
+                                                asset.bytes, subWrittenPath, &animErr)) {
+            outErrors.push_back(asset.logicalPath + ": " + animErr);
+            return false;
+        }
+        ++outCooked;
+    }
+    return true;
+}
+
 CookSummary AssetCooker::execute(const CookOptions& options)
 {
     CookSummary summary{};
@@ -2982,6 +3041,13 @@ CookSummary AssetCooker::execute(const CookOptions& options)
                 rep.wasUpToDate = true;
                 ++summary.upToDateAssets;
                 summary.reports.push_back(std::move(rep));
+                // A scene that is already up to date still needs its animation
+                // sub-assets present: a cache built before R5-01, or one whose
+                // sub-assets were evicted, has the scene but not the clips.
+                if (!cookSceneAnimationSubAssets(db, *rec, artifactKey, summary.cookedAssets,
+                                                 summary.errors)) {
+                    return summary;
+                }
                 continue;
             }
         }
@@ -2999,6 +3065,13 @@ CookSummary AssetCooker::execute(const CookOptions& options)
                 rep.restoredFromBlob = true;
                 ++summary.restoredFromBlobAssets;
                 summary.reports.push_back(std::move(rep));
+                // The restored blob is the scene for this content, so its
+                // animation artifacts must be regenerated for it rather than
+                // left over from whichever version was cooked last.
+                if (!cookSceneAnimationSubAssets(db, *rec, artifactKey, summary.cookedAssets,
+                                                 summary.errors)) {
+                    return summary;
+                }
                 continue;
             }
         }
@@ -3033,51 +3106,9 @@ CookSummary AssetCooker::execute(const CookOptions& options)
         ++summary.cookedAssets;
         summary.reports.push_back(std::move(rep));
 
-        // R5-01: a scene with skins also produces skeleton and clip sub-assets.
-        // They live in the same cook cache and pak, keyed by deterministic GUIDs
-        // derived from the scene, so a game loads them like any other asset. They
-        // are recooked whenever the scene is, because the scene's artifact key
-        // covers the source bytes they are baked from.
-        if (rec->meta.assetType == assets::AssetType::Scene) {
-            std::vector<CookedAnimationAsset> animationAssets;
-            std::vector<std::string> animWarnings;
-            std::string animErr;
-            if (!cookGltfAnimations(rec->absoluteSourcePath, guid, rec->meta.importSettings,
-                                    animationAssets, &animErr, &animWarnings)) {
-                summary.errors.push_back(rec->logicalPath + ": " + animErr);
-                return summary;
-            }
-            for (const std::string& warning : animWarnings) {
-                GE_LOG_WARN("gecook: " << rec->logicalPath << ": " << warning);
-            }
-            for (const CookedAnimationAsset& asset : animationAssets) {
-                const std::uint32_t subSchema =
-                    assets::AssetDatabase::schemaVersionForType(asset.type);
-                // The sub-asset's artifact key is derived from the scene's key
-                // and its own identity, so it changes exactly when the scene does.
-                assets::Sha256Hasher subKeyHasher;
-                subKeyHasher.update("ge::assets::animation_subasset_key::v1:");
-                subKeyHasher.updateDigest(artifactKey);
-                subKeyHasher.updateUint64LE(asset.guid.hi);
-                subKeyHasher.updateUint64LE(asset.guid.lo);
-                const assets::Sha256Digest subKey = subKeyHasher.finalize();
-
-                assets::CookedBinaryHeader subHdr{};
-                std::span<const std::uint8_t> subPayload{};
-                if (!assets::unpackCookedBinaryEnvelope(asset.bytes, subHdr, subPayload,
-                                                        &animErr)) {
-                    summary.errors.push_back(asset.logicalPath + ": " + animErr);
-                    return summary;
-                }
-                std::filesystem::path subWrittenPath;
-                if (!db.cookCache().storeCookedArtifact(asset.guid, asset.logicalPath, asset.type,
-                                                        subSchema, subKey, subHdr.payloadSha256,
-                                                        asset.bytes, subWrittenPath, &animErr)) {
-                    summary.errors.push_back(asset.logicalPath + ": " + animErr);
-                    return summary;
-                }
-                ++summary.cookedAssets;
-            }
+        if (!cookSceneAnimationSubAssets(db, *rec, artifactKey, summary.cookedAssets,
+                                         summary.errors)) {
+            return summary;
         }
     }
 
