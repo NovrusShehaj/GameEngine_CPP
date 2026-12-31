@@ -219,23 +219,23 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
                 runtimeData.jointParents.push_back(i == 0 ? -1 : static_cast<std::int16_t>(i - 1));
             }
             if (auto skeleton = animation::buildSkeletonFromCooked(runtimeData)) {
-                animation::ClipData data;
-                data.name = clip.name;
-                data.duration = clip.duration;
-                data.sampleRate = clip.sampleRate;
-                data.jointCount = clip.jointCount;
-                data.sampleCount = clip.sampleCount;
-                data.translations = clip.translations;
-                data.rotations = clip.rotations;
-                data.scales = clip.scales;
+                animation::ClipData clipData;
+                clipData.name = clip.name;
+                clipData.duration = clip.duration;
+                clipData.sampleRate = clip.sampleRate;
+                clipData.jointCount = clip.jointCount;
+                clipData.sampleCount = clip.sampleCount;
+                clipData.translations = clip.translations;
+                clipData.rotations = clip.rotations;
+                clipData.scales = clip.scales;
                 for (const CookedClipEventTrack& track : clip.eventTracks) {
                     animation::ClipData::EventTrack event;
                     event.name = track.name;
                     event.values = track.values;
                     event.threshold = track.threshold;
-                    data.eventTracks.push_back(std::move(event));
+                    clipData.eventTracks.push_back(std::move(event));
                 }
-                if (auto built = animation::buildClipFromCooked(data, *skeleton)) {
+                if (auto built = animation::buildClipFromCooked(clipData, *skeleton)) {
                     animation::AnimationPlayer player(skeleton);
                     player.play(built);
                     player.update(1.0f / 60.0f);

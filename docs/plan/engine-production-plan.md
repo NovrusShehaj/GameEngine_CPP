@@ -624,7 +624,7 @@ The final verification pass (this session) found six more defects and one unexpl
 
 Also wired into CI:
 - An `editor` job builds with `GAMEENGINE_ENABLE_EDITOR=ON`, runs a scripted headless editing session, and now also runs `geeditor_script_headless`, the byte-identical round trip.
-- The fuzz job runs `scripts/run_fuzz_campaign.py` over all 13 loaders: 60 s each per push and 600 s each nightly (new `schedule` trigger).
+- The fuzz job runs `scripts/run_fuzz_campaign.py` over every loader the runtime ships: 60 s each per push and 600 s each nightly (new `schedule` trigger). The campaign list grew with M6/M7/M8 and again with R5-01, which added `fuzz_cooked_skeleton` and `fuzz_cooked_clip`.
 - A new `blender` job installs `bpy==5.3.0` and runs `blender_level_roundtrip`.
 - The real-GL editor tests and `geeditor_script_windowed` carry the `gl` label, so they already run in the Xvfb jobs.
 

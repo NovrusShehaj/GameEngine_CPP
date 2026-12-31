@@ -36,6 +36,8 @@ FUZZERS = [
     "fuzz_cooked_level",
     "fuzz_cook_manifest",
     "fuzz_component_stream",
+    "fuzz_cooked_skeleton",   # R5-01: cooked skeleton payload and runtime build
+    "fuzz_cooked_clip",       # R5-01: cooked clip payload and sampler path
     "fuzz_pak_archive",
     "fuzz_tga",
     "fuzz_shader_source",

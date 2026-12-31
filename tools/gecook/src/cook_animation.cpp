@@ -373,8 +373,9 @@ bool cookGltfAnimations(const std::filesystem::path& sourcePath, const assets::A
     outAssets.clear();
     (void)sceneGuid;
 
-    fastgltf::Parser parser(fastgltf::Extensions::KHR_texture_basisu |
-                            fastgltf::Extensions::KHR_materials_unlit);
+    // The same extension set the scene cooker uses: this is a second parse of
+    // the same file, and a narrower set would reject a model that cooked fine.
+    fastgltf::Parser parser(kGltfSceneExtensions);
     auto dataRes = fastgltf::GltfDataBuffer::FromPath(sourcePath);
     if (dataRes.error() != fastgltf::Error::None) {
         if (outError != nullptr) {

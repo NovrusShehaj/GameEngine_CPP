@@ -10,6 +10,9 @@
 #include "assets/asset_meta.h"
 #include "assets/cooked_formats.h"
 
+#include <fastgltf/parser.hpp>
+#include <fastgltf/types.hpp>
+
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -17,6 +20,13 @@
 
 namespace ge::cook
 {
+
+// The glTF extensions the cooker accepts. Shared by every parse of a source
+// model, so a second parse can never reject a file the first one accepted: an
+// unenabled extension is a hard parse error in fastgltf, not a warning.
+inline constexpr auto kGltfSceneExtensions = fastgltf::Extensions::KHR_lights_punctual |
+                                             fastgltf::Extensions::KHR_materials_unlit |
+                                             fastgltf::Extensions::KHR_texture_basisu;
 
 // One cooked animation asset produced alongside a scene.
 struct CookedAnimationAsset {

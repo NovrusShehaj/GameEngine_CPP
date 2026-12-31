@@ -163,7 +163,14 @@ constexpr ozz::Endianness kArchiveEndianness = ozz::Endianness::kLittleEndian;
 
 // ozz stores both keyframe types as three 16-bit words (`animation_keyframe.h`,
 // which is private). The widths are what the archive layout depends on.
-static_assert(sizeof(std::uint16_t[3]) == 6, "ozz keyframes are three 16-bit words");
+//
+// A named struct rather than `std::uint16_t[3]`, because a C array is not a
+// valid `std::vector` element type: libstdc++ accepts it and MSVC's `_Ty (*)`
+// return from `std::addressof` does not compile.
+struct KeyframeWords {
+    std::uint16_t values[3];
+};
+static_assert(sizeof(KeyframeWords) == 6, "ozz keyframes are three 16-bit words");
 
 // ozz quantizes the three smallest quaternion components to 15 bits each and
 // rebuilds the largest from the unit-length constraint.
@@ -173,16 +180,16 @@ constexpr float kOzzQuatfScale = 1.0f * static_cast<float>(kOzzQuatScale);
 constexpr float kSqrt2 = 1.4142135623730951f;
 constexpr float kSqrt2Half = 0.7071067811865476f;
 
-void compressFloat3(float x, float y, float z, std::uint16_t (&out)[3])
+void compressFloat3(float x, float y, float z, KeyframeWords& out)
 {
-    out[0] = ozz::math::FloatToHalf(x);
-    out[1] = ozz::math::FloatToHalf(y);
-    out[2] = ozz::math::FloatToHalf(z);
+    out.values[0] = ozz::math::FloatToHalf(x);
+    out.values[1] = ozz::math::FloatToHalf(y);
+    out.values[2] = ozz::math::FloatToHalf(z);
 }
 
 // Reproduces ozz's `CompressQuaternion` (animation_builder.cc): find the largest
 // component, quantize the other three, and pack the largest index plus its sign.
-void compressQuaternion(const glm::quat& q, std::uint16_t (&out)[3])
+void compressQuaternion(const glm::quat& q, KeyframeWords& out)
 {
     const float components[4] = {q.x, q.y, q.z, q.w};
     int largest = 0;
@@ -218,9 +225,9 @@ void compressQuaternion(const glm::quat& q, std::uint16_t (&out)[3])
                                  (static_cast<std::uint64_t>(quantized[0] & 0x7fff) << 3) |
                                  (static_cast<std::uint64_t>(quantized[1] & 0x7fff) << 18) |
                                  (static_cast<std::uint64_t>(quantized[2]) & 0x7fffull) << 33;
-    out[0] = static_cast<std::uint16_t>(packed & 0xffffu);
-    out[1] = static_cast<std::uint16_t>((packed >> 16) & 0xffffu);
-    out[2] = static_cast<std::uint16_t>((packed >> 32) & 0xffffu);
+    out.values[0] = static_cast<std::uint16_t>(packed & 0xffffu);
+    out.values[1] = static_cast<std::uint16_t>((packed >> 16) & 0xffffu);
+    out.values[2] = static_cast<std::uint16_t>((packed >> 32) & 0xffffu);
 }
 
 // Builds the ozz skeleton archive image for `data`.
@@ -407,9 +414,9 @@ bool encodeAnimationArchive(const ClipData& data, std::vector<std::uint8_t>& out
     std::vector<std::uint16_t> ratios(keyCount);
     std::vector<std::uint16_t> previouses(keyCount, 0);
     // Three 16-bit words each: ozz's on-disk keyframe width.
-    std::vector<std::uint16_t[3]> translationKeys(keyCount);
-    std::vector<std::uint16_t[3]> rotationKeys(keyCount);
-    std::vector<std::uint16_t[3]> scaleKeys(keyCount);
+    std::vector<KeyframeWords> translationKeys(keyCount);
+    std::vector<KeyframeWords> rotationKeys(keyCount);
+    std::vector<KeyframeWords> scaleKeys(keyCount);
 
     for (std::size_t sample = 0; sample < sampleCount; ++sample) {
         for (std::size_t track = 0; track < soaTracks; ++track) {
@@ -464,7 +471,7 @@ bool encodeAnimationArchive(const ClipData& data, std::vector<std::uint8_t>& out
     // Ratios are 8-bit when the clip has at most 255 timepoints and 16-bit
     // otherwise; ozz sizes the array from the timepoint count.
     const bool narrowRatios = timepoints.size() <= 255u;
-    const auto writeChannel = [&](const std::vector<std::uint16_t[3]>& keys) {
+    const auto writeChannel = [&](const std::vector<KeyframeWords>& keys) {
         for (const std::uint16_t ratio : ratios) {
             if (narrowRatios) {
                 archive << static_cast<std::uint8_t>(ratio);
@@ -483,10 +490,10 @@ bool encodeAnimationArchive(const ClipData& data, std::vector<std::uint8_t>& out
         // specializations for them write exactly that (they are not versionable
         // and untagged), and writing the words through the primitive operator
         // keeps the archive's endianness conversion working.
-        for (const auto& key : keys) {
-            archive << key[0];
-            archive << key[1];
-            archive << key[2];
+        for (const KeyframeWords& key : keys) {
+            archive << key.values[0];
+            archive << key.values[1];
+            archive << key.values[2];
         }
     };
     writeChannel(translationKeys);

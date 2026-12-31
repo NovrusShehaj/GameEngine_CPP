@@ -1849,11 +1849,7 @@ bool cookGltfSceneRecord(const assets::AssetDatabase& db, const assets::AssetRec
                          std::vector<std::uint8_t>& outBytes, CookedAssetReport* outReport,
                          std::string* outError)
 {
-    constexpr auto kExtensions = fastgltf::Extensions::KHR_lights_punctual |
-                                 fastgltf::Extensions::KHR_materials_unlit |
-                                 fastgltf::Extensions::KHR_texture_basisu;
-
-    fastgltf::Parser parser(kExtensions);
+    fastgltf::Parser parser(kGltfSceneExtensions);
     GltfExtrasCapture extrasCapture;
     parser.setExtrasParseCallback(&captureGltfExtras);
     parser.setUserPointer(&extrasCapture);
